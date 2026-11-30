@@ -1,5 +1,8 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { Corners } from "../../components/ui";
+import { ROLES } from "@shared/domain";
+import { useAuth } from "../../lib/auth";
+import { VencimientosCard } from "../operaciones/VencimientosCard";
 import { fmtDate } from "../../lib/format";
 import { enLaDireccion } from "./datos";
 import { hoyEnUruguay } from "@shared/vencimientos";
@@ -16,6 +19,9 @@ const comparable = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** El tablero del taller: los km de cada vehículo, su último service y cuántas cubiertas piden atención. */
 export function FlotaPage() {
   const [params, setParams] = useSearchParams();
+  // Los avisos de documentos arriba de la flota, para el mecánico: es lo que Rodrigo pidió que vea (28/11). La oficina los
+  // tiene en el Resumen.
+  const esMecanico = useAuth().user?.role === ROLES.MECANICO;
   const busqueda = params.get("q") ?? "";
   const flota = useFlotaConLoCargado(useFlota().flota);
   const todas = flota.map((v) => {
@@ -43,6 +49,8 @@ export function FlotaPage() {
           piden atención.
         </p>
       </div>
+
+      {esMecanico && <VencimientosCard sinEnlaces />}
 
       <div className="space-y-3">
         <label className="block max-w-sm">

@@ -99,12 +99,16 @@ const LECTOR_NAV: NavGroup[] = [
 ];
 
 /**
- * Qué ve el mecánico (Raúl): sólo el Taller. El presupuesto dice que "entra sólo a la pestaña de mantenimiento" y que no ve
- * viajes, facturación, cobranza ni las surtidas de gasoil: por eso tampoco tiene Camiones, cuya ficha las muestra.
+ * Qué ve el mecánico (Raúl): el Taller y, para mirar, las listas de Camiones y Choferes (km y vencimientos). "El tema viaje
+ * no es necesario que él vea" — Rodrigo, 28/11. Sin viajes, facturación, cobranza ni surtidas, y sin la ficha del camión.
  */
 const MECANICO_NAV: NavGroup[] = [
   {
-    items: [{ to: "/panel/taller", label: "Taller (maqueta)" }],
+    items: [
+      { to: "/panel/taller", label: "Taller (maqueta)" },
+      { to: "/admin/camiones", label: "Camiones" },
+      { to: "/admin/choferes", label: "Choferes" },
+    ],
   },
 ];
 

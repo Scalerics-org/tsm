@@ -108,8 +108,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  */
 export function useSoloMirar(): boolean {
   const rol = useAuth().user?.role;
-  // El mecánico no entra a estas pantallas (sólo ve el Taller), y lo que escribe ahí lo pregunta `usePuedeCargarTaller`.
-  return rol === ROLES.LECTOR;
+  // El mecánico mira las listas de Camiones y Choferes sin botones de edición; lo que escribe en el Taller lo pregunta
+  // `usePuedeCargarTaller`.
+  return rol === ROLES.LECTOR || rol === ROLES.MECANICO;
+}
+
+/**
+ * ¿Puede entrar a la ficha del camión o del chofer (`/panel/camion/:id`, `/panel/chofer/:id`)?
+ *
+ * La ficha muestra viajes, surtidas y consumo, y el mecánico no los ve: en las listas de Camiones y Choferes la patente y
+ * el nombre quedan como texto, sin enlace. Esconder el enlace es comodidad; el 403 lo da el servidor.
+ */
+export function useVeLaFicha(): boolean {
+  return useAuth().user?.role !== ROLES.MECANICO;
 }
 
 /**

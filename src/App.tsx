@@ -78,7 +78,11 @@ export default function App() {
   // Las pantallas del "solo mirar": viajes, Consumo y Camiones (lista y ficha, sin editar).
   // Cualquier otra dirección de /panel lo rebota a Viajes, que es su casa.
   const VER: Role[] = [ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR];
-  // El Taller: oficina y mecánico. El lector no. El mecánico no ve nada más (ni Camiones ni la ficha): sólo el Taller.
+  // El Taller: oficina y mecánico. El lector no.
+  // El mecánico mira además las listas de Camiones y Choferes (km y vencimientos, sin botones de edición); nunca la ficha
+  // del camión ni la del chofer, que muestran viajes, surtidas y consumo. No se le da VER ni OPS tal cual.
+  const CAMIONES: Role[] = [...VER, ROLES.MECANICO];
+  const CHOFERES: Role[] = [...OPS, ROLES.MECANICO];
   const TALLER: Role[] = [...OPS, ROLES.MECANICO];
 
   return (
@@ -146,8 +150,8 @@ export default function App() {
         />
 
         {/* Admin */}
-        <Route path="/admin/choferes" element={<RequireRole roles={OPS}><AdminDriversPage /></RequireRole>} />
-        <Route path="/admin/camiones" element={<RequireRole roles={VER}><AdminTrucksPage /></RequireRole>} />
+        <Route path="/admin/choferes" element={<RequireRole roles={CHOFERES}><AdminDriversPage /></RequireRole>} />
+        <Route path="/admin/camiones" element={<RequireRole roles={CAMIONES}><AdminTrucksPage /></RequireRole>} />
         <Route path="/admin/usuarios" element={<RequireRole roles={[ROLES.ADMIN]}><AdminUsersPage /></RequireRole>} />
 
         <Route path="*" element={<Navigate to={homePath(user.role)} replace />} />

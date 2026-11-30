@@ -34,6 +34,26 @@ import { tripPhotoStatus } from "../repos/photos";
 import { DIAS_PARA_AVISAR, avisosDeVencimientos, hoyEnUruguay } from "../../shared/vencimientos";
 
 const reports = new Hono<{ Bindings: Env; Variables: Vars }>();
+
+/**
+ * Los documentos vencidos o por vencer, para el Resumen: "SOA del GTP 4382 vence en 12 días".
+ *
+ * Sólo AVISA: nada de esto frena una salida ni una ruta. Lo ven la oficina y el mecánico (que mira los vencimientos de
+ * camiones y choferes); el lector no, y la ruta no está en su lista blanca. Un pedido aparte y no parte del resumen: si esto
+ * falla, el Resumen sigue cargando.
+ *
+ * Está DECLARADA ANTES del `reports.use("*")` de abajo, con su propio `requireAuth` y `requireRole`, a propósito: Hono corre
+ * los manejadores en el orden en que se registran y esta ruta contesta sin llamar a `next()`, así que ese `use` —que cierra
+ * todo el router al mecánico— no la alcanza. Así el mecánico entra SÓLO por acá y no se abre ninguna otra ruta de reportes
+ * (`/truck/:id`, `/consumo`, el resumen...). Si alguien mueve esta ruta debajo del `use`, el mecánico recibe 403 y el test
+ * `permisos-mecanico` lo avisa. La lista blanca de `requireAuth` es la segunda llave.
+ */
+reports.get("/vencimientos", requireAuth, requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.MECANICO), async (c) => {
+  const [camiones, choferes] = await Promise.all([listTrucks(c.env.DB), listDrivers(c.env.DB)]);
+  const hoy = hoyEnUruguay();
+  return ok(c, { hoy, dias_para_avisar: DIAS_PARA_AVISAR, avisos: avisosDeVencimientos({ camiones, choferes }, hoy) });
+});
+
 /**
  * El lector entra acá por DOS puertas: `trips.csv`, el Excel de la lista que está mirando, y
  * `consumo`, el rendimiento por camión. El resto de los reportes —el resumen, las alertas, los
@@ -299,19 +319,6 @@ reports.get("/alerts", async (c) => {
   ].sort((a, b) => b.segunda.logged_at.localeCompare(a.segunda.logged_at));
 
   return ok(c, { overdue, missingPhotos, expiringLicenses, vencimientos, fuelAnomalies, surtidasRepetidas: surtidasRepetidasAviso });
-});
-
-/**
- * Los documentos vencidos o por vencer, para el Resumen: "SOA del GTP 4382 vence en 12 días".
- *
- * Sólo AVISA: nada de esto frena una salida ni una ruta. Es de oficina y el lector no lo ve —el
- * `requireRole` de acá es explícito y además la ruta no está en su lista blanca—. Un pedido aparte
- * y no parte del resumen: si esto falla, el Resumen sigue cargando.
- */
-reports.get("/vencimientos", requireRole(ROLES.ENCARGADO, ROLES.ADMIN), async (c) => {
-  const [camiones, choferes] = await Promise.all([listTrucks(c.env.DB), listDrivers(c.env.DB)]);
-  const hoy = hoyEnUruguay();
-  return ok(c, { hoy, dias_para_avisar: DIAS_PARA_AVISAR, avisos: avisosDeVencimientos({ camiones, choferes }, hoy) });
 });
 
 // ── Ficha por camión ──

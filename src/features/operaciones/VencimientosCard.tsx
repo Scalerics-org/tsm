@@ -24,7 +24,7 @@ interface Respuesta {
  * cargando y esto lo dice en una línea, en vez de callarse (un aviso que no llega sin decir que
  * no llegó es peor que no tenerlo).
  */
-export function VencimientosCard() {
+export function VencimientosCard({ sinEnlaces = false }: { sinEnlaces?: boolean } = {}) {
   const [r, setR] = useState<Respuesta | null>(null);
   const [falló, setFalló] = useState<string | null>(null);
 
@@ -64,12 +64,17 @@ export function VencimientosCard() {
                 : "border-l-st-amberDot bg-st-amberBg text-st-amberTx"
             }`}
           >
-            <Link
-              to={a.de === "camion" ? `/panel/camion/${a.id}` : `/panel/chofer/${a.id}`}
-              className="font-medium hover:underline"
-            >
-              {a.texto}
-            </Link>
+            {/* Sin enlaces para el mecánico: la ficha del camión y la del chofer no son suyas. */}
+            {sinEnlaces ? (
+              <span className="font-medium">{a.texto}</span>
+            ) : (
+              <Link
+                to={a.de === "camion" ? `/panel/camion/${a.id}` : `/panel/chofer/${a.id}`}
+                className="font-medium hover:underline"
+              >
+                {a.texto}
+              </Link>
+            )}
             <span className="ml-2 text-ink/50">({fmtDate(a.fecha)})</span>
           </li>
         ))}

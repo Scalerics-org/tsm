@@ -521,20 +521,30 @@ que tiene un rol propio: `mecanico` ("Mecánico").
   `users`: quien la sume tiene que agregarla a esta lista.
 - **Se probó con una copia de datos reales**: todas las tablas idénticas antes y después, `foreign_key_check` vacío, los NULL siguen
   NULL. `horas_frio.updated_by` no tenía filas reales para ejercitar: se cubre con el test de D1 real.
-- **Lista blanca igual que la del lector** (`api/lib/permisos-mecanico.ts`, aplicada en `requireAuth`). Sólo lecturas, y sólo lo que
-  usa el Taller: `auth/me`, `trucks` (la flota) y `drivers`. Todo lo demás es 403: viajes, Consumo, facturación, surtidas, plantillas,
-  lugares, usuarios, la ficha del camión y los avisos de la oficina (no está en `push.ts`).
-- **Sólo el Taller, por el presupuesto.** La primera versión le daba también Camiones y la ficha de cada camión, y la ficha muestra
-  viajes, surtidas y consumo. El presupuesto que aceptó Rodrigo dice que el usuario de mantenimiento "entra sólo a la pestaña de
-  mantenimiento" y "no ve viajes, ni facturación, ni cobranza, ni las surtidas de gasoil". Se corrigió antes de aplicar la 0061: salieron
-  de la lista blanca `reports/truck/:id`, `lecturas`, `frio` y las fotos del tacógrafo y de la cámara de frío, y el mecánico dejó de
-  figurar en el `requireRole` de esas rutas y de `reports.use("*")`. Sigue en `trucks` y `drivers`, que el Taller usa para armar su flota.
-- **`drivers` le llega recortada**: id, nombre, estado y camión asignado, sin teléfono, documento ni licencia. El Taller muestra
-  quién anda en cada camión.
-- **Pantallas**: cae en `/panel/taller`; su menú tiene sólo el Taller. `/admin/camiones` y `/panel/camion/:id` lo rebotan al Taller, y
-  cualquier otra ruta también. `useSoloMirar` ya no lo incluye (no entra a esas pantallas); `usePuedeCargarTaller` es lo que le deja
-  escribir en el Taller. El Taller sigue siendo la maqueta (localStorage); sus rutas de API se suman a la lista blanca en la fase 2.
-- **El rol `cliente` queda RESERVADO en el CHECK** (pedido de Rodrigo, 24/11/2026: que un cliente o proveedor vea sólo sus cargas).
+- **Lista blanca igual que la del lector** (`api/lib/permisos-mecanico.ts`, aplicada en `requireAuth`). Sólo lecturas: `auth/me`,
+  `trucks`, `drivers` y `reports/vencimientos`. Todo lo demás es 403: viajes, Consumo, Control, facturación, surtidas, plantillas,
+  lugares, usuarios, la ficha del camión (`reports/truck/:id`), lecturas del tacógrafo, frío, fotos y los avisos de la oficina.
+- **Sin viajes, por el presupuesto.** La primera versión le daba la ficha de cada camión, y la ficha muestra viajes, surtidas y consumo.
+  El presupuesto que aceptó Rodrigo dice que no ve "viajes, ni facturación, ni cobranza, ni las surtidas de gasoil". Se corrigió antes de
+  aplicar la 0061 (el mecánico quedó sólo en el Taller).
+- **Ampliación del 28/11.** Rodrigo: "El tema viaje no es necesario que él vea. Él tiene que ver todo tema taller, service,
+  kilómetros, choferes, vencimientos de doc." Se le sumó, SÓLO PARA MIRAR: la lista de Camiones (km y vencimientos), la de Choferes
+  (vencimientos) y los avisos de vencimientos de 30 días arriba de la Flota del Taller. La ficha del camión y la del chofer siguen
+  prohibidas, y no hay lecturas del tacógrafo: los km salen de la lista y de la Flota.
+- **`drivers` le llega recortada**: id, nombre, estado, camión asignado (id y patente) y los tres vencimientos (libreta, Permiso
+  Puerto, carnet de salud). Sin PIN (la consulta nunca lo trae), documento, teléfono, número de licencia ni viaje en curso. El lector,
+  igual que antes: id, nombre y estado (no ve la pantalla de Choferes). **`trucks` le llega sin `avg_km_litro`**: el rendimiento es
+  consumo y el consumo no es suyo; en su lista de Camiones el lugar del km/L lo ocupan los documentos.
+- **`reports/vencimientos` y el `use("*")` de `reports.ts`.** El `reports.use("*")` sigue cerrado al mecánico (así `/truck/:id`,
+  `/consumo`, el resumen y el resto no se le abren por un descuido). La ruta de vencimientos se declara ANTES de ese `use`, con su propio
+  `requireAuth` y `requireRole(ENCARGADO, ADMIN, MECANICO)`: Hono corre los manejadores en orden y esa ruta contesta sin llamar a
+  `next()`. Es una dependencia del orden, así que está comentada ahí y un test la fija (vencimientos 200 y el resto de reportes 403). La
+  lista blanca de `requireAuth` es la segunda llave. El lector sigue sin entrar (403).
+- **Pantallas**: cae en `/panel/taller`; su menú es Taller, Camiones y Choferes. En esas dos listas `useSoloMirar` le esconde alta,
+  edición y baja, y `useVeLaFicha` le saca los enlaces a `/panel/camion/:id` y `/panel/chofer/:id` (la patente y el nombre quedan como
+  texto). En Choferes no ve el documento. `/panel/camion/:id`, `/panel/viajes` y cualquier otra ruta lo rebotan al Taller.
+  `usePuedeCargarTaller` es lo que le deja escribir en el Taller, que sigue siendo la maqueta (localStorage); sus rutas de API se suman a
+  la lista blanca en la fase 2.- **El rol `cliente` queda RESERVADO en el CHECK** (pedido de Rodrigo, 24/11/2026: que un cliente o proveedor vea sólo sus cargas).
   Se agregó en esta misma 0061 para no rehacer `users` otra vez, pero no tiene permisos ni pantallas: no está en `ROLES`, así que si
   alguien lo pusiera a mano en la base el servidor lo rechaza por defecto (403 en todas las rutas, `auth/me` incluida). Tampoco hay
   columna para saber de qué cliente es: eso es un `ADD COLUMN` aditivo que se decide cuando se programe la funcionalidad.

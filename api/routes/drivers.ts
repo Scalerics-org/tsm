@@ -17,13 +17,29 @@ drivers.use("*", requireAuth);
 
 // El lector la necesita para el filtro por chofer de Viajes, y el mecánico para los nombres del Taller; escribir
 // choferes, no. Y para eso alcanza con quién es y si está activo: el teléfono, el documento y la licencia de cada chofer
-// no son de ellos. El mecánico recibe además el camión asignado: el Taller muestra quién anda en cada camión.
+// no son de ellos. El mecánico recibe además el camión asignado (el Taller muestra quién anda en cada camión) y los
+// vencimientos (libreta, permiso de puerto, carnet de salud), que Rodrigo pidió el 28/11. Nunca el PIN (esta consulta no lo
+// trae), ni el documento, el teléfono o el número de licencia, ni el viaje en curso: eso es de la oficina.
 drivers.get("/", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR, ROLES.MECANICO), async (c) => {
   const todos = await repo.listDrivers(c.env.DB);
   const rol = c.get("user").role;
   if (rol === ROLES.LECTOR) return ok(c, todos.map(({ id, name, status }) => ({ id, name, status })));
   if (rol === ROLES.MECANICO) {
-    return ok(c, todos.map(({ id, name, status, default_truck_id }) => ({ id, name, status, default_truck_id })));
+    return ok(
+      c,
+      todos.map(
+        ({ id, name, status, default_truck_id, default_truck_plate, license_expiry, venc_permiso_puerto, venc_carnet_salud }) => ({
+          id,
+          name,
+          status,
+          default_truck_id,
+          default_truck_plate,
+          license_expiry,
+          venc_permiso_puerto,
+          venc_carnet_salud,
+        }),
+      ),
+    );
   }
   return ok(c, todos);
 });

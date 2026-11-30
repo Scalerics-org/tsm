@@ -5,7 +5,7 @@ import { mecanicoPuede, LO_QUE_MIRA_EL_MECANICO } from "../api/lib/permisos-meca
 import { ROLES } from "@shared/domain";
 
 /**
- * Qué puede pedirle al servidor el rol "mecánico" (Raúl): sólo lo que usa el Taller (sesión, flota y nombres de choferes).
+ * Qué puede pedirle al servidor el rol "mecánico" (Raúl): el Taller, y para mirar Camiones, Choferes y los avisos de vencimientos (nunca la ficha ni nada de viajes, surtidas o consumo).
  *
  * Igual que con el lector, lo que se prueba es el servidor y no la pantalla: las direcciones se escriben a mano y varias
  * rutas no llevan `requireRole`. La lista blanca vive en `api/lib/permisos-mecanico.ts`.
@@ -21,7 +21,30 @@ const CHOFER_COMPLETO = {
   phone: "099123456",
   document: "1.234.567-8",
   license: "B-998877",
+  license_number: "B-998877",
+  license_expiry: "2026-12-10",
+  venc_permiso_puerto: "2026-12-15",
+  venc_carnet_salud: null,
+  default_truck_plate: "GTP 4321",
+  viaje_en_curso: 77,
   pin_hash: "x",
+};
+
+const CAMION = {
+  id: 3,
+  plate: "GTP 4321",
+  brand: "Scania",
+  model: "R450",
+  year: 2021,
+  type: "TRACTOR",
+  capacity_kg: 30000,
+  odometer_km: 182450,
+  avg_km_litro: 2.4,
+  status: "disponible",
+  venc_soa: "2026-12-20",
+  venc_permiso_puerto: null,
+  venc_applus: null,
+  venc_sticker: null,
 };
 
 // El rol se relee de la base en cada pedido: el fake devuelve el mismo rol con el que se firmó el token.
@@ -32,7 +55,9 @@ function fakeDB(role: string) {
       const stmt = {
         bind: () => stmt,
         first: async () => (q.includes("from users") ? { id: 2, role } : null),
-        all: async () => ({ results: q.includes("from drivers") ? [CHOFER_COMPLETO] : [] }),
+        all: async () => ({
+          results: q.includes("from drivers") ? [CHOFER_COMPLETO] : q.includes("from trucks") ? [CAMION] : [],
+        }),
         run: async () => ({ meta: { last_row_id: 1, changes: 1 } }),
       };
       return stmt;
@@ -65,11 +90,12 @@ async function pedir(method: string, url: string, role: string, body: unknown = 
   return { status: res.status, body: json };
 }
 
-describe("el mecánico ve lo que usa el Taller", () => {
+describe("el mecánico ve lo que usa el Taller, Camiones, Choferes y los avisos de vencimientos", () => {
   it.each([
     ["GET", "/api/auth/me"],
     ["GET", "/api/trucks"],
     ["GET", "/api/drivers"],
+    ["GET", "/api/reports/vencimientos"],
   ])("%s %s no lo frena el rol", async (method, url) => {
     expect((await pedir(method, url, ROLES.MECANICO)).status).not.toBe(403);
   });
@@ -79,6 +105,11 @@ describe("el mecánico no ve la ficha del camión: viajes, surtidas y consumo no
   it.each([
     ["GET", "/api/reports/truck/3"],
     ["GET", "/api/reports/truck/3?month=2026-09"],
+    // Abrir /vencimientos no abre el resto de los reportes (ver el orden de las rutas en `reports.ts`).
+    ["GET", "/api/reports/consumo"],
+    ["GET", "/api/reports/summary"],
+    ["GET", "/api/reports/alerts"],
+    ["GET", "/api/reports/trips.csv"],
     ["GET", "/api/lecturas?truck_id=3"],
     ["GET", "/api/frio?truck_id=3"],
     ["GET", "/api/photos/odometro/3/abc.jpg"],
@@ -146,10 +177,48 @@ describe("el mecánico no ve ni toca nada más", () => {
 });
 
 describe("la lista de choferes del mecánico viene recortada", () => {
-  it("recibe id, nombre, estado y camión: ni teléfono, ni documento, ni licencia", async () => {
+  it("recibe nombre, estado, camión y vencimientos: ni PIN, ni teléfono, ni documento, ni número de licencia, ni viaje", async () => {
     const r = await pedir("GET", "/api/drivers", ROLES.MECANICO);
     expect(r.status).toBe(200);
-    expect(r.body.data).toEqual([{ id: 5, name: "Pérez", status: "activo", default_truck_id: 3 }]);
+    expect(r.body.data).toEqual([
+      {
+        id: 5,
+        name: "Pérez",
+        status: "activo",
+        default_truck_id: 3,
+        default_truck_plate: "GTP 4321",
+        license_expiry: "2026-12-10",
+        venc_permiso_puerto: "2026-12-15",
+        venc_carnet_salud: null,
+      },
+    ]);
+    expect(JSON.stringify(r.body)).not.toMatch(/pin|1\.234\.567|099123456|B-998877/);
+  });
+
+  it("la lista de camiones del mecánico no trae el rendimiento (consumo), y sí km y vencimientos", async () => {
+    const r = await pedir("GET", "/api/trucks", ROLES.MECANICO);
+    expect(r.status).toBe(200);
+    expect(r.body.data[0]).not.toHaveProperty("avg_km_litro");
+    expect(r.body.data[0]).toMatchObject({ plate: "GTP 4321", odometer_km: 182450, venc_soa: "2026-12-20" });
+  });
+
+  it("el encargado sigue recibiendo la lista de camiones entera, con el rendimiento", async () => {
+    const r = await pedir("GET", "/api/trucks", ROLES.ENCARGADO);
+    expect(r.body.data[0].avg_km_litro).toBe(2.4);
+  });
+
+  it("los avisos de vencimientos: el mecánico y la oficina sí, el lector no", async () => {
+    const m = await pedir("GET", "/api/reports/vencimientos", ROLES.MECANICO);
+    expect(m.status).toBe(200);
+    expect(Array.isArray(m.body.data.avisos)).toBe(true);
+    expect((await pedir("GET", "/api/reports/vencimientos", ROLES.ADMIN)).status).toBe(200);
+    expect((await pedir("GET", "/api/reports/vencimientos", ROLES.ENCARGADO)).status).toBe(200);
+    expect((await pedir("GET", "/api/reports/vencimientos", ROLES.LECTOR)).status).toBe(403);
+  });
+
+  it("el encargado recibe la fila entera, igual que antes", async () => {
+    const r = await pedir("GET", "/api/drivers", ROLES.ENCARGADO);
+    expect(r.body.data[0]).toMatchObject({ document: "1.234.567-8", phone: "099123456" });
   });
 
   it("el lector la sigue recibiendo sin el camión", async () => {
@@ -172,11 +241,12 @@ describe("la lista blanca del mecánico", () => {
     expect(mecanicoPuede("GET", "/api/photos/odometro/3/a/b.jpg")).toBe(false);
   });
 
-  it("es exactamente lo que usa el Taller: sesión, camiones y choferes", () => {
+  it("es exactamente lo que usan sus pantallas: sesión, camiones, choferes y avisos de vencimientos", () => {
     expect(LO_QUE_MIRA_EL_MECANICO.map((p) => p.ruta.source)).toEqual([
       "^\\/api\\/auth\\/me$",
       "^\\/api\\/trucks$",
       "^\\/api\\/drivers$",
+      "^\\/api\\/reports\\/vencimientos$",
     ]);
   });
 

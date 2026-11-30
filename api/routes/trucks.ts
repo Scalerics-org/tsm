@@ -13,10 +13,13 @@ trucks.use("*", requireAuth);
 
 // El lector la ve entera: sirve para el filtro por camión de Viajes y para la pantalla de Camiones,
 // que mira en solo lectura (odómetro, rendimiento y vencimientos incluidos, por pedido del 7/10). El mecánico la usa para la
-// flota del Taller; ahí se queda: la pantalla de Camiones y la ficha no son suyas.
-trucks.get("/", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR, ROLES.MECANICO), async (c) =>
-  ok(c, await repo.listTrucks(c.env.DB)),
-);
+// flota del Taller y para la lista de Camiones (km y vencimientos, sin rendimiento); la ficha no es suya.
+trucks.get("/", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR, ROLES.MECANICO), async (c) => {
+  const todos = await repo.listTrucks(c.env.DB);
+  // El mecánico ve km y vencimientos, pero el rendimiento (km/L) es consumo, y el consumo no es suyo.
+  if (c.get("user").role === ROLES.MECANICO) return ok(c, todos.map(({ avg_km_litro: _consumo, ...resto }) => resto));
+  return ok(c, todos);
+});
 
 // Lista mínima (id + patente) para que el chofer elija con qué camión viaja. SÓLO camiones: un
 // remolque en esta lista le aparecía al chofer para elegir al salir de viaje.

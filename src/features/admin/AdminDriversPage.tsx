@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { soloCamiones } from "@shared/clase-vehiculo";
 import { Link } from "react-router-dom";
 import { DRIVER_STATUS, ROLES, type Driver, type Truck } from "@shared/domain";
-import { useAuth } from "../../lib/auth";
+import { useAuth, useSoloMirar, useVeLaFicha } from "../../lib/auth";
 import { api, mensajeDe } from "../../lib/api";
 import { Button, Card, ErrorDeCarga, ErrorText, Field, Spinner } from "../../components/ui";
 import { fmtDate } from "../../lib/format";
@@ -10,6 +10,10 @@ import { FechaInput } from "../../components/FechaInput";
 import { MarcaVencimientos } from "../../components/MarcaVencimientos";
 
 export function AdminDriversPage() {
+  // El mecánico mira la lista (nombre, camión, estado y vencimientos): sin alta, edición, baja, documento, teléfono, viajes
+  // ni la ficha del chofer. El servidor le recorta los datos y le da 403 a cualquier escritura; esto esconde lo que fallaría.
+  const soloMirar = useSoloMirar();
+  const veLaFicha = useVeLaFicha();
   const [drivers, setDrivers] = useState<Driver[] | null>(null);
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [editing, setEditing] = useState<Driver | "new" | null>(null);
@@ -66,7 +70,7 @@ export function AdminDriversPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl text-ink">Choferes</h1>
-        <Button onClick={() => setEditing("new")}>+ Nuevo chofer</Button>
+        {!soloMirar && <Button onClick={() => setEditing("new")}>+ Nuevo chofer</Button>}
       </div>
 
       {falló && (
@@ -74,7 +78,7 @@ export function AdminDriversPage() {
       )}
       <ErrorText>{error}</ErrorText>
 
-      {sinChofer.length > 0 && (
+      {!soloMirar && sinChofer.length > 0 && (
         <p className="border-l-4 border-st-amberDot bg-st-amberBg px-3 py-2 text-sm text-st-amberTx">
           {sinChofer.length === 1 ? "Este camión no tiene chofer" : "Estos camiones no tienen chofer"}:{" "}
           {sinChofer.map((t) => t.plate).join(", ")}. Nadie puede entrar a la app con{" "}
@@ -82,7 +86,7 @@ export function AdminDriversPage() {
         </p>
       )}
 
-      {editing && (
+      {editing && !soloMirar && (
         <DriverForm
           trucks={trucks}
           drivers={drivers}
@@ -100,7 +104,7 @@ export function AdminDriversPage() {
           <thead className="text-left text-ink/60">
             <tr className="border-b border-ink/15">
               <th className="px-4 py-3">Nombre</th>
-              <th className="px-4 py-3">Documento</th>
+              {!soloMirar && <th className="px-4 py-3">Documento</th>}
               <th className="px-4 py-3">Camión habitual</th>
               <th className="px-4 py-3">Licencia y documentos</th>
               <th className="px-4 py-3">Estado</th>
@@ -111,7 +115,7 @@ export function AdminDriversPage() {
             {drivers.map((d) => (
               <tr key={d.id} className="border-b border-ink/10">
                 <td className="px-4 py-3 font-medium text-ink">{d.name}</td>
-                <td className="px-4 py-3 text-ink/70">{d.document}</td>
+                {!soloMirar && <td className="px-4 py-3 text-ink/70">{d.document}</td>}
                 <td className="px-4 py-3 text-ink/70">{d.default_truck_plate ?? "—"}</td>
                 <td className="px-4 py-3 text-ink/60">
                   {fmtDate(d.license_expiry)}
@@ -120,6 +124,14 @@ export function AdminDriversPage() {
                     className="ml-2"
                     fechas={[d.license_expiry, d.venc_permiso_puerto, d.venc_carnet_salud]}
                   />
+                  {/* Quien sólo mira no tiene la ficha donde ver cada fecha: acá van las tres, con nombre. */}
+                  {soloMirar && (
+                    <ul className="mt-1 space-y-0.5 text-xs">
+                      <li>Libreta {fmtDate(d.license_expiry)}</li>
+                      <li>Permiso Puerto {d.venc_permiso_puerto ? fmtDate(d.venc_permiso_puerto) : "—"}</li>
+                      <li>Carnet de salud {d.venc_carnet_salud ? fmtDate(d.venc_carnet_salud) : "—"}</li>
+                    </ul>
+                  )}
                 </td>
                 <td className="px-4 py-3">
                   <span className={d.status === DRIVER_STATUS.ACTIVO ? "text-st-greenTx" : "text-ink/45"}>
@@ -137,15 +149,21 @@ export function AdminDriversPage() {
                   )}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <Link to={`/panel/chofer/${d.id}`} className="mr-3 text-brand-700 hover:underline">
-                    Ver
-                  </Link>
-                  <button className="mr-3 text-brand-700 hover:underline" onClick={() => setEditing(d)}>
-                    Editar
-                  </button>
-                  <button className="text-st-redTx hover:underline" onClick={() => remove(d.id)}>
-                    Eliminar
-                  </button>
+                  {veLaFicha && (
+                    <Link to={`/panel/chofer/${d.id}`} className="mr-3 text-brand-700 hover:underline">
+                      Ver
+                    </Link>
+                  )}
+                  {!soloMirar && (
+                    <>
+                      <button className="mr-3 text-brand-700 hover:underline" onClick={() => setEditing(d)}>
+                        Editar
+                      </button>
+                      <button className="text-st-redTx hover:underline" onClick={() => remove(d.id)}>
+                        Eliminar
+                      </button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
