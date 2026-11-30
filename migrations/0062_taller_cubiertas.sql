@@ -67,7 +67,9 @@ CREATE TABLE cubierta_tramos (
   desde      TEXT NOT NULL,
   km_desde   REAL,
   hasta      TEXT,
-  km_hasta   REAL
+  km_hasta   REAL,
+  -- Por qué terminó el tramo ("Movida a la posición 5 de GTP 4321 · se gastó el borde"). Sólo los tramos cerrados lo tienen.
+  motivo     TEXT
 );
 
 CREATE INDEX idx_cubierta_tramos_cubierta ON cubierta_tramos (cubierta_id);

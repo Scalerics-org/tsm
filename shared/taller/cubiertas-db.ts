@@ -50,6 +50,8 @@ export interface FilaDeTramo {
   /** `null`: es el tramo de hoy. */
   hasta: string | null;
   km_hasta: number | null;
+  /** Por qué terminó el tramo (sólo los cerrados). */
+  motivo: string | null;
 }
 
 export interface FilaDeBalanceo {

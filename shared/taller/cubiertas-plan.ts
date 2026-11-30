@@ -1,5 +1,5 @@
 import { ESTADO_CUBIERTA, esFechaDeDia, estaEnStock, normalizarCodigo, type EstadoCubierta, type FilaDeCubierta } from "./cubiertas-db";
-import { MOTIVOS_DE_BAJA, type MotivoDeBaja } from "./movimientos";
+import { MOTIVOS_DE_BAJA, TEXTO_DE_BAJA, type MotivoDeBaja } from "./movimientos";
 
 /**
  * Qué hay que escribir en la base para cada cosa que se hace con una cubierta, como cuentas puras (sin D1 ni pantallas).
@@ -34,6 +34,8 @@ export interface CamionParaPlanear {
   odometro: number;
   /** 0: no lleva cubiertas (montacargas). */
   posiciones: number;
+  /** Para escribir "Movida a la posición 5 de GTP 4321" en el recorrido. */
+  patente?: string;
 }
 
 export interface EstadoParaPlanear {
@@ -73,7 +75,7 @@ export interface CambioDeCubierta {
   nueva?: { modelo_id: number; codigo: string | null; obs: string };
   final: FinalDeCubierta;
   /** Cierra el tramo abierto de la cubierta (donde estaba). */
-  cerrar: { hasta: string; km_hasta: number | null } | null;
+  cerrar: { hasta: string; km_hasta: number | null; motivo: string } | null;
   /** Abre el tramo nuevo: un camión en una posición, o el stock (`truck_id` null). */
   abrir: { truck_id: number | null; posicion: number | null; desde: string; km_desde: number | null } | null;
 }
@@ -124,6 +126,21 @@ function avisoDeKm(c: FilaDeCubierta, km: number): string[] {
   }
   return [];
 }
+
+/** " en GTP 4321, posición 5" (o sólo la posición si no se sabe la patente). */
+const lugarDe = (estado: EstadoParaPlanear, truckId: number, posicion: number) => {
+  const patente = estado.camion(truckId)?.patente;
+  return patente ? ` en ${patente}, posición ${posicion}` : ` en la posición ${posicion}`;
+};
+
+/** " de GTP 4321" (vacío si no se sabe la patente). */
+const dePatente = (estado: EstadoParaPlanear, truckId: number) => {
+  const patente = estado.camion(truckId)?.patente;
+  return patente ? ` de ${patente}` : "";
+};
+
+/** El texto con el que queda cerrado un tramo: lo que pasó, y lo que anotó el usuario. */
+const conNota = (texto: string, nota: string | undefined) => [texto, (nota ?? "").trim()].filter(Boolean).join(" · ");
 
 const enUso = (truck_id: number, posicion: number, fecha: string, km: number): FinalDeCubierta => ({
   estado: ESTADO_CUBIERTA.enUso,
@@ -206,13 +223,14 @@ export function planearMovimiento(estado: EstadoParaPlanear, m: IntencionDeMovim
   // Km con los que sale del lugar donde está: los del tacógrafo si está en un camión; en el stock no hay km.
   const kmSale = deVehiculo ? km : null;
   if (deVehiculo) avisos.push(...avisoDeKm(t, km));
-  const cierre = { hasta: fecha, km_hasta: kmSale };
+  const nota = m.obs;
+  const cierre = (motivo: string) => ({ hasta: fecha, km_hasta: kmSale, motivo: conNota(motivo, nota) });
   let origenQuedaLibre = deVehiculo;
 
   if (m.destino.tipo === "baja") {
-    cambios.push({ id: t.id, version: t.version, final: aBaja(motivoValido(m.destino.motivo), fecha), cerrar: cierre, abrir: null });
+    cambios.push({ id: t.id, version: t.version, final: aBaja(motivoValido(m.destino.motivo), fecha), cerrar: cierre(TEXTO_DE_BAJA[m.destino.motivo]), abrir: null });
   } else if (m.destino.tipo === "stock") {
-    cambios.push({ id: t.id, version: t.version, final: aStock(), cerrar: cierre, abrir: { truck_id: null, posicion: null, desde: fecha, km_desde: null } });
+    cambios.push({ id: t.id, version: t.version, final: aStock(), cerrar: cierre("Cambio para guardarla en el stock de usadas"), abrir: { truck_id: null, posicion: null, desde: fecha, km_desde: null } });
   } else {
     const d = m.destino;
     const camionDestino = posicionValida(estado, d.truck_id, d.posicion);
@@ -225,7 +243,7 @@ export function planearMovimiento(estado: EstadoParaPlanear, m: IntencionDeMovim
     if (quien) {
       if (!d.ocupante || d.ocupante.id !== quien.id || d.ocupante.version !== quien.version) throw new ErrorDePlan(409, MENSAJE_DE_CONCURRENCIA);
       const queHacer = d.ocupada ?? "intercambio";
-      const cierreD = { hasta: fecha, km_hasta: kmDestino };
+      const cierreD = (motivo: string) => ({ hasta: fecha, km_hasta: kmDestino, motivo: conNota(motivo, nota) });
       avisos.push(...avisoDeKm(quien, kmDestino));
       if (queHacer === "intercambio") {
         if (!deVehiculo || origenTruck == null || origenPos == null) throw new ErrorDePlan(400, "Sólo se puede intercambiar con una cubierta colocada.");
@@ -233,14 +251,14 @@ export function planearMovimiento(estado: EstadoParaPlanear, m: IntencionDeMovim
           id: quien.id,
           version: quien.version,
           final: enUso(origenTruck, origenPos, fecha, km),
-          cerrar: cierreD,
+          cerrar: cierreD(`Pasó a la posición ${origenPos}${mismo ? "" : dePatente(estado, origenTruck)}`),
           abrir: { truck_id: origenTruck, posicion: origenPos, desde: fecha, km_desde: km },
         });
         origenQuedaLibre = false;
       } else if (queHacer === "stock") {
-        cambios.push({ id: quien.id, version: quien.version, final: aStock(), cerrar: cierreD, abrir: { truck_id: null, posicion: null, desde: fecha, km_desde: null } });
+        cambios.push({ id: quien.id, version: quien.version, final: aStock(), cerrar: cierreD("Cambio para guardarla en el stock de usadas"), abrir: { truck_id: null, posicion: null, desde: fecha, km_desde: null } });
       } else {
-        cambios.push({ id: quien.id, version: quien.version, final: aBaja(motivoValido(queHacer.baja), fecha), cerrar: cierreD, abrir: null });
+        cambios.push({ id: quien.id, version: quien.version, final: aBaja(motivoValido(queHacer.baja), fecha), cerrar: cierreD(TEXTO_DE_BAJA[queHacer.baja]), abrir: null });
       }
     } else {
       if (d.ocupante) throw new ErrorDePlan(409, MENSAJE_DE_CONCURRENCIA);
@@ -250,7 +268,7 @@ export function planearMovimiento(estado: EstadoParaPlanear, m: IntencionDeMovim
       id: t.id,
       version: t.version,
       final: enUso(d.truck_id, d.posicion, fecha, kmDestino),
-      cerrar: cierre,
+      cerrar: cierre(`Movida a la posición ${d.posicion}${mismo ? "" : dePatente(estado, d.truck_id)}`),
       abrir: { truck_id: d.truck_id, posicion: d.posicion, desde: fecha, km_desde: kmDestino },
     });
   }
@@ -286,7 +304,13 @@ function cambioParaPoner(
   if (que.cubierta) {
     const c = verCubierta(estado, que.cubierta);
     if (!estaEnStock(c.estado)) throw new ErrorDePlan(409, "Esa cubierta ya no está en el stock: recargá.");
-    return { id: c.id, version: c.version, final: enUso(truckId, posicion, fecha, km), cerrar: { hasta: fecha, km_hasta: null }, abrir };
+    return {
+      id: c.id,
+      version: c.version,
+      final: enUso(truckId, posicion, fecha, km),
+      cerrar: { hasta: fecha, km_hasta: null, motivo: `Colocada${lugarDe(estado, truckId, posicion)}` },
+      abrir,
+    };
   }
   if (!que.nueva || !Number.isInteger(que.nueva.modelo_id)) throw new ErrorDePlan(400, "Elegí el modelo de la cubierta.");
   return {

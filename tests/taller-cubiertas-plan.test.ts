@@ -184,10 +184,22 @@ describe("planearMovimiento", () => {
         id: 10,
         version: 1,
         final: expect.objectContaining({ estado: "stock_usada", truck_id: null, posicion: null }),
-        cerrar: { hasta: "2026-12-10", km_hasta: 50_000 },
+        cerrar: { hasta: "2026-12-10", km_hasta: 50_000, motivo: "Cambio para guardarla en el stock de usadas" },
         abrir: { truck_id: null, posicion: null, desde: "2026-12-10", km_desde: null },
       },
     ]);
+  });
+
+  it("el recorrido queda escrito con lo que pasó y la nota del usuario, con la patente cuando hay otro camión", () => {
+    const conPatentes = estadoDesdeFilas([A, B, C, S, X], [{ ...camiones[0], patente: "GTP 4321" }, { ...camiones[1], patente: "GTP 4400" }, camiones[2]]);
+    const p = planearMovimiento(conPatentes, {
+      ...base,
+      obs: "se gastó el borde",
+      cubierta: visto(A),
+      destino: { tipo: "mover", truck_id: 2, posicion: 1, ocupante: visto(C), ocupada: "intercambio" },
+    });
+    expect(p.cambios.find((c) => c.id === 10)!.cerrar!.motivo).toBe("Movida a la posición 1 de GTP 4400 · se gastó el borde");
+    expect(p.cambios.find((c) => c.id === 12)!.cerrar!.motivo).toBe("Pasó a la posición 1 de GTP 4321 · se gastó el borde");
   });
 
   it("dar de baja: queda el motivo y no se abre ningún tramo", () => {
