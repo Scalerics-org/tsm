@@ -521,30 +521,28 @@ que tiene un rol propio: `mecanico` ("Mecánico").
   `users`: quien la sume tiene que agregarla a esta lista.
 - **Se probó con una copia de datos reales**: todas las tablas idénticas antes y después, `foreign_key_check` vacío, los NULL siguen
   NULL. `horas_frio.updated_by` no tenía filas reales para ejercitar: se cubre con el test de D1 real.
-- **Lista blanca igual que la del lector** (`api/lib/permisos-mecanico.ts`, aplicada en `requireAuth`). Sólo lecturas: `auth/me`,
-  `trucks`, `drivers` y `reports/vencimientos`. Todo lo demás es 403: viajes, Consumo, Control, facturación, surtidas, plantillas,
-  lugares, usuarios, la ficha del camión (`reports/truck/:id`), lecturas del tacógrafo, frío, fotos y los avisos de la oficina.
-- **Sin viajes, por el presupuesto.** La primera versión le daba la ficha de cada camión, y la ficha muestra viajes, surtidas y consumo.
-  El presupuesto que aceptó Rodrigo dice que no ve "viajes, ni facturación, ni cobranza, ni las surtidas de gasoil". Se corrigió antes de
-  aplicar la 0061 (el mecánico quedó sólo en el Taller).
-- **Ampliación del 28/11.** Rodrigo: "El tema viaje no es necesario que él vea. Él tiene que ver todo tema taller, service,
-  kilómetros, choferes, vencimientos de doc." Se le sumó, SÓLO PARA MIRAR: la lista de Camiones (km y vencimientos), la de Choferes
-  (vencimientos) y los avisos de vencimientos de 30 días arriba de la Flota del Taller. La ficha del camión y la del chofer siguen
-  prohibidas, y no hay lecturas del tacógrafo: los km salen de la lista y de la Flota.
+- **Qué ve el mecánico: lo del lector, más lo suyo (decisión del 30/11).** La primera versión lo dejaba sólo en el Taller (por el
+  presupuesto: "no ve viajes, ni facturación, ni cobranza, ni las surtidas de gasoil"); el 28/11 Rodrigo pidió que viera además Camiones,
+  Choferes, km y vencimientos, sin viajes. **El 30/11, en la reunión con Raúl, Gonzalo decidió que ve también viajes, kilómetros y
+  consumo, sólo para mirar, como cuando era lector. Esto reemplaza lo de "sin viajes" del 28/11.** Entonces la lista blanca del
+  mecánico (`api/lib/permisos-mecanico.ts`, aplicada en `requireAuth`) es la del lector (`permisos-lector.ts`) COMPONIÉNDOLA, no
+  copiándola —si el lector suma algo, el mecánico lo tiene—, más: `reports/vencimientos` y las rutas de las cubiertas del Taller (donde
+  sí escribe). Lo que el lector no ve, el mecánico tampoco: la planilla para facturar (`trips.csv?planilla=facturar`, que además frena
+  la propia ruta), la facturación, Control, el Resumen, Usuarios, las plantillas, y cualquier escritura fuera del Taller. Un test fija
+  las dos cosas: que contiene toda la lista del lector, y que lo propio suyo es exactamente los vencimientos y las rutas de `/api/taller`.
 - **`drivers` le llega recortada**: id, nombre, estado, camión asignado (id y patente) y los tres vencimientos (libreta, Permiso
   Puerto, carnet de salud). Sin PIN (la consulta nunca lo trae), documento, teléfono, número de licencia ni viaje en curso. El lector,
-  igual que antes: id, nombre y estado (no ve la pantalla de Choferes). **`trucks` le llega sin `avg_km_litro`**: el rendimiento es
-  consumo y el consumo no es suyo; en su lista de Camiones el lugar del km/L lo ocupan los documentos.
-- **`reports/vencimientos` y el `use("*")` de `reports.ts`.** El `reports.use("*")` sigue cerrado al mecánico (así `/truck/:id`,
-  `/consumo`, el resumen y el resto no se le abren por un descuido). La ruta de vencimientos se declara ANTES de ese `use`, con su propio
-  `requireAuth` y `requireRole(ENCARGADO, ADMIN, MECANICO)`: Hono corre los manejadores en orden y esa ruta contesta sin llamar a
-  `next()`. Es una dependencia del orden, así que está comentada ahí y un test la fija (vencimientos 200 y el resto de reportes 403). La
-  lista blanca de `requireAuth` es la segunda llave. El lector sigue sin entrar (403).
-- **Pantallas**: cae en `/panel/taller`; su menú es Taller, Camiones y Choferes. En esas dos listas `useSoloMirar` le esconde alta,
-  edición y baja, y `useVeLaFicha` le saca los enlaces a `/panel/camion/:id` y `/panel/chofer/:id` (la patente y el nombre quedan como
-  texto). En Choferes no ve el documento. `/panel/camion/:id`, `/panel/viajes` y cualquier otra ruta lo rebotan al Taller.
-  `usePuedeCargarTaller` es lo que le deja escribir en el Taller, que sigue siendo la maqueta (localStorage); sus rutas de API se suman a
-  la lista blanca en la fase 2.- **El rol `cliente` queda RESERVADO en el CHECK** (pedido de Rodrigo, 24/11/2026: que un cliente o proveedor vea sólo sus cargas).
+  igual que antes: id, nombre y estado (no ve la pantalla de Choferes). `trucks` le llega entero, con el rendimiento (km/L): ahora ve el
+  consumo.
+- **`reports.use("*")` y `reports/vencimientos`.** El `reports.use("*")` ahora incluye al mecánico (ve la ficha del camión y el consumo,
+  como el lector) y lo que no se le abre lo cierra la lista blanca, no el `requireRole`. `reports/vencimientos` sigue declarada ANTES de
+  ese `use`, con su propio `requireRole(ENCARGADO, ADMIN, MECANICO)` (el lector no la ve).
+- **Pantallas**: cae en `/panel/taller`; su menú es Viajes, Consumo, Camiones, Choferes y Taller. En Viajes, Consumo y Camiones (con
+  ficha) se comporta como el lector: `useSoloMirar` le esconde cualquier botón que escriba. La lista de Choferes la mira sin alta,
+  edición ni baja y sin el documento, y sin entrar a la ficha del chofer (es de la oficina). Su lista de Camiones suma una columna con los
+  documentos y sus fechas. Arriba de la Flota del Taller tiene los avisos de vencimientos (con enlace a la ficha del camión; los de
+  choferes quedan como texto). `usePuedeCargarTaller` es lo que le deja escribir en el Taller. `/panel/control`, `/admin/usuarios` y
+  las demás rutas lo rebotan al Taller.- **El rol `cliente` queda RESERVADO en el CHECK** (pedido de Rodrigo, 24/11/2026: que un cliente o proveedor vea sólo sus cargas).
   Se agregó en esta misma 0061 para no rehacer `users` otra vez, pero no tiene permisos ni pantallas: no está en `ROLES`, así que si
   alguien lo pusiera a mano en la base el servidor lo rechaza por defecto (403 en todas las rutas, `auth/me` incluida). Tampoco hay
   columna para saber de qué cliente es: eso es un `ADD COLUMN` aditivo que se decide cuando se programe la funcionalidad.

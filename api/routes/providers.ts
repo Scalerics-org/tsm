@@ -10,7 +10,7 @@ const providers = new Hono<{ Bindings: Env; Variables: Vars }>();
 providers.use("*", requireAuth);
 
 // El lector la necesita para el filtro por viaje de Viajes. `/uso` no: es la pantalla de ABM.
-providers.get("/", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR), async (c) =>
+providers.get("/", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR, ROLES.MECANICO), async (c) =>
   ok(c, await repo.listProviders(c.env.DB)),
 );
 

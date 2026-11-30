@@ -42,7 +42,7 @@ const reports = new Hono<{ Bindings: Env; Variables: Vars }>();
  * camiones y choferes); el lector no, y la ruta no está en su lista blanca. Un pedido aparte y no parte del resumen: si esto
  * falla, el Resumen sigue cargando.
  *
- * Está DECLARADA ANTES del `reports.use("*")` de abajo, con su propio `requireAuth` y `requireRole`, a propósito: Hono corre
+ * Está DECLARADA ANTES del `reports.use("*")` de abajo, con su propio `requireAuth` y `requireRole` (sin el lector), a propósito: Hono corre
  * los manejadores en el orden en que se registran y esta ruta contesta sin llamar a `next()`, así que ese `use` —que cierra
  * todo el router al mecánico— no la alcanza. Así el mecánico entra SÓLO por acá y no se abre ninguna otra ruta de reportes
  * (`/truck/:id`, `/consumo`, el resumen...). Si alguien mueve esta ruta debajo del `use`, el mecánico recibe 403 y el test
@@ -61,9 +61,9 @@ reports.get("/vencimientos", requireAuth, requireRole(ROLES.ENCARGADO, ROLES.ADM
  * que este `requireRole` y su lista blanca sólo tiene esas dos rutas. Está nombrado acá para que
  * el permiso no parezca un descuido al leer el archivo.
  */
-// El mecánico no entra a ningún reporte: la ficha del camión muestra viajes, surtidas y consumo, y el presupuesto dice que no
-// los ve (ver `permisos-mecanico.ts`).
-reports.use("*", requireAuth, requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR));
+// El mecánico entra igual que el lector (ve la ficha del camión, el consumo y el Excel común); lo que no se le abre lo cierra la
+// lista blanca de `requireAuth`, no este `requireRole` (ver `permisos-mecanico.ts`).
+reports.use("*", requireAuth, requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR, ROLES.MECANICO));
 
 function roundTo(n: number, d = 1): number {
   const f = 10 ** d;
@@ -455,7 +455,7 @@ reports.get("/trips.csv", async (c) => {
   const q = c.req.query();
   // La planilla para facturar (con el Nro Fac.) es de oficina. La lista blanca del lector mira sólo método y ruta,
   // no la query, así que el freno va acá: el Excel común sigue siendo suyo.
-  if (q.planilla === "facturar" && c.get("user").role === ROLES.LECTOR) {
+  if (q.planilla === "facturar" && (c.get("user").role === ROLES.LECTOR || c.get("user").role === ROLES.MECANICO)) {
     return fail(c, "La planilla para facturar es de oficina", 403);
   }
   // La pantalla ya mandaba chofer, camión y estado —es el mismo `query` con el que pide la

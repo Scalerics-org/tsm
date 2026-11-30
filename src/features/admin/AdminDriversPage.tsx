@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { soloCamiones } from "@shared/clase-vehiculo";
 import { Link } from "react-router-dom";
 import { DRIVER_STATUS, ROLES, type Driver, type Truck } from "@shared/domain";
-import { useAuth, useSoloMirar, useVeLaFicha } from "../../lib/auth";
+import { useAuth, useSoloMirar } from "../../lib/auth";
 import { api, mensajeDe } from "../../lib/api";
 import { Button, Card, ErrorDeCarga, ErrorText, Field, Spinner } from "../../components/ui";
 import { fmtDate } from "../../lib/format";
@@ -13,7 +13,8 @@ export function AdminDriversPage() {
   // El mecánico mira la lista (nombre, camión, estado y vencimientos): sin alta, edición, baja, documento, teléfono, viajes
   // ni la ficha del chofer. El servidor le recorta los datos y le da 403 a cualquier escritura; esto esconde lo que fallaría.
   const soloMirar = useSoloMirar();
-  const veLaFicha = useVeLaFicha();
+  // La ficha del chofer (sus viajes, su documento) es de la oficina: el mecánico mira la lista y nada más.
+  const veLaFicha = !soloMirar;
   const [drivers, setDrivers] = useState<Driver[] | null>(null);
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [editing, setEditing] = useState<Driver | "new" | null>(null);

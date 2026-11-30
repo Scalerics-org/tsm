@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { app } from "../api/app";
 import { signToken } from "../api/lib/crypto";
-import { mecanicoPuede, LO_QUE_MIRA_EL_MECANICO } from "../api/lib/permisos-mecanico";
+import { mecanicoPuede, LO_QUE_MIRA_EL_MECANICO, LO_PROPIO_DEL_MECANICO } from "../api/lib/permisos-mecanico";
+import { LO_QUE_MIRA_EL_LECTOR } from "../api/lib/permisos-lector";
 import { ROLES } from "@shared/domain";
 
 /**
- * Qué puede pedirle al servidor el rol "mecánico" (Raúl): el Taller, y para mirar Camiones, Choferes y los avisos de vencimientos (nunca la ficha ni nada de viajes, surtidas o consumo).
+ * Qué puede pedirle al servidor el rol "mecánico" (Raúl): todo lo que ve el lector (viajes, km y consumo, sólo para mirar), más el
+ * Taller (donde escribe cubiertas), Choferes y los avisos de vencimientos. Decisión del 30/11, después de la reunión con Raúl.
  *
  * Igual que con el lector, lo que se prueba es el servidor y no la pantalla: las direcciones se escriben a mano y varias
  * rutas no llevan `requireRole`. La lista blanca vive en `api/lib/permisos-mecanico.ts`.
@@ -90,45 +92,78 @@ async function pedir(method: string, url: string, role: string, body: unknown = 
   return { status: res.status, body: json };
 }
 
-describe("el mecánico ve lo que usa el Taller, Camiones, Choferes y los avisos de vencimientos", () => {
+describe("el mecánico ve todo lo que ve el lector, más el Taller, Choferes y los vencimientos", () => {
   it.each([
     ["GET", "/api/auth/me"],
     ["GET", "/api/trucks"],
     ["GET", "/api/drivers"],
     ["GET", "/api/reports/vencimientos"],
-  ])("%s %s no lo frena el rol", async (method, url) => {
-    expect((await pedir(method, url, ROLES.MECANICO)).status).not.toBe(403);
-  });
-});
-
-describe("el mecánico no ve la ficha del camión: viajes, surtidas y consumo no son suyos", () => {
-  it.each([
+    // Viajes, kilómetros y consumo, sólo para mirar (decisión del 30/11, después de la reunión con Raúl).
+    ["GET", "/api/trips"],
+    ["GET", "/api/trips/7"],
+    ["GET", "/api/trips/clientes"],
+    ["GET", "/api/trips/facturas"],
+    ["GET", "/api/providers"],
+    ["GET", "/api/templates"],
+    ["GET", "/api/reports/consumo"],
+    ["GET", "/api/reports/trips.csv"],
+    ["GET", "/api/reports/trips.csv?planilla=otra"],
+    // La ficha del camión: km, consumo, viajes, surtidas, y lo que muestra (tacógrafo, cámara de frío, fotos).
     ["GET", "/api/reports/truck/3"],
     ["GET", "/api/reports/truck/3?month=2026-09"],
-    // Abrir /vencimientos no abre el resto de los reportes (ver el orden de las rutas en `reports.ts`).
-    ["GET", "/api/reports/consumo"],
-    ["GET", "/api/reports/summary"],
-    ["GET", "/api/reports/alerts"],
-    ["GET", "/api/reports/trips.csv"],
     ["GET", "/api/lecturas?truck_id=3"],
     ["GET", "/api/frio?truck_id=3"],
     ["GET", "/api/photos/odometro/3/abc.jpg"],
     ["GET", "/api/photos/frio/3/abc.jpg"],
-  ])("%s %s da 403", async (method, url) => {
-    expect((await pedir(method, url, ROLES.MECANICO)).status).toBe(403);
+    ["GET", "/api/photos/trips/7/carga-abc.jpg"],
+    // Los avisos en su celular, como el lector.
+    ["GET", "/api/push/estado"],
+  ])("%s %s no lo frena el rol", async (method, url) => {
+    expect((await pedir(method, url, ROLES.MECANICO)).status, `${method} ${url}`).not.toBe(403);
+  });
+
+  it("todo lo que el lector puede pedir, el mecánico también (la lista se compone, no se copia)", () => {
+    for (const p of LO_QUE_MIRA_EL_LECTOR) expect(LO_QUE_MIRA_EL_MECANICO, `${p.metodo} ${p.ruta}`).toContain(p);
   });
 });
 
-describe("el mecánico no ve ni toca nada más", () => {
+describe("lo que el lector no ve, el mecánico tampoco", () => {
   it.each([
-    // Camiones: nada de crear, editar o borrar.
+    // La planilla para facturar (el Excel con el Nro Fac.), la facturación, la plata.
+    ["GET", "/api/reports/trips.csv?planilla=facturar"],
+    ["POST", "/api/facturacion/marcar"],
+    ["POST", "/api/facturacion/marcar-pago"],
+    ["GET", "/api/facturacion/resumen"],
+    // Los demás reportes: Resumen, Control (alertas), cobros, Excel de combustible.
+    ["GET", "/api/reports/summary"],
+    ["GET", "/api/reports/alerts"],
+    ["GET", "/api/reports/pending-billing"],
+    // Usuarios y datos de la oficina.
+    ["GET", "/api/users"],
+    ["POST", "/api/users"],
+    ["PUT", "/api/users/1"],
+    ["POST", "/api/templates"],
+    ["PUT", "/api/templates/1"],
+    ["GET", "/api/libreta"],
+    ["GET", "/api/fuel"],
+    ["GET", "/api/trucks/options"],
+  ])("%s %s da 403", async (method, url) => {
+    expect((await pedir(method, url, ROLES.MECANICO)).status, `${method} ${url}`).toBe(403);
+  });
+});
+
+describe("el mecánico no toca nada fuera del Taller", () => {
+  it.each([
+    // Camiones y choferes: nada de crear, editar, borrar ni cambiar el tipo de vehículo.
     ["POST", "/api/trucks"],
     ["PUT", "/api/trucks/3/disposicion"],
     ["PATCH", "/api/trucks/3"],
     ["PUT", "/api/trucks/3"],
     ["DELETE", "/api/trucks/3"],
-    ["GET", "/api/trucks/options"],
-    // Lecturas, frío y surtidas: ni leer ni escribir.
+    ["POST", "/api/drivers"],
+    ["PATCH", "/api/drivers/5"],
+    ["DELETE", "/api/drivers/5"],
+    // Lecturas, frío y surtidas: se miran, no se escriben.
     ["POST", "/api/lecturas"],
     ["PATCH", "/api/lecturas/1"],
     ["DELETE", "/api/lecturas/1"],
@@ -136,47 +171,26 @@ describe("el mecánico no ve ni toca nada más", () => {
     ["PUT", "/api/frio/horas"],
     ["PATCH", "/api/fuel/1"],
     ["DELETE", "/api/fuel/1"],
-    ["GET", "/api/fuel"],
-    // Viajes y plata.
-    ["GET", "/api/trips"],
-    ["GET", "/api/trips/7"],
+    // Viajes: se miran, no se tocan.
     ["POST", "/api/trips"],
+    ["PUT", "/api/trips/7"],
     ["POST", "/api/trips/1/cancel"],
+    ["POST", "/api/trips/1/finish"],
     ["DELETE", "/api/trips/1"],
-    ["POST", "/api/facturacion/marcar"],
-    ["POST", "/api/facturacion/marcar-pago"],
-    ["GET", "/api/facturacion/resumen"],
-    // Los demás reportes (la lista blanca es lo único que los cierra).
-    ["GET", "/api/reports/summary"],
-    ["GET", "/api/reports/consumo"],
-    ["GET", "/api/reports/trips.csv"],
-    // Fotos de los viajes: son los remitos con los que se factura.
-    ["GET", "/api/photos/trips/7/carga-abc.jpg"],
     ["DELETE", "/api/photos/1"],
     ["POST", "/api/photos"],
-    // Datos de la oficina.
-    ["GET", "/api/providers"],
-    ["GET", "/api/templates"],
-    ["GET", "/api/libreta"],
-    ["POST", "/api/drivers"],
-    ["PATCH", "/api/drivers/5"],
-    ["DELETE", "/api/drivers/5"],
-    // Usuarios, y los avisos de la oficina.
-    ["GET", "/api/users"],
-    ["POST", "/api/users"],
-    ["PUT", "/api/users/1"],
-    ["POST", "/api/push/subscribe"],
+    ["POST", "/api/providers"],
+    ["POST", "/api/drivers/5/pin"],
   ])("%s %s da 403", async (method, url) => {
     const r = await pedir(method, url, ROLES.MECANICO);
-    expect(r.status).toBe(403);
+    expect(r.status, `${method} ${url}`).toBe(403);
   });
 
-  it("el mensaje le dice qué sí ve", async () => {
-    const r = await pedir("GET", "/api/trips", ROLES.MECANICO);
+  it("el mensaje le dice qué sí hace", async () => {
+    const r = await pedir("POST", "/api/trips", ROLES.MECANICO);
     expect(r.body.error).toContain("mecánico");
   });
 });
-
 describe("la lista de choferes del mecánico viene recortada", () => {
   it("recibe nombre, estado, camión y vencimientos: ni PIN, ni teléfono, ni documento, ni número de licencia, ni viaje", async () => {
     const r = await pedir("GET", "/api/drivers", ROLES.MECANICO);
@@ -196,13 +210,11 @@ describe("la lista de choferes del mecánico viene recortada", () => {
     expect(JSON.stringify(r.body)).not.toMatch(/pin|1\.234\.567|099123456|B-998877/);
   });
 
-  it("la lista de camiones del mecánico no trae el rendimiento (consumo), y sí km y vencimientos", async () => {
+  it("la lista de camiones del mecánico trae km, rendimiento y vencimientos, igual que la del lector", async () => {
     const r = await pedir("GET", "/api/trucks", ROLES.MECANICO);
     expect(r.status).toBe(200);
-    expect(r.body.data[0]).not.toHaveProperty("avg_km_litro");
-    expect(r.body.data[0]).toMatchObject({ plate: "GTP 4321", odometer_km: 182450, venc_soa: "2026-12-20" });
+    expect(r.body.data[0]).toMatchObject({ plate: "GTP 4321", odometer_km: 182450, avg_km_litro: 2.4, venc_soa: "2026-12-20" });
   });
-
   it("el encargado sigue recibiendo la lista de camiones entera, con el rendimiento", async () => {
     const r = await pedir("GET", "/api/trucks", ROLES.ENCARGADO);
     expect(r.body.data[0].avg_km_litro).toBe(2.4);
@@ -229,9 +241,10 @@ describe("la lista de choferes del mecánico viene recortada", () => {
 });
 
 describe("la lista blanca del mecánico", () => {
-  it("sólo tiene lecturas (GET), salvo las escrituras de las cubiertas del Taller", () => {
+  it("las escrituras fuera de las del lector (su celular) son sólo las de las cubiertas del Taller", () => {
+    const delLector = new Set(LO_QUE_MIRA_EL_LECTOR);
     for (const p of LO_QUE_MIRA_EL_MECANICO) {
-      if (p.metodo !== "GET") expect(p.ruta.source, `${p.metodo} ${p.ruta}`).toMatch(/^\^\\\/api\\\/taller\\\//);
+      if (p.metodo !== "GET" && !delLector.has(p)) expect(p.ruta.source, `${p.metodo} ${p.ruta}`).toMatch(/^\^\\\/api\\\/taller\\\//);
     }
   });
 
@@ -240,15 +253,11 @@ describe("la lista blanca del mecánico", () => {
     expect(mecanicoPuede("GET", "/api/trucks/")).toBe(false);
     expect(mecanicoPuede("GET", "/api/reports/truck/3/otra-cosa")).toBe(false);
     expect(mecanicoPuede("GET", "/api/reports/truck/abc")).toBe(false);
-    expect(mecanicoPuede("GET", "/api/photos/trips/3/abc.jpg")).toBe(false);
-    expect(mecanicoPuede("GET", "/api/photos/odometro/3/a/b.jpg")).toBe(false);
+    expect(mecanicoPuede("GET", "/api/taller/cubiertas/3/otra-cosa")).toBe(false);
   });
 
-  it("es exactamente lo que usan sus pantallas: sesión, camiones, choferes, vencimientos y las cubiertas del Taller", () => {
-    expect(LO_QUE_MIRA_EL_MECANICO.map((p) => `${p.metodo} ${p.ruta.source}`)).toEqual([
-      "GET ^\\/api\\/auth\\/me$",
-      "GET ^\\/api\\/trucks$",
-      "GET ^\\/api\\/drivers$",
+  it("lo propio del mecánico, más allá del lector, es exactamente: los vencimientos y las cubiertas del Taller", () => {
+    expect(LO_PROPIO_DEL_MECANICO.map((p) => `${p.metodo} ${p.ruta.source}`)).toEqual([
       "GET ^\\/api\\/reports\\/vencimientos$",
       "GET ^\\/api\\/taller\\/modelos$",
       "POST ^\\/api\\/taller\\/modelos$",
@@ -274,7 +283,6 @@ describe("la lista blanca del mecánico", () => {
     expect(mecanicoPuede("POST", "/api/taller/cubiertas/3/otra-cosa")).toBe(false);
     expect(mecanicoPuede("POST", "/api/taller/services")).toBe(false);
   });
-
   it("acepta el método en minúsculas pero no otro método", () => {
     expect(mecanicoPuede("get", "/api/trucks")).toBe(true);
     expect(mecanicoPuede("POST", "/api/trucks")).toBe(false);

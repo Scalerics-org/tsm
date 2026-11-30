@@ -75,14 +75,13 @@ export default function App() {
   // Plantillas, clientes, proveedores y lugares: sólo admin. Operaciones ve el día, choferes y
   // camiones (Rodrigo, 16/9).
   const ADM: Role[] = [ROLES.ADMIN];
-  // Las pantallas del "solo mirar": viajes, Consumo y Camiones (lista y ficha, sin editar).
-  // Cualquier otra dirección de /panel lo rebota a Viajes, que es su casa.
-  const VER: Role[] = [ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR];
-  // El Taller: oficina y mecánico. El lector no.
-  // El mecánico mira además las listas de Camiones y Choferes (km y vencimientos, sin botones de edición); nunca la ficha
-  // del camión ni la del chofer, que muestran viajes, surtidas y consumo. No se le da VER ni OPS tal cual.
-  const CAMIONES: Role[] = [...VER, ROLES.MECANICO];
+  // Las pantallas del "solo mirar": viajes, Consumo y Camiones (lista y ficha, sin editar). Las ve también el mecánico
+  // (decisión del 30/11, después de la reunión con Raúl). Cualquier otra dirección de /panel lo rebota a su casa.
+  const VER: Role[] = [ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR, ROLES.MECANICO];
+  const CAMIONES: Role[] = VER;
+  // Choferes: la oficina la edita; el mecánico sólo la mira (con los vencimientos), y no entra a la ficha del chofer.
   const CHOFERES: Role[] = [...OPS, ROLES.MECANICO];
+  // El Taller: oficina y mecánico. El lector no.
   const TALLER: Role[] = [...OPS, ROLES.MECANICO];
 
   return (

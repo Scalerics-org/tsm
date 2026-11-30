@@ -206,13 +206,13 @@ trips.get("/", async (c) => {
 // GET /api/trips/clientes — los clientes de las cargas, para filtrar Viajes. Sólo oficina: dice
 // a quién se le cobra, y eso no baja al chofer.
 // El lector también: es uno de los desplegables de la pantalla que mira.
-trips.get("/clientes", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR), async (c) =>
+trips.get("/clientes", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR, ROLES.MECANICO), async (c) =>
   ok(c, await tripsRepo.listClientesDeCarga(c.env.DB)),
 );
 
 // GET /api/trips/facturas — las facturas y referencias que tienen los viajes, para filtrar Viajes.
 // Sólo oficina y lector: es la misma información que ya ve en la columna de la lista. El chofer no.
-trips.get("/facturas", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR), async (c) =>
+trips.get("/facturas", requireRole(ROLES.ENCARGADO, ROLES.ADMIN, ROLES.LECTOR, ROLES.MECANICO), async (c) =>
   ok(c, await tripsRepo.listReferenciasDeFactura(c.env.DB)),
 );
 

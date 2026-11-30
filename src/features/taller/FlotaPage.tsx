@@ -50,7 +50,7 @@ export function FlotaPage() {
         </p>
       </div>
 
-      {esMecanico && <VencimientosCard sinEnlaces />}
+      {esMecanico && <VencimientosCard sinFichaDeChofer />}
 
       <div className="space-y-3">
         <label className="block max-w-sm">

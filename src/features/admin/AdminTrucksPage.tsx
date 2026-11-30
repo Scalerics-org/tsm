@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useSoloMirar, useVeLaFicha } from "../../lib/auth";
+import { ROLES } from "@shared/domain";
+import { useAuth, useSoloMirar } from "../../lib/auth";
 import { TRUCK_STATUS, TRUCK_STATUS_LABEL, compararPlantillas, fmtConsumo, type Truck, type TripTemplate } from "@shared/domain";
 import {
   CLASES_DE_VEHICULO,
@@ -71,8 +72,8 @@ function DocumentosEnLinea({ vehiculo }: { vehiculo: Truck }) {
 export function AdminTrucksPage() {
   // El lector mira la lista y entra a cada ficha: nada de crear, editar ni eliminar.
   const soloMirar = useSoloMirar();
-  // El mecánico ve km y documentos, pero no la ficha (viajes, surtidas, consumo) ni el rendimiento (km/L).
-  const veLaFicha = useVeLaFicha();
+  // El mecánico mira igual que el lector (con ficha), y además ve los documentos con su fecha en una columna.
+  const conDocumentos = useAuth().user?.role === ROLES.MECANICO;
   const [trucks, setTrucks] = useState<Truck[] | null>(null);
   // La pestaña vive en la URL (?clase=remolque; sin nada son los camiones) para poder volver atrás
   // desde una ficha y compartir el enlace.
@@ -175,7 +176,8 @@ export function AdminTrucksPage() {
               {esCamionLaPestana ? (
                 <>
                   <th className="px-4 py-3 text-right">Odómetro</th>
-                  {veLaFicha ? <th className="px-4 py-3 text-right">km/L</th> : <th className="px-4 py-3">Documentos</th>}
+                  <th className="px-4 py-3 text-right">km/L</th>
+                  {conDocumentos && <th className="px-4 py-3">Documentos</th>}
                 </>
               ) : (
                 <th className="px-4 py-3">Documentos</th>
@@ -199,16 +201,12 @@ export function AdminTrucksPage() {
                     había quedado sin puerta, así que a las surtidas y al tacógrafo de un
                     camión sólo se llegaba desde el Resumen. */}
                 <td className="px-4 py-3 font-medium">
-                  {veLaFicha ? (
-                    <Link
-                      to={`/panel/camion/${t.id}`}
-                      className="text-ink hover:text-brand-700 hover:underline"
-                    >
-                      {t.plate}
-                    </Link>
-                  ) : (
-                    <span className="text-ink">{t.plate}</span>
-                  )}
+                  <Link
+                    to={`/panel/camion/${t.id}`}
+                    className="text-ink hover:text-brand-700 hover:underline"
+                  >
+                    {t.plate}
+                  </Link>
                   {!!t.camara_frio && <span className="ml-2 text-xs text-ink/50" title="Lleva cámara de frío">❄</span>}
                   {/* Vencido o por vencer: sólo aparece si hay algo que avisar. */}
                   <MarcaVencimientos className="ml-2" fechas={DOCUMENTOS_DEL_CAMION.map((d) => t[d.campo])} />
@@ -220,9 +218,8 @@ export function AdminTrucksPage() {
                 {esCamionLaPestana ? (
                   <>
                     <td className="px-4 py-3 text-right text-ink/70">{t.odometer_km.toLocaleString("es-UY")} km</td>
-                    {veLaFicha ? (
-                      <td className="px-4 py-3 text-right text-ink/70">{fmtConsumo(t.avg_km_litro)}</td>
-                    ) : (
+                    <td className="px-4 py-3 text-right text-ink/70">{fmtConsumo(t.avg_km_litro)}</td>
+                    {conDocumentos && (
                       <td className="px-4 py-3 text-xs">
                         <DocumentosEnLinea vehiculo={t} />
                       </td>
@@ -236,11 +233,9 @@ export function AdminTrucksPage() {
                 <td className="px-4 py-3 text-ink/70">{STATUS_LABEL[t.status]}</td>
                 <td className="px-4 py-3 text-right">
                   {/* Y también en Acciones, igual que en Choferes: es donde se busca. */}
-                  {veLaFicha && (
-                    <Link to={`/panel/camion/${t.id}`} className="mr-3 text-brand-700 hover:underline">
-                      Ver
-                    </Link>
-                  )}
+                  <Link to={`/panel/camion/${t.id}`} className="mr-3 text-brand-700 hover:underline">
+                    Ver
+                  </Link>
                   {!soloMirar && (
                     <>
                       <button className="mr-3 text-brand-700 hover:underline" onClick={() => setEditing(t)}>

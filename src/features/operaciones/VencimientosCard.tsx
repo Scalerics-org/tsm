@@ -24,7 +24,7 @@ interface Respuesta {
  * cargando y esto lo dice en una línea, en vez de callarse (un aviso que no llega sin decir que
  * no llegó es peor que no tenerlo).
  */
-export function VencimientosCard({ sinEnlaces = false }: { sinEnlaces?: boolean } = {}) {
+export function VencimientosCard({ sinFichaDeChofer = false }: { sinFichaDeChofer?: boolean } = {}) {
   const [r, setR] = useState<Respuesta | null>(null);
   const [falló, setFalló] = useState<string | null>(null);
 
@@ -64,8 +64,8 @@ export function VencimientosCard({ sinEnlaces = false }: { sinEnlaces?: boolean 
                 : "border-l-st-amberDot bg-st-amberBg text-st-amberTx"
             }`}
           >
-            {/* Sin enlaces para el mecánico: la ficha del camión y la del chofer no son suyas. */}
-            {sinEnlaces ? (
+            {/* El mecánico entra a la ficha del camión, pero no a la del chofer (es de la oficina): ahí queda como texto. */}
+            {sinFichaDeChofer && a.de !== "camion" ? (
               <span className="font-medium">{a.texto}</span>
             ) : (
               <Link

@@ -99,15 +99,18 @@ const LECTOR_NAV: NavGroup[] = [
 ];
 
 /**
- * Qué ve el mecánico (Raúl): el Taller y, para mirar, las listas de Camiones y Choferes (km y vencimientos). "El tema viaje
- * no es necesario que él vea" — Rodrigo, 28/11. Sin viajes, facturación, cobranza ni surtidas, y sin la ficha del camión.
+ * Qué ve el mecánico (Raúl): lo del lector (Viajes, Consumo y Camiones con su ficha, sólo para mirar), más Choferes y el Taller,
+ * donde escribe. Decisión de Gonzalo del 30/11, después de reunirse con Raúl: reemplaza lo del 28/11 ("sin viajes"). Su página
+ * de inicio sigue siendo el Taller. Sin facturación, Control, Usuarios ni plantillas.
  */
 const MECANICO_NAV: NavGroup[] = [
   {
     items: [
-      { to: "/panel/taller", label: "Taller (maqueta)" },
+      { to: "/panel/viajes", label: "Viajes" },
+      { to: "/panel/consumo", label: "Consumo" },
       { to: "/admin/camiones", label: "Camiones" },
       { to: "/admin/choferes", label: "Choferes" },
+      { to: "/panel/taller", label: "Taller (maqueta)" },
     ],
   },
 ];
