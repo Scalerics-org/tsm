@@ -203,6 +203,11 @@ export interface Truck {
   venc_permiso_puerto?: string | null;
   venc_applus?: string | null;
   venc_sticker?: string | null;
+  /**
+   * El tipo de vehículo del Taller (id de `TIPOS_DE_VEHICULO`): de ahí salen los ejes y las posiciones de las cubiertas. La
+   * elige la oficina. `null`: no se eligió y se deduce del texto de `type`, con su aviso "A confirmar".
+   */
+  disposicion_taller?: string | null;
 }
 
 export interface Driver {

@@ -13,7 +13,27 @@ export interface DatosDeCompraDeCubiertas {
   obs: string;
 }
 
-const MAXIMO_POR_COMPRA = 30;
+import { MAXIMO_POR_COMPRA } from "./cubiertas-plan";
+
+/**
+ * Los códigos de un rango correlativo: "desde 1001 hasta 1040" son 40 códigos. Con un prefijo ("N-") queda "N-1001"…
+ * Si el primer número tiene ceros adelante ("0098" a "0103") se conserva el ancho. Devuelve el error en texto si el rango no
+ * sirve, para mostrarlo tal cual.
+ */
+export function codigosDeRango(desde: string, hasta: string, prefijo = ""): { codigos: string[] } | { error: string } {
+  const a = desde.trim();
+  const b = hasta.trim();
+  if (!/^\d+$/.test(a) || !/^\d+$/.test(b)) return { error: "El rango se arma con números: «desde 1001 hasta 1040»." };
+  const primero = Number(a);
+  const ultimo = Number(b);
+  if (ultimo < primero) return { error: "El «hasta» no puede ser menor que el «desde»." };
+  const cantidad = ultimo - primero + 1;
+  if (cantidad > MAXIMO_POR_COMPRA) return { error: `Como mucho ${MAXIMO_POR_COMPRA} cubiertas por compra: el rango trae ${cantidad}.` };
+  const ancho = a.length > 1 && a.startsWith("0") ? a.length : 0;
+  return {
+    codigos: Array.from({ length: cantidad }, (_, i) => `${prefijo.trim()}${String(primero + i).padStart(ancho, "0")}`),
+  };
+}
 
 /** Una cubierta por cada código (uno vacío si no tiene): todas de la misma compra. */
 export function altaDeCubiertas(datos: DatosDeCompraDeCubiertas, codigos: string[], nuevoUid: () => string): CubiertaEnStock[] {
@@ -30,9 +50,15 @@ export function altaDeCubiertas(datos: DatosDeCompraDeCubiertas, codigos: string
 }
 
 /** Lo que hay que corregir antes de dar de alta la compra. `existentes` son los códigos que ya están en el stock. */
-export function erroresDeCubiertas(datos: DatosDeCompraDeCubiertas, codigos: string[], existentes: string[]): string[] {
+export function erroresDeCubiertas(
+  datos: DatosDeCompraDeCubiertas,
+  codigos: string[],
+  existentes: string[],
+  /** Los modelos que existen (los de la base). Sin pasarlos, son los de la maqueta. */
+  modelosValidos: string[] = Object.keys(MODELOS),
+): string[] {
   const errores: string[] = [];
-  if (!MODELOS[datos.modeloId]) errores.push("Elegí el modelo.");
+  if (!modelosValidos.includes(datos.modeloId)) errores.push("Elegí el modelo.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(datos.fecha)) errores.push("Falta la fecha.");
   if (codigos.length < 1) errores.push("Tiene que ser al menos una cubierta.");
   if (codigos.length > MAXIMO_POR_COMPRA) errores.push(`Como mucho ${MAXIMO_POR_COMPRA} cubiertas por compra.`);

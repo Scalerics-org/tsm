@@ -1,5 +1,5 @@
 import type { Truck } from "../domain";
-import { tipoDeVehiculo, type Disposicion } from "./disposicion";
+import { TIPOS_DE_VEHICULO, tipoDeVehiculo, type Disposicion } from "./disposicion";
 
 /**
  * Del texto libre "Tipo" de un camión (como lo carga Rodrigo en Camiones) al tipo de vehículo del Taller.
@@ -46,6 +46,18 @@ export function tipoDesdeTexto(texto: string): { id: string; supuesto?: string }
   if (/camion|doble eje|rigido/.test(t)) return { id: "doble-eje" };
 
   return { id: "tractor", supuesto: `No se reconoció el tipo «${texto.trim() || "vacío"}»: se asumió camión tractor.` };
+}
+
+/** ¿Es el id de uno de los tipos de vehículo con dibujo? */
+export const esTipoDeTaller = (id: unknown): id is string => typeof id === "string" && TIPOS_DE_VEHICULO.some((t) => t.id === id);
+
+/**
+ * La disposición de un vehículo de la base: la que la oficina ELIGIÓ (`disposicion_taller`) si la hay, y si no la que sale
+ * del texto del Tipo (con su aviso "A confirmar"). Un id guardado que ya no existe se trata como no elegido.
+ */
+export function disposicionDeCamion(c: Pick<Truck, "type" | "clase"> & { disposicion_taller?: string | null }): Disposicion {
+  if (esTipoDeTaller(c.disposicion_taller)) return tipoDeVehiculo(c.disposicion_taller);
+  return disposicionDesdeTexto(c.type ?? "", c.clase);
 }
 
 /** La disposición para un texto de "Tipo". Si hubo que suponer algo queda en `aConfirmar`, que la ficha muestra. */

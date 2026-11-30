@@ -12,12 +12,14 @@ import { kmEnTramos, type Balanceo, type Cubierta, type CubiertaEnStock, type Pu
  * no tenga código. Los km de cada tramo son los del tacógrafo del vehículo en que estuvo.
  */
 
-export type MotivoDeBaja = "fin_de_vida" | "mala_maniobra" | "objeto";
+export type MotivoDeBaja = "fin_de_vida" | "mala_maniobra" | "objeto" | "otro";
 export const TEXTO_DE_BAJA: Record<MotivoDeBaja, string> = {
   fin_de_vida: "Fin de la vida útil",
   mala_maniobra: "Se rompió por mala maniobra",
   objeto: "Se rompió por agarrar un objeto",
+  otro: "Otro motivo (ver las observaciones)",
 };
+export const MOTIVOS_DE_BAJA: MotivoDeBaja[] = ["fin_de_vida", "mala_maniobra", "objeto", "otro"];
 
 /** Qué pasa con la cubierta que estaba en la posición destino. */
 export type QueHacerConLaQueEstaba = { tipo: "intercambio" } | { tipo: "stock" } | { tipo: "baja"; motivo: MotivoDeBaja };
