@@ -1,14 +1,31 @@
-import { useState, type FormEvent } from "react";
-import { MODELOS } from "./base";
+import { useMemo, useState, type FormEvent } from "react";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import type { CubiertaEnStock } from "@shared/taller/tipos";
-import { nuevoIdDeStock, numeroDeCantidad } from "@shared/taller/stock-consumibles";
-import { altaDeCubiertas, erroresDeCubiertas, type DatosDeCompraDeCubiertas } from "@shared/taller/stock-cubiertas";
+import { MAXIMO_POR_COMPRA } from "@shared/taller/cubiertas-plan";
+import { codigosDeRango, erroresDeCubiertas, type DatosDeCompraDeCubiertas } from "@shared/taller/stock-cubiertas";
+import { mensajeDe } from "../../lib/api";
+import { primerModeloActivo, useModelosActivos } from "./cubiertas-api";
 import { Campo, Errores } from "./CamposDeStock";
 
+type ComoSeNumeran = "sin" | "rango" | "lista";
+
+const COMO: { id: ComoSeNumeran; titulo: string; detalle: string }[] = [
+  { id: "rango", titulo: "Un rango", detalle: "Correlativas: «desde 1001 hasta 1040»." },
+  { id: "lista", titulo: "Una lista", detalle: "Pegá los códigos, uno por línea." },
+  { id: "sin", titulo: "Sin código", detalle: "Sólo la cantidad: se numeran después." },
+];
+
+/** Los códigos de una lista pegada: uno por línea (o separados por coma, punto y coma o espacio). Los vacíos no cuentan. */
+const codigosDeLista = (texto: string): string[] =>
+  texto
+    .split(/[\n\r,;\t ]+/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+
 /**
- * El alta de una compra de cubiertas: un modelo, cuántas, y un código opcional por cada una. Todas son de la misma compra
- * (misma fecha, proveedor y estado). `existentes` son los códigos que ya hay en el stock, para no repetir ninguno.
+ * El alta de una compra de cubiertas: un modelo, y cómo vienen numeradas (un rango correlativo, una lista, o sin código).
+ * Todas son de la misma compra (misma fecha, proveedor y estado). `existentes` son los códigos que ya hay, para avisar antes de
+ * mandar; la última palabra la tiene el servidor, que contesta 409 si alguien cargó el mismo código mientras tanto.
  */
 export function FormularioDeAltaDeCubiertas({
   existentes,
@@ -16,31 +33,60 @@ export function FormularioDeAltaDeCubiertas({
   onCancelar,
 }: {
   existentes: string[];
-  onGuardar: (nuevas: CubiertaEnStock[]) => void;
+  onGuardar: (compra: DatosDeCompraDeCubiertas & { codigos: string[] }) => Promise<void>;
   onCancelar: () => void;
 }) {
-  const [datos, setDatos] = useState<DatosDeCompraDeCubiertas>({ modeloId: "multi", estado: "nueva", fecha: hoyEnUruguay(), proveedor: "", obs: "" });
+  const modelos = useModelosActivos();
+  const [datos, setDatos] = useState<DatosDeCompraDeCubiertas>({ modeloId: primerModeloActivo(), estado: "nueva", fecha: hoyEnUruguay(), proveedor: "", obs: "" });
+  const [como, setComo] = useState<ComoSeNumeran>("rango");
+  const [prefijo, setPrefijo] = useState("");
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+  const [lista, setLista] = useState("");
   const [cantidad, setCantidad] = useState("1");
-  const [codigos, setCodigos] = useState<string[]>([""]);
   const [errores, setErrores] = useState<string[]>([]);
+  const [enviando, setEnviando] = useState(false);
   const cambiar = (parcial: Partial<DatosDeCompraDeCubiertas>) => setDatos((d) => ({ ...d, ...parcial }));
 
-  // Una casilla de código por cubierta: si cambia la cantidad, se agregan o se quitan casillas sin perder lo escrito.
-  const cambiarCantidad = (texto: string) => {
-    const soloNumeros = texto.replace(/\D/g, "");
-    setCantidad(soloNumeros);
-    const n = Math.min(30, Math.max(0, Math.floor(numeroDeCantidad(soloNumeros))));
-    setCodigos((previos) => Array.from({ length: n }, (_, i) => previos[i] ?? ""));
-  };
-  const cambiarCodigo = (i: number, valor: string) => setCodigos((previos) => previos.map((c, k) => (k === i ? valor : c)));
+  // Los códigos que van a quedar, según cómo se numeren. Un código vacío es una cubierta sin número.
+  const armado = useMemo<{ codigos: string[]; error?: string }>(() => {
+    if (como === "sin") {
+      const n = Math.floor(Number(cantidad));
+      if (!Number.isFinite(n) || n < 1) return { codigos: [], error: "Poné cuántas cubiertas son." };
+      if (n > MAXIMO_POR_COMPRA) return { codigos: [], error: `Como mucho ${MAXIMO_POR_COMPRA} cubiertas por compra.` };
+      return { codigos: Array.from({ length: n }, () => "") };
+    }
+    if (como === "lista") return { codigos: codigosDeLista(lista) };
+    if (!desde.trim() && !hasta.trim()) return { codigos: [] };
+    const r = codigosDeRango(desde, hasta, prefijo);
+    return "error" in r ? { codigos: [], error: r.error } : { codigos: r.codigos };
+  }, [como, cantidad, lista, desde, hasta, prefijo]);
 
-  function guardar(e: FormEvent) {
+  async function guardar(e: FormEvent) {
     e.preventDefault();
-    const hallados = erroresDeCubiertas(datos, codigos, existentes);
+    const hallados = [
+      ...(armado.error ? [armado.error] : []),
+      ...erroresDeCubiertas(datos, armado.codigos, existentes, modelos.map((m) => String(m.id))),
+    ];
     setErrores(hallados);
     if (hallados.length > 0) return;
-    onGuardar(altaDeCubiertas(datos, codigos, () => nuevoIdDeStock("st")));
+    setEnviando(true);
+    try {
+      await onGuardar({ ...datos, codigos: armado.codigos });
+    } catch (err) {
+      setErrores([mensajeDe(err, "No se pudo guardar la compra.")]);
+    } finally {
+      setEnviando(false);
+    }
   }
+
+  const n = armado.codigos.length;
+  const vista =
+    como === "rango" && n > 0
+      ? `${n} ${n === 1 ? "cubierta" : "cubiertas"}: ${armado.codigos[0]}${n > 1 ? ` … ${armado.codigos[n - 1]}` : ""}`
+      : como === "lista" && n > 0
+        ? `${n} ${n === 1 ? "código" : "códigos"}`
+        : null;
 
   return (
     <form onSubmit={guardar} className="panel space-y-4 p-4" aria-label="Alta de cubiertas compradas">
@@ -48,8 +94,8 @@ export function FormularioDeAltaDeCubiertas({
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo titulo="Modelo">
           <select className="input min-h-[44px]" value={datos.modeloId} onChange={(e) => cambiar({ modeloId: e.target.value })}>
-            {Object.values(MODELOS).map((m) => (
-              <option key={m.id} value={m.id}>
+            {modelos.map((m) => (
+              <option key={m.id} value={String(m.id)}>
                 {m.nombre} · {m.medida}
               </option>
             ))}
@@ -61,42 +107,72 @@ export function FormularioDeAltaDeCubiertas({
             <option value="usada">Usada</option>
           </select>
         </Campo>
-        <Campo titulo="Cuántas">
-          <input inputMode="numeric" className="input min-h-[44px] tabular-nums" value={cantidad} onChange={(e) => cambiarCantidad(e.target.value)} />
-        </Campo>
         <Campo titulo="Fecha de compra">
           <input type="date" className="input min-h-[44px]" value={datos.fecha} onChange={(e) => cambiar({ fecha: e.target.value })} />
         </Campo>
         <Campo titulo="Proveedor (opcional)">
           <input className="input min-h-[44px]" value={datos.proveedor} onChange={(e) => cambiar({ proveedor: e.target.value })} />
         </Campo>
-        <Campo titulo="Observaciones">
-          <input className="input min-h-[44px]" value={datos.obs} onChange={(e) => cambiar({ obs: e.target.value })} />
-        </Campo>
+        <div className="sm:col-span-2">
+          <Campo titulo="Observaciones">
+            <input className="input min-h-[44px]" value={datos.obs} onChange={(e) => cambiar({ obs: e.target.value })} />
+          </Campo>
+        </div>
       </div>
 
-      {codigos.length > 0 && (
-        <fieldset>
-          <legend className="label">Código de cada una (opcional, se puede dejar vacío)</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {codigos.map((c, i) => (
-              <input
-                key={i}
-                aria-label={`Código de la cubierta ${i + 1}`}
-                placeholder={`Cubierta ${i + 1}`}
-                className="input min-h-[44px]"
-                value={c}
-                onChange={(e) => cambiarCodigo(i, e.target.value)}
-              />
-            ))}
-          </div>
-        </fieldset>
+      <fieldset>
+        <legend className="label">¿Cómo vienen numeradas?</legend>
+        <div role="radiogroup" className="grid gap-2 sm:grid-cols-3">
+          {COMO.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={como === o.id}
+              data-como={o.id}
+              onClick={() => setComo(o.id)}
+              className={`min-h-[52px] border px-3 py-2 text-left ${como === o.id ? "border-navy bg-brand-100" : "border-ink/[.2] bg-white hover:bg-ink/[.04]"}`}
+            >
+              <span className="block text-[15px] font-semibold text-ink">{o.titulo}</span>
+              <span className="block text-xs text-ink/55">{o.detalle}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      {como === "rango" && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Campo titulo="Prefijo (opcional)">
+            <input className="input min-h-[44px]" value={prefijo} onChange={(e) => setPrefijo(e.target.value)} placeholder="Ej.: N-" />
+          </Campo>
+          <Campo titulo="Desde">
+            <input inputMode="numeric" className="input min-h-[44px] tabular-nums" value={desde} onChange={(e) => setDesde(e.target.value.replace(/\D/g, ""))} placeholder="1001" />
+          </Campo>
+          <Campo titulo="Hasta">
+            <input inputMode="numeric" className="input min-h-[44px] tabular-nums" value={hasta} onChange={(e) => setHasta(e.target.value.replace(/\D/g, ""))} placeholder="1040" />
+          </Campo>
+        </div>
+      )}
+      {como === "lista" && (
+        <Campo titulo="Códigos (uno por línea)">
+          <textarea className="input min-h-[120px] font-mono" value={lista} onChange={(e) => setLista(e.target.value)} placeholder={"1001\n1002\n1003"} />
+        </Campo>
+      )}
+      {como === "sin" && (
+        <Campo titulo="Cuántas">
+          <input inputMode="numeric" className="input min-h-[44px] tabular-nums sm:max-w-[160px]" value={cantidad} onChange={(e) => setCantidad(e.target.value.replace(/\D/g, ""))} />
+        </Campo>
+      )}
+      {vista && (
+        <p data-vista-compra className="text-sm font-semibold text-ink">
+          {vista}
+        </p>
       )}
 
       <Errores errores={errores} />
       <div className="flex flex-wrap gap-3">
-        <button type="submit" className="btn btn-primary min-h-[44px]">
-          Agregar {codigos.length === 1 ? "cubierta" : `${codigos.length} cubiertas`}
+        <button type="submit" disabled={enviando || n === 0} className="btn btn-primary min-h-[44px]">
+          {enviando ? "Guardando…" : n === 0 ? "Agregar" : `Agregar ${n === 1 ? "cubierta" : `${n} cubiertas`}`}
         </button>
         <button type="button" onClick={onCancelar} className="btn btn-secondary min-h-[44px]">
           Cancelar
@@ -115,9 +191,10 @@ export function FormularioDeEdicionDeCubierta({
 }: {
   c: CubiertaEnStock;
   existentes: string[];
-  onGuardar: (cambios: Partial<Pick<CubiertaEnStock, "codigo" | "modeloId" | "estado" | "desde" | "proveedor" | "obs">>) => void;
+  onGuardar: (cambios: Partial<Pick<CubiertaEnStock, "codigo" | "modeloId" | "estado" | "desde" | "proveedor" | "obs">>) => Promise<void>;
   onCancelar: () => void;
 }) {
+  const modelos = useModelosActivos();
   const [codigo, setCodigo] = useState(c.codigo);
   const [modeloId, setModeloId] = useState(c.modeloId);
   const [estado, setEstado] = useState<"nueva" | "usada">(c.estado);
@@ -125,14 +202,22 @@ export function FormularioDeEdicionDeCubierta({
   const [proveedor, setProveedor] = useState(c.proveedor ?? "");
   const [obs, setObs] = useState(c.obs);
   const [errores, setErrores] = useState<string[]>([]);
+  const [enviando, setEnviando] = useState(false);
 
-  function guardar(e: FormEvent) {
+  async function guardar(e: FormEvent) {
     e.preventDefault();
-    const datos = { modeloId, estado, fecha, proveedor, obs };
-    const hallados = erroresDeCubiertas(datos, [codigo], existentes);
+    const datosDelForm = { modeloId, estado, fecha, proveedor, obs };
+    const hallados = erroresDeCubiertas(datosDelForm, [codigo], existentes, [...modelos.map((m) => String(m.id)), c.modeloId]);
     setErrores(hallados);
     if (hallados.length > 0) return;
-    onGuardar({ codigo, modeloId, estado, desde: fecha, proveedor: proveedor.trim() || undefined, obs });
+    setEnviando(true);
+    try {
+      await onGuardar({ codigo, modeloId, estado, desde: fecha, proveedor: proveedor.trim() || undefined, obs });
+    } catch (err) {
+      setErrores([mensajeDe(err, "No se pudo guardar.")]);
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -144,11 +229,12 @@ export function FormularioDeEdicionDeCubierta({
         </Campo>
         <Campo titulo="Modelo">
           <select className="input min-h-[44px]" value={modeloId} onChange={(e) => setModeloId(e.target.value)}>
-            {Object.values(MODELOS).map((m) => (
-              <option key={m.id} value={m.id}>
+            {modelos.map((m) => (
+              <option key={m.id} value={String(m.id)}>
                 {m.nombre} · {m.medida}
               </option>
             ))}
+            {!modelos.some((m) => String(m.id) === c.modeloId) && <option value={c.modeloId}>{c.modeloId}</option>}
           </select>
         </Campo>
         <Campo titulo="Estado">
@@ -169,8 +255,8 @@ export function FormularioDeEdicionDeCubierta({
       </div>
       <Errores errores={errores} />
       <div className="flex flex-wrap gap-3">
-        <button type="submit" className="btn btn-primary min-h-[44px]">
-          Guardar cambios
+        <button type="submit" disabled={enviando} className="btn btn-primary min-h-[44px]">
+          {enviando ? "Guardando…" : "Guardar cambios"}
         </button>
         <button type="button" onClick={onCancelar} className="btn btn-secondary min-h-[44px]">
           Cancelar

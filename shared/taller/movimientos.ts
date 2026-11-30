@@ -45,6 +45,9 @@ export interface Movimiento {
 
 /** Una cubierta dada de baja: sale de servicio y queda su historial. */
 export interface CubiertaBaja {
+  /** El id en la base y la versión que se vio (ver `Cubierta`). */
+  id?: number;
+  version?: number;
   uid: string;
   codigo?: string;
   modeloId: string;

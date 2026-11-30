@@ -1,7 +1,7 @@
 import type { Truck } from "@shared/domain";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { componentesSinHistoria } from "./datos-extra";
-import { disposicionDesdeTexto } from "@shared/taller/flota-real";
+import { disposicionDeCamion } from "@shared/taller/flota-real";
 import type { Disposicion } from "@shared/taller/disposicion";
 import type { TipoVehiculo, Vehiculo } from "@shared/taller/tipos";
 
@@ -32,9 +32,11 @@ const descripcionDe = (c: Pick<Truck, "brand" | "model" | "year">) => {
  * ("no se sabe") y las pantallas no estiman fechas con eso. `choferAsignado` es el nombre, si se sabe.
  */
 export function vehiculoDeCamion(camion: Truck, choferAsignado = "", hoy: string = hoyEnUruguay()): Vehiculo {
-  const disposicion = disposicionDesdeTexto(camion.type ?? "", camion.clase);
+  // La que eligió la oficina en Camiones; si no eligió, la que sale del texto del Tipo (con su aviso "A confirmar").
+  const disposicion = disposicionDeCamion(camion);
   const tipo = TIPO_DE_CARROCERIA[disposicion.carroceria];
   return {
+    id: camion.id,
     patente: camion.plate,
     tipo,
     descripcion: descripcionDe(camion),

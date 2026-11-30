@@ -3,6 +3,7 @@ import type { Driver, Truck } from "@shared/domain";
 import { api, mensajeDe } from "../../lib/api";
 import { Spinner } from "../../components/ui";
 import { VEHICULOS } from "./datos";
+import { recargarCubiertas, registrarPatentes, useCubiertas } from "./cubiertas-api";
 import { vehiculoDeCamion } from "./flota-real";
 import type { Vehiculo } from "@shared/taller/tipos";
 
@@ -38,6 +39,8 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
     setError("");
     // Los choferes son un agregado: si no llegan, se puede escribir el nombre a mano. Los camiones no: sin ellos no hay flota.
     api.get<Driver[]>("/drivers").then((d) => vigente && setChoferes(d)).catch(() => vigente && setChoferes([]));
+    // Las cubiertas viven en la base: se traen junto con la flota (y se vuelven a traer al reintentar).
+    void recargarCubiertas();
     api
       .get<Truck[]>("/trucks")
       .then((t) => vigente && setCamiones(t))
@@ -46,6 +49,11 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
       vigente = false;
     };
   }, [intento]);
+
+  // Con las patentes el recorrido de una cubierta dice "GTP 4325 pos. 3" en vez de un número de vehículo.
+  useEffect(() => {
+    if (camiones) registrarPatentes(camiones.map((c) => ({ id: c.id, patente: c.plate })));
+  }, [camiones]);
 
   const estado = useMemo<EstadoDeLaFlota | null>(() => {
     if (!camiones) return null;
@@ -68,5 +76,31 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
       </p>
     );
   if (!estado) return <Spinner size={28} />;
-  return <Contexto.Provider value={estado}>{children}</Contexto.Provider>;
+  return (
+    <Contexto.Provider value={estado}>
+      <EsperaDeLasCubiertas>{children}</EsperaDeLasCubiertas>
+    </Contexto.Provider>
+  );
+}
+
+/**
+ * Hasta que llegan las cubiertas de la base no se dibuja nada: sin ellas el Taller mostraría posiciones vacías que no lo
+ * están. Si no llegan, se dice y se puede reintentar (y se muestra lo demás).
+ */
+function EsperaDeLasCubiertas({ children }: { children: ReactNode }) {
+  const { listo, error } = useCubiertas();
+  if (!listo && !error) return <Spinner size={28} />;
+  return (
+    <>
+      {error && (
+        <p role="alert" className="mb-4 border-l-4 border-l-st-redDot bg-st-redBg px-3 py-3 text-sm text-st-redTx">
+          {error}{" "}
+          <button type="button" onClick={() => void recargarCubiertas()} className="underline">
+            Reintentar
+          </button>
+        </p>
+      )}
+      {children}
+    </>
+  );
 }

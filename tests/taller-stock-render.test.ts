@@ -9,16 +9,23 @@ const rol = vi.hoisted(() => ({ soloMirar: false }));
 vi.mock("../src/lib/auth", () => ({ usePuedeCargarTaller: () => !rol.soloMirar }));
 
 // Los hooks del store usan useSyncExternalStore, que no se puede renderizar en el servidor. Acá se leen datos de ejemplo fijos;
-// el resto del módulo (las acciones) queda como está.
+// el resto de los módulos (las acciones) queda como está. Las cubiertas vienen de la base: acá, un stock de ejemplo.
 vi.mock("../src/features/taller/servicio", async (importarOriginal) => {
   const original = await importarOriginal<typeof import("../src/features/taller/servicio")>();
-  const { CUBIERTAS_EN_STOCK, ACEITES_DE_EJEMPLO, FILTROS_DE_EJEMPLO } = await import("../src/features/taller/datos-extra");
+  const { ACEITES_DE_EJEMPLO, FILTROS_DE_EJEMPLO } = await import("../src/features/taller/datos-extra");
+  return {
+    ...original,
+    useAceites: () => ACEITES_DE_EJEMPLO,
+    useFiltros: () => FILTROS_DE_EJEMPLO,
+  };
+});
+vi.mock("../src/features/taller/cubiertas-api", async (importarOriginal) => {
+  const original = await importarOriginal<typeof import("../src/features/taller/cubiertas-api")>();
+  const { CUBIERTAS_EN_STOCK } = await import("../src/features/taller/datos-extra");
   return {
     ...original,
     useStock: () => CUBIERTAS_EN_STOCK,
     useBajas: () => [],
-    useAceites: () => ACEITES_DE_EJEMPLO,
-    useFiltros: () => FILTROS_DE_EJEMPLO,
   };
 });
 

@@ -3,9 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { VEHICULOS } from "../src/features/taller/datos";
+import { MODELOS as MODELOS_DE_LA_BASE } from "../src/features/taller/base";
+import { MODELOS as MODELOS_DE_EJEMPLO } from "../shared/taller/modelos";
 import { TabMantenimiento } from "../src/features/taller/TabMantenimiento";
 import { posiciones } from "../shared/taller/disposicion";
 import type { Vehiculo } from "../shared/taller/tipos";
+
+// Los modelos vienen de la base (la API los carga en `MODELOS`); acá se usan los de ejemplo, que son los de los vehículos de prueba.
+Object.assign(MODELOS_DE_LA_BASE, MODELOS_DE_EJEMPLO);
 
 /** Renderiza la pestaña Mantenimiento con la URL dada (el router en memoria lee la query igual que el de la app). */
 function renderizar(vehiculo: Vehiculo, query: string): string {

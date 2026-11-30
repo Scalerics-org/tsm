@@ -65,7 +65,7 @@ function CubiertasDe({ vehiculo, disposicion }: { vehiculo: Vehiculo; disposicio
   const modelos = useMemo(() => {
     const cuenta = new Map<string, number>();
     for (const i of items) if (i.cubierta) cuenta.set(i.cubierta.modeloId, (cuenta.get(i.cubierta.modeloId) ?? 0) + 1);
-    return [...cuenta].map(([id, cantidad]) => ({ modelo: MODELOS[id], cantidad }));
+    return [...cuenta].map(([id, cantidad]) => ({ modelo: MODELOS[id] ?? { id, nombre: `Modelo ${id}`, medida: "" }, cantidad }));
   }, [items]);
 
   const aCambiar = items.filter((i) => i.estado === "rojo").length;

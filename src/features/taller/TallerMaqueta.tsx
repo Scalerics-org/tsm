@@ -8,7 +8,7 @@ import { fmtDate } from "../../lib/format";
 import { NuevoService } from "./NuevoService";
 import { ServiceGuardado } from "./ServiceGuardado";
 import { TabHistorial } from "./TabHistorial";
-import { useConServicios, useCuantoSeCargo, volverALosDatosDeEjemplo } from "./servicio";
+import { useAvisoDeDescarte, useConServicios, useCuantoSeCargo, volverALosDatosDeEjemplo } from "./servicio";
 import { FlotaPage } from "./FlotaPage";
 import { TabMantenimiento } from "./TabMantenimiento";
 import { TabServices } from "./TabServices";
@@ -50,6 +50,7 @@ export function TallerMaqueta() {
           Maqueta
         </span>
       </div>
+      <AvisoDeDescarte />
       <BandaDeMaqueta />
       <FlotaProvider>
       <Routes>
@@ -151,12 +152,13 @@ function BandaDeMaqueta() {
     <div className="border border-st-amberBd bg-st-amberBg">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
         <p className="min-w-0 flex-1 basis-80 text-xs leading-snug text-st-amberTx">
-          Maqueta para ver cómo queda. Los camiones y acoplados son los de la base (los que cargaste en Camiones), con sus km; las cubiertas y los services empiezan vacíos. Lo que cargues (services, cambios de cubiertas, stock) queda{" "}
-          <b>sólo en este navegador</b>: no se manda a ningún servidor y en otro navegador no está.
+          <b>Las cubiertas ya son de verdad:</b> se guardan en el sistema y las ven todos. Los camiones y acoplados son los de la base (los que
+          cargaste en Camiones), con sus km. <b>Los services y el stock de aceites y filtros siguen siendo una maqueta</b>: lo que cargues ahí queda{" "}
+          <b>sólo en este navegador</b>, no se manda a ningún servidor y en otro navegador no está.
         </p>
         {confirmando ? (
           <span className="flex items-center gap-2" role="alert">
-            <span className="text-xs font-semibold text-st-amberTx">¿Borrar lo que cargaste?</span>
+            <span className="text-xs font-semibold text-st-amberTx">¿Borrar los services y el stock de la maqueta? Las cubiertas no se tocan.</span>
             <button
               type="button"
               data-confirmar-borrado
@@ -183,10 +185,39 @@ function BandaDeMaqueta() {
             onClick={() => setConfirmando(true)}
             className="min-h-[44px] border border-st-amberBd bg-white px-3 font-cond text-[12px] font-semibold uppercase tracking-[0.06em] text-st-amberTx hover:bg-st-amberBg"
           >
-            Volver a los datos de ejemplo{cargados > 0 ? ` (${cargados} cargado${cargados === 1 ? "" : "s"})` : ""}
+            Borrar lo cargado en la maqueta{cargados > 0 ? ` (${cargados})` : ""}
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Las cubiertas pasaron de la maqueta (este navegador) a la base. Lo que alguien hubiera cargado de cubiertas en la maqueta no se
+ * migra —es de prueba y no tiene ids confiables—: se avisa UNA vez y se borra del navegador (ver `servicio.ts`).
+ */
+function AvisoDeDescarte() {
+  const { descarte, entendido } = useAvisoDeDescarte();
+  if (!descarte) return null;
+  const partes = [
+    descarte.cubiertas > 0 && `${descarte.cubiertas} ${descarte.cubiertas === 1 ? "cubierta colocada" : "cubiertas colocadas"}`,
+    descarte.stock > 0 && `${descarte.stock} del stock`,
+    descarte.bajas > 0 && `${descarte.bajas} ${descarte.bajas === 1 ? "baja" : "bajas"}`,
+  ].filter(Boolean);
+  return (
+    <div role="alert" data-aviso-descarte className="flex flex-wrap items-center gap-x-4 gap-y-2 border border-st-redBd bg-st-redBg px-3 py-2">
+      <p className="min-w-0 flex-1 basis-80 text-sm leading-snug text-st-redTx">
+        <b>Las cubiertas ahora se guardan en el sistema, y lo que habías cargado en la maqueta se descartó</b> ({partes.join(", ")}). No se
+        pasa a lo nuevo: hay que cargar las cubiertas de verdad. Este aviso no vuelve a salir.
+      </p>
+      <button
+        type="button"
+        onClick={entendido}
+        className="min-h-[44px] border border-st-redDot bg-white px-3 font-cond text-[12px] font-semibold uppercase tracking-[0.06em] text-st-redTx"
+      >
+        Entendido
+      </button>
     </div>
   );
 }

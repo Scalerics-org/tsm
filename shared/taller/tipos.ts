@@ -45,6 +45,10 @@ export interface Balanceo {
 }
 
 export interface Cubierta {
+  /** El id en la base (cubiertas guardadas). Las de la maqueta no lo tienen. */
+  id?: number;
+  /** La versión que se vio de la cubierta: se manda de vuelta al escribir, para que el servidor note si otro se adelantó. */
+  version?: number;
   /** Los balanceos que se le hicieron (en services de tipo RB o NB). */
   balanceos?: Balanceo[];
   /** Id interno: sigue a la cubierta entre vehículos y stock aunque no tenga código. */
@@ -108,6 +112,8 @@ export interface Componente {
 }
 
 export interface Vehiculo {
+  /** El id del camión en la base. Los vehículos de ejemplo (el montacargas) no lo tienen. */
+  id?: number;
   patente: string;
   tipo: TipoVehiculo;
   descripcion: string;
@@ -247,6 +253,9 @@ export const fmtUso = (v: Pick<Vehiculo, "unidad">, n: number) =>
 
 // ── Stock de cubiertas ──
 export interface CubiertaEnStock {
+  /** El id en la base y la versión que se vio (ver `Cubierta`). */
+  id?: number;
+  version?: number;
   /** Id interno (las de ejemplo usan su código). */
   uid?: string;
   /** Puede quedar vacío: una cubierta sin código igual está en el stock y tiene su historial. */

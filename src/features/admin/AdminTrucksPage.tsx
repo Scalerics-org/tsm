@@ -12,12 +12,14 @@ import {
   esClaseDeVehiculo,
   type ClaseVehiculo,
 } from "@shared/clase-vehiculo";
-import { api, mensajeDe } from "../../lib/api";
+import { ApiError, api, mensajeDe } from "../../lib/api";
 import { Button, Card, ErrorDeCarga, ErrorText, Field, Spinner } from "../../components/ui";
 import { FechaInput } from "../../components/FechaInput";
 import { MarcaVencimientos } from "../../components/MarcaVencimientos";
 import { DOCUMENTOS_DEL_CAMION, estadoDeVencimiento, hoyEnUruguay } from "@shared/vencimientos";
 import { fmtDate } from "../../lib/format";
+import { TIPOS_DE_VEHICULO } from "@shared/taller/disposicion";
+import { disposicionDesdeTexto } from "@shared/taller/flota-real";
 
 const EMPTY: Omit<Truck, "id"> = {
   plate: "",
@@ -271,6 +273,8 @@ function TruckForm({
   onSaved: () => void;
 }) {
   const [f, setF] = useState(initial);
+  // El tipo de vehículo del Taller (sus ejes y posiciones de cubierta). "" = todavía no se eligió: se deduce del texto del Tipo.
+  const [tipoTaller, setTipoTaller] = useState(initial.disposicion_taller ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -310,6 +314,14 @@ function TruckForm({
         return setError("Marcá al menos un viaje, o elegí que vea todos.");
       }
       const guardado = id ? await api.put<Truck>(`/trucks/${id}`, f) : await api.post<Truck>("/trucks", f);
+      // El tipo del Taller se guarda aparte (lo puede rechazar si hay cubiertas colocadas en posiciones que el tipo nuevo no tiene).
+      if (claseDe(f) !== CLASE_VEHICULO.MONTACARGAS && tipoTaller !== (initial.disposicion_taller ?? "")) {
+        try {
+          await api.put(`/trucks/${guardado.id}/disposicion`, { disposicion_taller: tipoTaller || null });
+        } catch (errTipo) {
+          throw new Error(`El camión se guardó, pero no el tipo para el Taller: ${mensajeDe(errTipo, "no se pudo guardar")}`);
+        }
+      }
       // Si la lista no cargó no se toca: guardarla vacía le cambiaría los viajes sin que nadie lo pidiera.
       // Los remolques no ven viajes: no tienen lista.
       if (!listaFalló && esCamionForm) {
@@ -319,7 +331,7 @@ function TruckForm({
     } catch (err) {
       // Sin esto, un rechazo del servidor dejaba el formulario abierto y quieto, como si el
       // botón no anduviera.
-      setError(mensajeDe(err, "No se pudo guardar el camión."));
+      setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "No se pudo guardar el camión.");
     } finally {
       setBusy(false);
     }
@@ -359,6 +371,21 @@ function TruckForm({
         <Field label="Capacidad (kg)">
           <input type="number" className="input" value={f.capacity_kg} onChange={set("capacity_kg", true)} />
         </Field>
+        {/* El tipo de vehículo para el Taller: de él salen los ejes y las posiciones de las cubiertas. Mientras no se
+            elija se deduce del texto de "Tipo", y queda "A confirmar". */}
+        {claseDe(f) !== CLASE_VEHICULO.MONTACARGAS && (
+          <Field label="Tipo para el Taller">
+            <select className="input" value={tipoTaller} onChange={(e) => setTipoTaller(e.target.value)} data-tipo-taller>
+              <option value="">Sin elegir · sugerido: {disposicionDesdeTexto(f.type, claseDe(f)).nombre}</option>
+              {TIPOS_DE_VEHICULO.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nombre}
+                </option>
+              ))}
+            </select>
+            {!tipoTaller && <span className="mt-1 block text-xs font-semibold text-st-amberTx">A confirmar: se deduce del texto de «Tipo».</span>}
+          </Field>
+        )}
         {/* Odómetro y rendimiento son de lo que anda en ruta: un remolque no tiene ni uno ni otro. */}
         {esCamionForm && (
           <>

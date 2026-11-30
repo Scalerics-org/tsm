@@ -549,3 +549,53 @@ que tiene un rol propio: `mecanico` ("Mecánico").
   alguien lo pusiera a mano en la base el servidor lo rechaza por defecto (403 en todas las rutas, `auth/me` incluida). Tampoco hay
   columna para saber de qué cliente es: eso es un `ADD COLUMN` aditivo que se decide cuando se programe la funcionalidad.
 - **Para dar de alta a Raúl**: Usuarios → rol "Mecánico". Si hoy es lector, se le cambia el rol desde ahí.
+
+## Taller real: cubiertas en la base (migración 0062, 30/11/2026)
+
+Las cubiertas dejaron de ser una maqueta que vive en el navegador de cada uno: se guardan en la base y las ven todos. Rodrigo lo pidió
+primero porque en diciembre llega una camada nueva que van a numerar, y tiene que entrar directo al sistema real. Los services, aceites
+y filtros siguen en la maqueta hasta sus fases.
+
+- **Qué se guarda.** `trucks.disposicion_taller` (el tipo de vehículo con dibujo; `NULL` = "deducilo del texto del Tipo", con su
+  "A confirmar") y cuatro tablas: `cubierta_modelos` (arranca con los cuatro modelos que la maqueta tenía fijos), `cubiertas` (estado
+  `stock_nueva`, `stock_usada`, `en_uso` o `baja`; sólo `en_uso` tiene camión y posición), `cubierta_tramos` y `cubierta_balanceos`.
+  La migración es aditiva: no rehace nada.
+- **Por qué el recorrido es por tramos.** Una cubierta pasa por camiones distintos y por el stock, y cada camión tiene su propio
+  tacógrafo. Cada tramo es un lugar (camión y posición, o el stock) con los km del tacógrafo de ESE camión al entrar y al salir;
+  sumarlos da lo que lleva la cubierta, y el tramo abierto (sin `hasta`) es dónde está hoy. Así una cubierta que se mueve no vuelve a
+  cero, y el historial de una posición sale de los tramos de todas las que estuvieron ahí. Cada tramo cerrado guarda también por qué
+  terminó ("Movida a la posición 5 de GTP 4321 · se gastó el borde").
+- **Por qué no hay FK a `users`.** `created_by` es un entero suelto. Cada FK a `users` es una columna más que hay que resguardar y
+  reponer si algún día hay que rehacer esa tabla, como pasó con la 0049 y la 0061; quién cargó una cubierta es un dato de auditoría, no
+  una relación de la que dependa nada. Las FK a `trucks` sí van, y borrar un camión con cubiertas se frena con un mensaje.
+- **Índices.** El código es único sin distinguir mayúsculas y sólo si existe (las cubiertas viejas pueden no tener número), nunca dos
+  cubiertas en uso en la misma posición del mismo camión, y una cubierta tiene como mucho un tramo abierto.
+- **Cómo se controla la concurrencia.** El celular manda la INTENCIÓN ("mover la cubierta 12, que vi en la versión 3, a la posición 5")
+  y nunca el resultado. Cada cubierta tiene una `version` que sube en cada cambio, y cada escritura trae la que el usuario vio. El
+  servidor valida contra la base con una cuenta pura (`shared/taller/cubiertas-plan.ts`) y ejecuta todo en UN `db.batch`. Como D1 sólo
+  deshace el batch cuando una sentencia da ERROR (una que no cambia ninguna fila no lo frena), la primera sentencia inserta en
+  `taller_candado` un 1 si las versiones y las posiciones vacías siguen como se vieron y un 0 si no: el CHECK falla, el batch entero se
+  deshace y el servidor contesta 409 "Otra persona movió esta cubierta; recargá". Hay dos defensas: el planificador compara contra lo
+  que leyó, y el candado lo vuelve a comprobar dentro de la transacción (para la carrera de dos pedidos que leyeron lo mismo). Los
+  índices únicos son la tercera: dos cubiertas distintas a la misma posición vacía dan 409 y no queda nada a medias.
+- **Qué se puede hacer** (`/api/taller`, administrador, encargado y mecánico; el lector no entra al Taller): comprar (modelo, fecha,
+  proveedor y un código por cubierta), poner una del stock o una nueva en una posición vacía, mover a otra posición o a otro camión
+  (si el destino está ocupado: intercambio, o la que estaba va a stock o a baja), sacar a stock usada, dar de baja con motivo (fin de
+  vida, mala maniobra, objeto u otro), rotar, anotar un balanceo, corregir datos y editar los modelos. Al sacar o mover se puede poner
+  otra en el lugar que queda libre, en el mismo pedido. Cada ruta está en la lista blanca del mecánico, una por una. Elegir el tipo de
+  vehículo de un camión (`PUT /api/trucks/:id/disposicion`) es sólo de administrador y encargado, y se frena si dejaría cubiertas
+  colocadas en posiciones que el tipo nuevo no tiene.
+- **Validaciones.** La posición tiene que existir en la disposición de ese camión; los remolques llevan cubiertas pero no tienen
+  service, el montacargas no lleva. El km no puede ser negativo, y si es menor al que tenía al colocarla se guarda igual y avisa (el
+  odómetro no es monótono, ver CLAUDE.md). En otro camión, el tramo nuevo arranca con el odómetro de ese camión.
+- **La carga inicial** de lo que cada camión ya tiene puesto es el mismo "Poner una cubierta" aceptando una cubierta que no está en el
+  stock: modelo, código opcional, fecha de colocación y km aproximados de cuando se la colocó, posición por posición.
+- **Compras con rango.** "Desde 1001 hasta 1040" arma 40 códigos (con prefijo opcional y conservando los ceros de adelante); también
+  se pueden pegar los códigos o cargar sólo la cantidad. Como mucho 200 por compra; un código repetido es 409 con un mensaje claro y
+  no deja nada cargado a medias.
+- **Los services todavía no mueven cubiertas.** "Nuevo service" anota lo que marcó Raúl (cambio, rotación, balanceo) pero no toca
+  las cubiertas, y la pantalla se lo dice: el movimiento real se hace desde la cubierta. Se unirá en la fase de services.
+- **Lo que tenía la maqueta no se migra** (decisión 7 del plan): es de prueba y tiene ids frágiles. La primera vez que se abre el
+  Taller nuevo en un navegador con cubiertas de la maqueta, un aviso lo dice una sola vez y se borran esas claves del navegador (los
+  services, aceites y filtros de la maqueta quedan).
+- **Qué queda en la maqueta:** services, aceites, filtros, frenos y componentes, y el montacargas (datos de ejemplo).

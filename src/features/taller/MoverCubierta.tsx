@@ -6,8 +6,10 @@ import { enLaDireccion } from "./datos";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { useFlota } from "./FlotaReal";
 import { Dialogo } from "./Dialogo";
-import { TEXTO_DE_BAJA, type Destino, type MotivoDeBaja, type QueHacerConLaQueEstaba, type Reemplazo } from "@shared/taller/movimientos";
-import { moverCubierta, ponerCubierta, useFlotaConLoCargado, useStock } from "./servicio";
+import { TEXTO_DE_BAJA, type MotivoDeBaja } from "@shared/taller/movimientos";
+import { useFlotaConLoCargado } from "./servicio";
+import { mensajeDe } from "../../lib/api";
+import { moverCubierta, ponerCubierta, primerModeloActivo, useModelosActivos, useStock, vistoDe, type DestinoDelMovimiento, type Reemplazo } from "./cubiertas-api";
 import { VistaSuperior } from "./VistaSuperior";
 import { cubiertasPorPosicion, fmtKm, type PosicionConCubierta, type Vehiculo } from "@shared/taller/tipos";
 import { posiciones } from "@shared/taller/disposicion";
@@ -15,19 +17,21 @@ import type { CubiertaEnStock } from "@shared/taller/tipos";
 
 /** Todo lo de "Sacar o mover esta cubierta": una sola pantalla que va mostrando lo que falta decidir. */
 
-type Op = MotivoDeBaja | "stock" | "mismo" | "otro";
+/** Qué pasa con la cubierta. "otro_vehiculo" no es "otro": ése es un motivo de baja. */
+type Op = MotivoDeBaja | "stock" | "mismo" | "otro_vehiculo";
 
 const OPCIONES: { op: Op; titulo: string; detalle: string }[] = [
   { op: "fin_de_vida", titulo: "Fin de la vida útil", detalle: "Se da de baja: sale de servicio." },
   { op: "mala_maniobra", titulo: "Se rompió por mala maniobra", detalle: "Se da de baja con ese motivo." },
   { op: "objeto", titulo: "Se rompió por agarrar un objeto", detalle: "Se da de baja con ese motivo." },
+  { op: "otro", titulo: "Otro motivo", detalle: "Se da de baja: escribí el motivo en las observaciones." },
   { op: "stock", titulo: "Cambio para guardarla en el stock de usadas", detalle: "Sale del vehículo y queda en el stock." },
   { op: "mismo", titulo: "Cambio para colocarla en otra posición de este mismo vehículo", detalle: "Por ejemplo, en lugar de la 10." },
-  { op: "otro", titulo: "Cambio para colocarla en otro vehículo", detalle: "Se elige la matrícula y la posición de la rueda." },
+  { op: "otro_vehiculo", titulo: "Cambio para colocarla en otro vehículo", detalle: "Se elige la matrícula y la posición de la rueda." },
 ];
 
 const comparable = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-const MOTIVOS: MotivoDeBaja[] = ["fin_de_vida", "mala_maniobra", "objeto"];
+const MOTIVOS: MotivoDeBaja[] = ["fin_de_vida", "mala_maniobra", "objeto", "otro"];
 
 function Opcion({
   activa,
@@ -100,6 +104,7 @@ function ElegirReemplazo({
   setCodigo: (c: string) => void;
   conVacia: boolean;
 }) {
+  const modelosActivos = useModelosActivos();
   const ordenadas = [...stock].sort((a, b) => (a.estado === b.estado ? 0 : a.estado === "nueva" ? -1 : 1));
   return (
     <div role="radiogroup" className="space-y-2">
@@ -139,8 +144,8 @@ function ElegirReemplazo({
           <label className="block">
             <span className="label">Modelo</span>
             <select className="input min-h-[44px]" value={modelo} onChange={(e) => setModelo(e.target.value)}>
-              {Object.values(MODELOS).map((m) => (
-                <option key={m.id} value={m.id}>
+              {modelosActivos.map((m) => (
+                <option key={m.id} value={String(m.id)}>
                   {m.nombre} · {m.medida}
                 </option>
               ))}
@@ -156,8 +161,15 @@ function ElegirReemplazo({
   );
 }
 
-const aReemplazo = (rem: "vacia" | "stock" | "manual", uid: string | null, modelo: string, codigo: string): Reemplazo =>
-  rem === "stock" && uid ? { tipo: "stock", uid } : rem === "manual" ? { tipo: "manual", modeloId: modelo, codigo } : { tipo: "vacia" };
+/** Lo que se pone en el lugar libre, como lo entiende el servidor. `null`: lo que eligió no se puede mandar (falta la versión). */
+function aReemplazo(rem: "vacia" | "stock" | "manual", uid: string | null, stock: CubiertaEnStock[], modelo: string, codigo: string): Reemplazo | null {
+  if (rem === "stock") {
+    const visto = vistoDe(stock.find((s) => (s.uid ?? s.codigo) === uid) ?? {});
+    return visto ? { tipo: "stock", cubierta: visto } : null;
+  }
+  if (rem === "manual") return { tipo: "manual", modelo_id: Number(modelo), codigo: codigo.trim() || undefined };
+  return { tipo: "vacia" };
+}
 const reemplazoValido = (rem: "vacia" | "stock" | "manual", uid: string | null) => rem !== "stock" || uid != null;
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -181,66 +193,82 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
   const [ocupadaMotivo, setOcupadaMotivo] = useState<MotivoDeBaja>("fin_de_vida");
   const [rem, setRem] = useState<"vacia" | "stock" | "manual">("vacia");
   const [remUid, setRemUid] = useState<string | null>(null);
-  const [modelo, setModelo] = useState(cubierta?.modeloId ?? Object.keys(MODELOS)[0]);
+  const [modelo, setModelo] = useState(cubierta?.modeloId ?? primerModeloActivo());
   const [codigo, setCodigo] = useState("");
-  const [resultado, setResultado] = useState<{ texto: string; ver?: string } | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState("");
+  const [resultado, setResultado] = useState<{ texto: string; ver?: string; avisos: string[] } | null>(null);
 
   if (!cubierta) return null;
   const kmNumero = Number(km.replace(",", "."));
-  const muevo = op === "mismo" || op === "otro";
+  const muevo = op === "mismo" || op === "otro_vehiculo";
   const patenteDestino = op === "mismo" ? vehiculo.patente : destPat;
   const vDest = patenteDestino ? flota.find((v) => v.patente === patenteDestino) : undefined;
   const nombreDePos = (v: Vehiculo, n: number) => (v.disposicion ? posiciones(v.disposicion).find((p) => p.numero === n)?.nombre : undefined) ?? `posición ${n}`;
   const quienEsta = vDest && destPos != null ? vDest.cubiertas.find((c) => c.numero === destPos) : undefined;
-  const destinoValido = !muevo || (!!vDest && destPos != null && !(vDest.patente === vehiculo.patente && destPos === numero));
+  const destinoValido = !muevo || (!!vDest && vDest.id != null && destPos != null && !(vDest.patente === vehiculo.patente && destPos === numero));
   const quedaLibre = !(muevo && quienEsta && ocupada === "intercambio");
-  const valido = op != null && kmNumero > 0 && !!fecha && destinoValido && reemplazoValido(rem, remUid);
+  // "Otro motivo" sólo se explica con las observaciones: sin ellas la baja no dice nada.
+  const motivoExplicado = op !== "otro" || obs.trim() !== "";
+  const valido = op != null && kmNumero >= 0 && km.trim() !== "" && !!fecha && destinoValido && motivoExplicado && reemplazoValido(rem, remUid) && !enviando;
 
   const vehiculosParaElegir = flota.filter(
-    (v) => v.disposicion && v.patente !== vehiculo.patente && (!busca.trim() || comparable(v.patente).includes(comparable(busca))),
+    (v) => v.disposicion && v.id != null && v.patente !== vehiculo.patente && (!busca.trim() || comparable(v.patente).includes(comparable(busca))),
   );
 
-  function confirmar() {
-    if (!op || !valido) return;
-    const destino: Destino =
+  async function confirmar() {
+    if (!op || !valido || !cubierta) return;
+    const visto = vistoDe(cubierta);
+    if (!visto) return setError("Esta cubierta no está cargada en la base: recargá la pantalla.");
+    const ocupante = quienEsta ? vistoDe(quienEsta) : null;
+    if (quienEsta && !ocupante) return setError("No se pudo leer la cubierta que está en el destino: recargá la pantalla.");
+    const destino: DestinoDelMovimiento =
       op === "stock"
         ? { tipo: "stock" }
         : muevo
           ? {
               tipo: "mover",
-              patente: patenteDestino as string,
+              truck_id: vDest?.id as number,
               posicion: destPos as number,
-              ocupada: quienEsta ? ((ocupada === "baja" ? { tipo: "baja", motivo: ocupadaMotivo } : { tipo: ocupada }) as QueHacerConLaQueEstaba) : undefined,
+              ocupante,
+              ocupada: quienEsta ? (ocupada === "baja" ? { baja: ocupadaMotivo } : ocupada) : undefined,
             }
-          : { tipo: "baja", motivo: op };
-    moverCubierta(flota, {
-      patente: vehiculo.patente,
-      posicion: numero,
-      fecha,
-      km: kmNumero,
-      obs,
-      destino,
-      reemplazo: quedaLibre ? aReemplazo(rem, remUid, modelo, codigo) : undefined,
-    });
-    const quien = cubierta?.codigo ? `La cubierta ${cubierta.codigo}` : "La cubierta (sin código)";
-    const donde =
-      op === "stock"
-        ? "quedó en el stock de usadas"
-        : muevo
-          ? `pasó a la posición ${destPos} de ${patenteDestino}`
-          : `se dio de baja: ${TEXTO_DE_BAJA[op as MotivoDeBaja].toLowerCase()}`;
-    setResultado({
-      texto: `${quien} ${donde}.${quienEsta ? " La que estaba ahí " + (ocupada === "intercambio" ? "pasó a su lugar." : ocupada === "stock" ? "quedó en el stock de usadas." : "se dio de baja.") : ""}`,
-      ver: op === "otro" && patenteDestino ? patenteDestino : undefined,
-    });
+          : { tipo: "baja", motivo: op as MotivoDeBaja };
+    const reemplazo = quedaLibre ? aReemplazo(rem, remUid, stock, modelo, codigo) : null;
+    if (quedaLibre && !reemplazo) return setError("La cubierta del stock que elegiste ya no se puede leer: recargá la pantalla.");
+    setEnviando(true);
+    setError("");
+    try {
+      const avisos = await moverCubierta({ cubierta: visto, fecha, km: kmNumero, obs, destino, reemplazo: reemplazo ?? undefined });
+      const quien = cubierta?.codigo ? `La cubierta ${cubierta.codigo}` : "La cubierta (sin código)";
+      const donde =
+        op === "stock"
+          ? "quedó en el stock de usadas"
+          : muevo
+            ? `pasó a la posición ${destPos} de ${patenteDestino}`
+            : `se dio de baja: ${TEXTO_DE_BAJA[op as MotivoDeBaja].toLowerCase()}`;
+      setResultado({
+        texto: `${quien} ${donde}.${quienEsta ? " La que estaba ahí " + (ocupada === "intercambio" ? "pasó a su lugar." : ocupada === "stock" ? "quedó en el stock de usadas." : "se dio de baja.") : ""}`,
+        ver: op === "otro_vehiculo" && patenteDestino ? patenteDestino : undefined,
+        avisos,
+      });
+    } catch (e) {
+      setError(mensajeDe(e, "No se pudo guardar. Probá de nuevo."));
+    } finally {
+      setEnviando(false);
+    }
   }
-
   if (resultado) {
     return (
       <Dialogo titulo="Listo" onCerrar={onCerrar}>
         <p data-resultado className="border border-st-greenBd bg-st-greenBg px-4 py-3 text-[15px] text-st-greenTx">
           {resultado.texto}
         </p>
+        {resultado.avisos.map((a) => (
+          <p key={a} data-aviso className="mt-2 border border-st-amberBd bg-st-amberBg px-4 py-2 text-sm text-st-amberTx">
+            {a}
+          </p>
+        ))}
         <p className="mt-3 text-sm text-ink/60">El recorrido de la cubierta se puede ver desde su ficha y desde Stock.</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <button type="button" onClick={onCerrar} className="btn btn-primary min-h-[44px]">
@@ -294,7 +322,7 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
           </Paso>
         )}
 
-        {op === "otro" && (
+        {op === "otro_vehiculo" && (
           <Paso n={paso++} titulo="¿A qué vehículo?">
             <input
               type="search"
@@ -328,7 +356,7 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
         )}
 
         {muevo && vDest?.disposicion && (
-          <Paso n={paso++} titulo={`¿A qué posición${op === "otro" ? ` de ${vDest.patente}` : ""}?`}>
+          <Paso n={paso++} titulo={`¿A qué posición${op === "otro_vehiculo" ? ` de ${vDest.patente}` : ""}?`}>
             <p className="text-sm text-ink/60">Tocá la rueda en el dibujo.</p>
             <div className="papel-de-plano panel -mx-4 border-x-0 px-0 py-3 sm:mx-0 sm:border-x">
               <VistaSuperior
@@ -390,31 +418,69 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
         )}
 
         <div className="flex flex-wrap items-center gap-3 border-t border-ink/10 pt-4">
-          <button type="button" data-confirmar-movimiento onClick={confirmar} disabled={!valido} className="btn btn-primary min-h-[44px]">
-            Confirmar
+          <button type="button" data-confirmar-movimiento onClick={() => void confirmar()} disabled={!valido} className="btn btn-primary min-h-[44px]">
+            {enviando ? "Guardando…" : "Confirmar"}
           </button>
           <button type="button" onClick={onCerrar} className="btn btn-secondary min-h-[44px]">
             Cancelar
           </button>
-          {!valido && op && <span className="text-sm text-ink/55">{muevo && destPos == null ? "Falta elegir la posición." : "Falta completar los datos."}</span>}
+          {!valido && op && !enviando && (
+            <span className="text-sm text-ink/55">
+              {muevo && destPos == null ? "Falta elegir la posición." : !motivoExplicado ? "Contá el motivo en las observaciones." : "Falta completar los datos."}
+            </span>
+          )}
         </div>
+        {error && (
+          <p role="alert" data-error className="border-l-4 border-l-st-redDot bg-st-redBg px-3 py-2 text-sm text-st-redTx">
+            {error}
+          </p>
+        )}
       </div>
     </Dialogo>
   );
 }
 
-/** Poner una cubierta en una posición que quedó vacía. */
+/**
+ * Poner una cubierta en una posición que quedó vacía: una del stock, o una que no está cargada (la CARGA INICIAL de lo que el
+ * camión ya tiene puesto: con o sin código, el modelo, la fecha y los km aproximados de cuando se la colocó).
+ */
 export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo: Vehiculo; numero: number; nombre: string; onCerrar: () => void }) {
-  const flota = useFlotaConLoCargado(useFlota().flota);
   const stock = useStock();
   const [fecha, setFecha] = useState(hoyEnUruguay());
   const [km, setKm] = useState(String(vehiculo.km));
-  const [rem, setRem] = useState<"vacia" | "stock" | "manual">("stock");
+  // Con el stock vacío (la carga inicial) se arranca por la que se carga a mano.
+  const [rem, setRem] = useState<"vacia" | "stock" | "manual">(stock.length > 0 ? "stock" : "manual");
   const [remUid, setRemUid] = useState<string | null>(null);
-  const [modelo, setModelo] = useState(Object.keys(MODELOS)[0]);
+  const [modelo, setModelo] = useState(primerModeloActivo());
   const [codigo, setCodigo] = useState("");
+  const [obs, setObs] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState("");
   const kmNumero = Number(km.replace(",", "."));
-  const valido = kmNumero > 0 && !!fecha && rem !== "vacia" && reemplazoValido(rem, remUid);
+  const valido = km.trim() !== "" && kmNumero >= 0 && !!fecha && rem !== "vacia" && reemplazoValido(rem, remUid) && !enviando;
+
+  async function poner() {
+    if (vehiculo.id == null) return setError("Este vehículo no está en la base.");
+    const que = aReemplazo(rem, remUid, stock, modelo, codigo);
+    if (!que || que.tipo === "vacia") return setError("Elegí qué cubierta se pone.");
+    setEnviando(true);
+    setError("");
+    try {
+      await ponerCubierta({
+        truck_id: vehiculo.id,
+        posicion: numero,
+        fecha,
+        km: kmNumero,
+        ...(que.tipo === "stock" ? { cubierta: que.cubierta } : { nueva: { modelo_id: que.modelo_id, codigo: que.codigo, obs: obs.trim() || undefined } }),
+      });
+      onCerrar();
+    } catch (e) {
+      setError(mensajeDe(e, "No se pudo guardar. Probá de nuevo."));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   return (
     <Dialogo titulo={`Poner una cubierta en la ${numero}`} onCerrar={onCerrar}>
       <div className="space-y-5">
@@ -423,27 +489,35 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="label">Fecha</span>
+            <span className="label">{rem === "manual" ? "Fecha en que se la colocó" : "Fecha"}</span>
             <input type="date" className="input min-h-[44px]" value={fecha} onChange={(e) => setFecha(e.target.value)} />
           </label>
           <label className="block">
-            <span className="label">Km de {vehiculo.patente}</span>
+            <span className="label">{rem === "manual" ? `Km de ${vehiculo.patente} cuando se la colocó` : `Km de ${vehiculo.patente}`}</span>
             <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={km} onChange={(e) => setKm(e.target.value.replace(/[^\d.,]/g, ""))} />
+            {rem === "manual" && (
+              <span className="mt-1 block text-xs text-ink/55">
+                Si ya estaba puesta, poné la fecha y los km aproximados de cuando se la colocó: de ahí salen los km que lleva. Tacógrafo de hoy:{" "}
+                {vehiculo.km.toLocaleString("es-UY")}.
+              </span>
+            )}
           </label>
         </div>
         <ElegirReemplazo stock={stock} rem={rem} setRem={setRem} remUid={remUid} setRemUid={setRemUid} modelo={modelo} setModelo={setModelo} codigo={codigo} setCodigo={setCodigo} conVacia={false} />
+        {rem === "manual" && (
+          <label className="block">
+            <span className="label">Observaciones (opcional)</span>
+            <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />
+          </label>
+        )}
+        {error && (
+          <p role="alert" data-error className="border-l-4 border-l-st-redDot bg-st-redBg px-3 py-2 text-sm text-st-redTx">
+            {error}
+          </p>
+        )}
         <div className="flex gap-3 border-t border-ink/10 pt-4">
-          <button
-            type="button"
-            data-confirmar-poner
-            disabled={!valido}
-            onClick={() => {
-              ponerCubierta(flota, { patente: vehiculo.patente, posicion: numero, fecha, km: kmNumero, reemplazo: aReemplazo(rem, remUid, modelo, codigo) });
-              onCerrar();
-            }}
-            className="btn btn-primary min-h-[44px]"
-          >
-            Poner la cubierta
+          <button type="button" data-confirmar-poner disabled={!valido} onClick={() => void poner()} className="btn btn-primary min-h-[44px]">
+            {enviando ? "Guardando…" : "Poner la cubierta"}
           </button>
           <button type="button" onClick={onCerrar} className="btn btn-secondary min-h-[44px]">
             Cancelar

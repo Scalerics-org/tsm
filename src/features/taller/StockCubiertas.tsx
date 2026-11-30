@@ -10,7 +10,9 @@ import { AccionDeFila, ConfirmarBorrado } from "./CamposDeStock";
 import { DialogoDeRecorrido, recorridoDeBaja, recorridoEnStock } from "./RecorridoDeCubierta";
 import type { RecorridoDeCubierta } from "@shared/taller/movimientos";
 import { uidDeStock } from "@shared/taller/movimientos";
-import { altaDeCubiertasEnStock, editarCubiertaEnStock, eliminarCubiertaDeStock, useBajas, useStock } from "./servicio";
+import { mensajeDe } from "../../lib/api";
+import { comprarCubiertas, editarCubierta, eliminarCubiertaDeStock, useBajas, useCubiertas, useModelosActivos, useStock, vistoDe } from "./cubiertas-api";
+import { ModelosDeCubierta } from "./ModelosDeCubierta";
 
 type Filtro = "todas" | "nueva" | "usada";
 
@@ -25,6 +27,8 @@ export function StockCubiertas() {
   const [alta, setAlta] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [errorDeLaLista, setErrorDeLaLista] = useState("");
+  const { error: errorDeCarga } = useCubiertas();
   const bajas = useBajas();
   const stock = useStock();
   const lista = stock.filter((c) => filtro === "todas" || c.estado === filtro);
@@ -74,8 +78,15 @@ export function StockCubiertas() {
           <div className="border-b border-ink/10 p-4">
             <FormularioDeAltaDeCubiertas
               existentes={codigosEnStock()}
-              onGuardar={(nuevas) => {
-                altaDeCubiertasEnStock(nuevas);
+              onGuardar={async (compra) => {
+                await comprarCubiertas({
+                  modelo_id: Number(compra.modeloId),
+                  fecha: compra.fecha,
+                  proveedor: compra.proveedor,
+                  estado: compra.estado,
+                  obs: compra.obs,
+                  codigos: compra.codigos.map((c) => c.trim() || null),
+                });
                 setAlta(false);
               }}
               onCancelar={() => setAlta(false)}
@@ -87,8 +98,18 @@ export function StockCubiertas() {
             <FormularioDeEdicionDeCubierta
               c={cubiertaEditada}
               existentes={codigosEnStock(editando ?? undefined)}
-              onGuardar={(cambios) => {
-                editarCubiertaEnStock(uidDeStock(cubiertaEditada), cambios);
+              onGuardar={async (cambios) => {
+                const visto = vistoDe(cubiertaEditada);
+                if (!visto) throw new Error("Esta cubierta no está cargada en la base.");
+                await editarCubierta(visto.id, {
+                  version: visto.version,
+                  codigo: cambios.codigo ?? "",
+                  modelo_id: cambios.modeloId ? Number(cambios.modeloId) : undefined,
+                  obs: cambios.obs ?? "",
+                  proveedor: cambios.proveedor ?? "",
+                  comprada_el: cambios.desde ?? "",
+                  estado: cambios.estado === "usada" ? "stock_usada" : "stock_nueva",
+                });
                 setEditando(null);
               }}
               onCancelar={() => setEditando(null)}
@@ -98,14 +119,23 @@ export function StockCubiertas() {
         {cubiertaAEliminar && (
           <div className="border-b border-ink/10 p-4">
             <ConfirmarBorrado
-              texto={`¿Sacar del stock la cubierta ${cubiertaAEliminar.codigo || "sin código"}? Su recorrido también se pierde.`}
+              texto={`¿Sacar del stock la cubierta ${cubiertaAEliminar.codigo || "sin código"}? Sólo se puede si nunca se usó; si tuvo recorrido, se da de baja.`}
               onConfirmar={() => {
-                eliminarCubiertaDeStock(uidDeStock(cubiertaAEliminar));
+                const visto = vistoDe(cubiertaAEliminar);
                 setConfirmando(null);
+                if (!visto) return;
+                setErrorDeLaLista("");
+                eliminarCubiertaDeStock(visto).catch((e) => setErrorDeLaLista(mensajeDe(e, "No se pudo sacar del stock.")));
               }}
               onCancelar={() => setConfirmando(null)}
             />
           </div>
+        )}
+
+        {(errorDeLaLista || errorDeCarga) && (
+          <p role="alert" className="border-b border-ink/10 bg-st-redBg px-4 py-2 text-sm text-st-redTx">
+            {errorDeLaLista || errorDeCarga}
+          </p>
         )}
 
         <ModelosEnStock stock={stock} />
@@ -205,6 +235,8 @@ export function StockCubiertas() {
         </section>
       )}
 
+      <ModelosDeCubierta soloMirar={soloMirar} />
+
       {viendo && <DialogoDeRecorrido {...viendo} onCerrar={() => setViendo(null)} />}
     </div>
   );
@@ -237,11 +269,14 @@ function AccionesDeCubierta({
 
 /** Cuántas hay de cada modelo, para ver de un vistazo qué falta. */
 function ModelosEnStock({ stock }: { stock: CubiertaEnStock[] }) {
-  const cuenta = Object.values(MODELOS).map((m) => ({
-    modelo: m,
-    nuevas: stock.filter((c) => c.modeloId === m.id && c.estado === "nueva").length,
-    usadas: stock.filter((c) => c.modeloId === m.id && c.estado === "usada").length,
-  }));
+  const activos = new Set(useModelosActivos().map((m) => String(m.id)));
+  const cuenta = Object.values(MODELOS)
+    .map((m) => ({
+      modelo: m,
+      nuevas: stock.filter((c) => c.modeloId === m.id && c.estado === "nueva").length,
+      usadas: stock.filter((c) => c.modeloId === m.id && c.estado === "usada").length,
+    }))
+    .filter((c) => activos.has(c.modelo.id) || c.nuevas + c.usadas > 0);
   return (
     <ul className="grid gap-px border-b border-ink/10 bg-ink/10 sm:grid-cols-2 lg:grid-cols-4">
       {cuenta.map(({ modelo, nuevas, usadas }) => (

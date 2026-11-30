@@ -2,14 +2,12 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Corners } from "../../components/ui";
 import { fmtDate } from "../../lib/format";
-import { MODELOS } from "./base";
 import { MECANICOS, enLaDireccion } from "./datos";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { useFlota } from "./FlotaReal";
 import { posiciones } from "@shared/taller/disposicion";
-import type { CubiertaEnStock } from "@shared/taller/tipos";
-import { TIPOS_DEL_EJEMPLO, guardarService, idDeService, marcasDeEjemplo, useAceites, useFiltros, useStock } from "./servicio";
-import { cambiosDeCubiertas, claveDeItem, consumosDeMarcas, itemsDeMarcas, marcaNueva, marcadosEn, marcaDeCubierta, marcasSegunTipos, seccionesDeService, type ItemCatalogo, type Marcas, type SeccionDeService } from "@shared/taller/servicio";
+import { TIPOS_DEL_EJEMPLO, guardarService, idDeService, marcasDeEjemplo, useAceites, useFiltros } from "./servicio";
+import { claveDeItem, consumosDeMarcas, itemsDeMarcas, marcaNueva, marcadosEn, marcaDeCubierta, marcasSegunTipos, seccionesDeService, type ItemCatalogo, type Marcas, type SeccionDeService } from "@shared/taller/servicio";
 import { Accion, TEXTO_ACCION } from "./TabHistorial";
 import { CodigoPill } from "./TabServices";
 import { DescuentoDeStock } from "./DescuentoDeStock";
@@ -19,13 +17,11 @@ import { EXPLICACION_OTRO, NOMBRE_OTRO, SECCION, contenidoDeTipo, descripcionDeT
 
 const ACCIONES: AccionHecha[] = ["reparado", "nuevo", "revisado"];
 
-/** Lo que el ítem de una cubierta necesita saber: qué hay en el stock, qué posiciones hay y qué modelo tenía cada una. */
+/** Lo que el ítem de una cubierta necesita saber: qué posiciones tiene el vehículo. */
 interface ContextoDeCubiertas {
-  stockNuevas: CubiertaEnStock[];
   posiciones: { numero: number; nombre: string }[];
-  modeloActual: (numero: number) => string;
 }
-const CtxCubiertas = createContext<ContextoDeCubiertas>({ stockNuevas: [], posiciones: [], modeloActual: () => "multi" });
+const CtxCubiertas = createContext<ContextoDeCubiertas>({ posiciones: [] });
 
 interface Datos {
   fecha: string;
@@ -51,14 +47,11 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
   };
 
   const secciones = useMemo(() => seccionesDeService(vehiculo), [vehiculo]);
-  const stock = useStock();
   const contexto = useMemo<ContextoDeCubiertas>(
     () => ({
-      stockNuevas: stock.filter((c) => c.estado === "nueva"),
       posiciones: vehiculo.disposicion ? posiciones(vehiculo.disposicion).map((p) => ({ numero: p.numero, nombre: p.nombre })) : [],
-      modeloActual: (numero) => vehiculo.cubiertas.find((c) => c.numero === numero)?.modeloId ?? Object.keys(MODELOS)[0],
     }),
-    [stock, vehiculo],
+    [vehiculo],
   );
   const [datos, setDatos] = useState<Datos>({
     fecha: hoyEnUruguay(),
@@ -127,7 +120,6 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
         obs: "",
         items,
       },
-      cambiosDeCubiertas(secciones, marcas, contexto.modeloActual),
       consumos,
     );
     navigate(`/panel/taller/${enLaDireccion(vehiculo.patente)}/service/${id}?guardado=1`);
@@ -431,19 +423,23 @@ function PasoMarcar({
         Abrí cada sección y marcá sólo lo que se hizo. En cada ítem elegí si se reparó, se cambió por uno nuevo o sólo se revisó.
         {tipos.length > 0 && " Lo de los tipos elegidos ya viene marcado: desmarcá lo que no se hizo."}
       </p>
+      <p data-aviso-cubiertas className="border border-st-amberBd bg-st-amberBg px-4 py-2 text-sm text-st-amberTx">
+        <b>El service no mueve las cubiertas.</b> Lo que marques en <b>Cubiertas</b> queda anotado en el service, pero sacar, cambiar,
+        rotar o balancear una cubierta de verdad se hace desde la cubierta: <b>Mantenimiento → Cubiertas</b>, tocando la rueda.
+      </p>
       {flujoDeCubiertas(tipos).rotacion && (
         <p data-ayuda-rotacion className="border border-ink/15 bg-surface/60 px-4 py-2 text-sm text-ink/70">
-          Rotación: en <b>Cubiertas</b>, marcá cada cubierta que rotaste y elegí a qué posición pasó.
+          Rotación: en <b>Cubiertas</b>, marcá cada cubierta que rotaste y anotá a qué posición pasó. Después hacé la rotación desde la cubierta.
         </p>
       )}
       {flujoDeCubiertas(tipos).nueva && (
         <p data-ayuda-nueva className="border border-ink/15 bg-surface/60 px-4 py-2 text-sm text-ink/70">
-          Cubiertas nuevas: en <b>Cubiertas</b>, marcá cada posición y elegí la cubierta nueva del stock o cargala a mano.
+          Cubiertas nuevas: en <b>Cubiertas</b>, marcá cada posición donde pusiste una nueva. La cubierta nueva se pone desde la cubierta.
         </p>
       )}
       {flujoDeCubiertas(tipos).balanceo && (
         <p data-ayuda-balanceo className="border border-ink/15 bg-surface/60 px-4 py-2 text-sm text-ink/70">
-          Balanceo: cada cubierta que marques queda balanceada, con la fecha de hoy en su historial. Se puede destildar en cada una.
+          Balanceo: lo que marques queda anotado en el service. El balanceo de la cubierta se registra desde la cubierta.
         </p>
       )}
       {secciones.map((s) => {
@@ -593,70 +589,35 @@ function ItemMarcable({
   );
 }
 
-/** Lo propio de una cubierta: si es nueva, de dónde sale (stock o a mano); si no, si se rotó. */
+/**
+ * Lo propio de una cubierta en el service: sólo se ANOTA (si se balanceó, a qué posición pasó, que se cambió por una nueva).
+ * El movimiento real —sacar la vieja, poner la nueva, rotar, balancear— se hace desde la cubierta, en la base: el service
+ * todavía no mueve cubiertas (se unirá en la fase de services).
+ */
 function DatosDeCubierta({ it, marca, onCambio }: { it: ItemCatalogo; marca: Marcas[string]; onCambio: (p: Partial<Marcas[string]>) => void }) {
   const ctx = useContext(CtxCubiertas);
   const numero = Number(it.sujeto.replace(/\D+/g, ""));
   const balanceo = (
     <label className="flex min-h-[44px] items-center gap-2 sm:col-span-2">
       <input type="checkbox" className="h-5 w-5" checked={marca.balanceada} onChange={(e) => onCambio({ balanceada: e.target.checked })} />
-      <span className="text-sm text-ink">Balanceada (queda anotado en su historial)</span>
+      <span className="text-sm text-ink">Balanceada (queda anotado en el service)</span>
     </label>
   );
   if (marca.accion === "nuevo") {
-    const delStock = ctx.stockNuevas.find((c) => c.codigo === marca.delStock);
     return (
       <>
-        <label className="block sm:col-span-2">
-          <span className="label">Sacar del stock (opcional)</span>
-          <select
-            className="input min-h-[44px]"
-            value={marca.delStock}
-            onChange={(e) => onCambio({ delStock: e.target.value })}
-          >
-            <option value="">No: es una cubierta cargada a mano</option>
-            {ctx.stockNuevas.map((c) => (
-              <option key={c.codigo} value={c.codigo}>
-                {c.codigo} · {MODELOS[c.modeloId]?.nombre}
-              </option>
-            ))}
-          </select>
-          {delStock && (
-            <span className="mt-1 block text-xs text-st-greenTx">
-              Se pone la {delStock.codigo} ({MODELOS[delStock.modeloId]?.nombre}) y se descuenta del stock.
-            </span>
-          )}
-        </label>
-        {!delStock && (
-          <>
-            <label className="block">
-              <span className="label">Modelo</span>
-              <select className="input min-h-[44px]" value={marca.modelo || ctx.modeloActual(numero)} onChange={(e) => onCambio({ modelo: e.target.value })}>
-                {Object.values(MODELOS).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.nombre} · {m.medida}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="label">Código (opcional)</span>
-              <input className="input min-h-[44px]" value={marca.codigo} onChange={(e) => onCambio({ codigo: e.target.value })} placeholder="Se puede dejar vacío" />
-            </label>
-          </>
-        )}
         <p className="text-xs text-ink/55 sm:col-span-2">
-          La cubierta que estaba pasa al historial de esta posición y entra al stock como usada. La nueva arranca en 0 km.
+          Queda anotado que se cambió por una nueva. Para sacar la que estaba y poner la nueva, hacelo desde la cubierta (Mantenimiento →
+          Cubiertas): ahí queda el recorrido de las dos.
         </p>
         {balanceo}
       </>
     );
-  }
-  return (
+  }  return (
     <>
     {balanceo}
     <label className="block sm:col-span-2">
-      <span className="label">Rotada a la posición (opcional)</span>
+      <span className="label">Rotada a la posición (opcional, sólo se anota)</span>
       <select className="input min-h-[44px]" value={marca.rotaA} onChange={(e) => onCambio({ rotaA: e.target.value })}>
         <option value="">No se rotó</option>
         {ctx.posiciones
@@ -667,7 +628,7 @@ function DatosDeCubierta({ it, marca, onCambio }: { it: ItemCatalogo; marca: Mar
             </option>
           ))}
       </select>
-      {marca.rotaA && <span className="mt-1 block text-xs text-ink/55">Las dos posiciones intercambian sus cubiertas.</span>}
+      {marca.rotaA && <span className="mt-1 block text-xs text-ink/55">Queda anotado. La rotación de verdad se hace desde la cubierta.</span>}
     </label>
     </>
   );

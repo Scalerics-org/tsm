@@ -6,6 +6,8 @@ import { MODELOS } from "./datos";
 import { piezasDeRueda } from "./datos-extra";
 import { FrenosYRodaje } from "./FrenosYRodaje";
 import { MoverCubierta, PonerCubierta } from "./MoverCubierta";
+import { mensajeDe } from "../../lib/api";
+import { registrarBalanceo } from "./cubiertas-api";
 import { ListaDeRecorrido, recorridoEnVehiculo } from "./RecorridoDeCubierta";
 import { COLOR_ESTADO } from "./VistaSuperior";
 import {
@@ -41,6 +43,22 @@ export function PanelCubierta({
   const modelo = cubierta ? MODELOS[cubierta.modeloId] : undefined;
   const pct = porcentajeDeVida(km);
   const [dialogo, setDialogo] = useState<null | "mover" | "poner">(null);
+  const [balanceando, setBalanceando] = useState(false);
+  const [errorDeBalanceo, setErrorDeBalanceo] = useState("");
+
+  /** Anota un balanceo de hoy, al km del camión (lo pone el servidor). */
+  async function balancear() {
+    if (cubierta?.id == null) return;
+    setBalanceando(true);
+    setErrorDeBalanceo("");
+    try {
+      await registrarBalanceo(cubierta.id, hoyEnUruguay());
+    } catch (e) {
+      setErrorDeBalanceo(mensajeDe(e, "No se pudo anotar el balanceo."));
+    } finally {
+      setBalanceando(false);
+    }
+  }
   return (
     <section
       aria-label={`Ficha de la cubierta ${posicion.numero}`}
@@ -111,7 +129,7 @@ export function PanelCubierta({
                       modelo={MODELOS[a.modeloId]?.nombre ?? a.modeloId}
                       fechas={`${fmtDate(a.desde)} → ${fmtDate(a.hasta)}`}
                       km={a.kmRecorridos}
-                      detalle={`Salió por: ${a.motivo.toLowerCase()}`}
+                      detalle={`Salió por: ${minuscula(a.motivo)}`}
                     />
                   ))}
                 </ol>
@@ -142,6 +160,14 @@ export function PanelCubierta({
             <button type="button" data-mover-cubierta onClick={() => setDialogo("mover")} className="btn btn-secondary min-h-[44px] w-full">
               Sacar o mover esta cubierta
             </button>
+            <button type="button" data-balancear-cubierta onClick={() => void balancear()} disabled={balanceando} className="btn btn-secondary min-h-[44px] w-full">
+              {balanceando ? "Anotando…" : "Anotar un balanceo (hoy)"}
+            </button>
+            {errorDeBalanceo && (
+              <p role="alert" className="border-l-4 border-l-st-redDot bg-st-redBg px-3 py-2 text-sm text-st-redTx">
+                {errorDeBalanceo}
+              </p>
+            )}
 
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <Dato titulo="Código" valor={cubierta.codigo || "Sin código"} grande={!!cubierta.codigo} suave={!cubierta.codigo} sub={cubierta.codigo ? undefined : "Es opcional: se carga igual"} />
@@ -183,7 +209,7 @@ export function PanelCubierta({
                     modelo={MODELOS[a.modeloId]?.nombre ?? a.modeloId}
                     fechas={`${fmtDate(a.desde)} → ${fmtDate(a.hasta)}`}
                     km={a.kmRecorridos}
-                    detalle={`Salió por: ${a.motivo.toLowerCase()}`}
+                    detalle={`Salió por: ${minuscula(a.motivo)}`}
                   />
                 ))}
                 {cubierta.anteriores.length === 0 && (
@@ -199,6 +225,9 @@ export function PanelCubierta({
     </section>
   );
 }
+
+/** Sólo la primera letra en minúscula: el resto puede llevar una patente ("GTP 4321") que no se toca. */
+const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 function BarraDeVida({ pct, color }: { pct: number; color: string }) {
   const lleno = Math.min(1, pct) * 100;
