@@ -123,6 +123,7 @@ describe("el mecánico no ve ni toca nada más", () => {
   it.each([
     // Camiones: nada de crear, editar o borrar.
     ["POST", "/api/trucks"],
+    ["PUT", "/api/trucks/3/disposicion"],
     ["PATCH", "/api/trucks/3"],
     ["PUT", "/api/trucks/3"],
     ["DELETE", "/api/trucks/3"],
@@ -228,8 +229,10 @@ describe("la lista de choferes del mecánico viene recortada", () => {
 });
 
 describe("la lista blanca del mecánico", () => {
-  it("sólo tiene lecturas (GET)", () => {
-    for (const p of LO_QUE_MIRA_EL_MECANICO) expect(p.metodo, String(p.ruta)).toBe("GET");
+  it("sólo tiene lecturas (GET), salvo las escrituras de las cubiertas del Taller", () => {
+    for (const p of LO_QUE_MIRA_EL_MECANICO) {
+      if (p.metodo !== "GET") expect(p.ruta.source, `${p.metodo} ${p.ruta}`).toMatch(/^\^\\\/api\\\/taller\\\//);
+    }
   });
 
   it("no se deja engañar por prefijos ni por sufijos", () => {
@@ -241,13 +244,35 @@ describe("la lista blanca del mecánico", () => {
     expect(mecanicoPuede("GET", "/api/photos/odometro/3/a/b.jpg")).toBe(false);
   });
 
-  it("es exactamente lo que usan sus pantallas: sesión, camiones, choferes y avisos de vencimientos", () => {
-    expect(LO_QUE_MIRA_EL_MECANICO.map((p) => p.ruta.source)).toEqual([
-      "^\\/api\\/auth\\/me$",
-      "^\\/api\\/trucks$",
-      "^\\/api\\/drivers$",
-      "^\\/api\\/reports\\/vencimientos$",
+  it("es exactamente lo que usan sus pantallas: sesión, camiones, choferes, vencimientos y las cubiertas del Taller", () => {
+    expect(LO_QUE_MIRA_EL_MECANICO.map((p) => `${p.metodo} ${p.ruta.source}`)).toEqual([
+      "GET ^\\/api\\/auth\\/me$",
+      "GET ^\\/api\\/trucks$",
+      "GET ^\\/api\\/drivers$",
+      "GET ^\\/api\\/reports\\/vencimientos$",
+      "GET ^\\/api\\/taller\\/modelos$",
+      "POST ^\\/api\\/taller\\/modelos$",
+      "PATCH ^\\/api\\/taller\\/modelos\\/\\d+$",
+      "GET ^\\/api\\/taller\\/cubiertas$",
+      "GET ^\\/api\\/taller\\/cubiertas\\/\\d+$",
+      "POST ^\\/api\\/taller\\/cubiertas\\/compras$",
+      "POST ^\\/api\\/taller\\/cubiertas\\/poner$",
+      "POST ^\\/api\\/taller\\/cubiertas\\/mover$",
+      "POST ^\\/api\\/taller\\/cubiertas\\/sacar$",
+      "POST ^\\/api\\/taller\\/cubiertas\\/baja$",
+      "POST ^\\/api\\/taller\\/cubiertas\\/rotar$",
+      "POST ^\\/api\\/taller\\/cubiertas\\/\\d+\\/balanceos$",
+      "PATCH ^\\/api\\/taller\\/cubiertas\\/\\d+$",
+      "DELETE ^\\/api\\/taller\\/cubiertas\\/\\d+$",
     ]);
+  });
+
+  it("no puede cambiar el tipo de vehículo de un camión ni tocar nada que no sea de las cubiertas", () => {
+    expect(mecanicoPuede("PUT", "/api/trucks/3/disposicion")).toBe(false);
+    expect(mecanicoPuede("PUT", "/api/taller/cubiertas/3")).toBe(false);
+    expect(mecanicoPuede("DELETE", "/api/taller/cubiertas")).toBe(false);
+    expect(mecanicoPuede("POST", "/api/taller/cubiertas/3/otra-cosa")).toBe(false);
+    expect(mecanicoPuede("POST", "/api/taller/services")).toBe(false);
   });
 
   it("acepta el método en minúsculas pero no otro método", () => {

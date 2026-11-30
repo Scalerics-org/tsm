@@ -18,6 +18,7 @@ import reports from "./routes/reports";
 import lecturas from "./routes/lecturas";
 import facturacion from "./routes/facturacion";
 import camaraFrio from "./routes/camara-frio";
+import tallerCubiertas from "./routes/taller-cubiertas";
 
 export const app = new Hono<{ Bindings: Env; Variables: Vars }>().basePath("/api");
 
@@ -55,6 +56,7 @@ app.route("/reports", reports);
 app.route("/lecturas", lecturas);
 app.route("/facturacion", facturacion);
 app.route("/frio", camaraFrio);
+app.route("/taller", tallerCubiertas);
 
 app.notFound((c) => fail(c, "Recurso no encontrado", 404));
 app.onError((err, c) => {

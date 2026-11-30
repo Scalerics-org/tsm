@@ -1,0 +1,327 @@
+import { Hono, type Context } from "hono";
+import type { Env, Vars } from "../env";
+import { ok, fail } from "../lib/response";
+import { requireAuth, requireRole } from "../middleware/auth";
+import { ROLES } from "../../shared/domain";
+import * as repo from "../repos/taller-cubiertas";
+import { ESTADO_CUBIERTA, esFechaDeDia, estaEnStock, normalizarCodigo } from "../../shared/taller/cubiertas-db";
+import {
+  ErrorDePlan,
+  MENSAJE_DE_CONCURRENCIA,
+  planearCompra,
+  planearMovimiento,
+  planearPoner,
+  planearRotacion,
+  type DestinoDeMovimiento,
+  type EstadoParaPlanear,
+  type Plan,
+  type QueHacerConLaOcupante,
+  type ReemplazoDeMovimiento,
+  type Visto,
+} from "../../shared/taller/cubiertas-plan";
+
+/**
+ * Las cubiertas del Taller. Las ven y las mueven el administrador, el encargado y el mecánico; el lector no entra al Taller.
+ *
+ * El celular manda la INTENCIÓN ("mover la cubierta 12, que vi en la versión 3, a la posición 5 de otro camión") y nunca el
+ * resultado: el servidor valida contra la base (`shared/taller/cubiertas-plan.ts`) y lo escribe en UN solo batch con candado.
+ * Si lo que el usuario vio ya cambió, contesta 409 "recargá" en vez de pisar lo de otra persona.
+ */
+const taller = new Hono<{ Bindings: Env; Variables: Vars }>();
+taller.use("*", requireAuth);
+
+const PUEDEN = [ROLES.ADMIN, ROLES.ENCARGADO, ROLES.MECANICO] as const;
+
+type Ctx = Context<{ Bindings: Env; Variables: Vars }>;
+
+async function cuerpo(c: Ctx): Promise<Record<string, any> | null> {
+  const b = await c.req.json().catch(() => null);
+  return b && typeof b === "object" && !Array.isArray(b) ? b : null;
+}
+
+/** Un error del planificador se le dice tal cual al usuario; cualquier otro es un 500. */
+function respuestaDeError(c: Ctx, e: unknown) {
+  if (e instanceof ErrorDePlan) return fail(c, e.message, e.estado);
+  throw e;
+}
+
+const numero = (x: unknown): number | undefined => (typeof x === "number" && Number.isFinite(x) ? x : undefined);
+
+function visto(x: any): Visto | undefined {
+  const id = numero(x?.id);
+  const version = numero(x?.version);
+  return id != null && version != null ? { id, version } : undefined;
+}
+
+function reemplazoDe(x: any): ReemplazoDeMovimiento | undefined {
+  if (!x || x.tipo === "vacia") return undefined;
+  if (x.tipo === "stock") {
+    const v = visto(x.cubierta);
+    if (!v) throw new ErrorDePlan(400, "Falta decir cuál es la cubierta del stock que se pone.");
+    return { tipo: "stock", cubierta: v };
+  }
+  if (x.tipo === "manual") {
+    const modelo_id = numero(x.modelo_id);
+    if (modelo_id == null) throw new ErrorDePlan(400, "Elegí el modelo de la cubierta.");
+    return { tipo: "manual", modelo_id, codigo: typeof x.codigo === "string" ? x.codigo : null };
+  }
+  throw new ErrorDePlan(400, "No se entiende qué cubierta poner en el lugar que quedó libre.");
+}
+
+function ocupadaDe(x: any): QueHacerConLaOcupante | undefined {
+  if (x == null) return undefined;
+  if (x === "intercambio" || x === "stock") return x;
+  if (typeof x === "object" && typeof x.baja === "string") return { baja: x.baja };
+  throw new ErrorDePlan(400, "No se entiende qué pasa con la cubierta que estaba en esa posición.");
+}
+
+/** El km con el que sale una cubierta del camión donde está: el que escribió el usuario, o el odómetro de hoy. */
+function kmDe(b: Record<string, any>, estado: EstadoParaPlanear, cubiertaId: number | undefined, camionDirecto?: number): number {
+  const km = numero(b.km);
+  if (km != null) return km;
+  if (b.km != null && b.km !== "") throw new ErrorDePlan(400, "El km tiene que ser un número.");
+  const camionId = camionDirecto ?? (cubiertaId != null ? (estado.cubierta(cubiertaId)?.truck_id ?? undefined) : undefined);
+  const odometro = camionId != null ? estado.camion(camionId)?.odometro : undefined;
+  return odometro ?? 0;
+}
+
+async function ejecutar(c: Ctx, plan: Plan) {
+  await repo.ejecutarPlan(c.env.DB, plan, c.get("user").id);
+  const afectadas = plan.cambios.map((x) => x.id).filter((x): x is number => x != null);
+  return ok(c, { avisos: plan.avisos, cubiertas_afectadas: afectadas });
+}
+
+// ── Modelos ──
+
+taller.get("/modelos", requireRole(...PUEDEN), async (c) => ok(c, await repo.listModelos(c.env.DB)));
+
+function datosDeModelo(b: Record<string, any> | null): { nombre: string; medida: string } | null {
+  const nombre = typeof b?.nombre === "string" ? b.nombre.trim() : "";
+  if (!nombre) return null;
+  return { nombre, medida: typeof b?.medida === "string" ? b.medida.trim() : "" };
+}
+
+taller.post("/modelos", requireRole(...PUEDEN), async (c) => {
+  const d = datosDeModelo(await cuerpo(c));
+  if (!d) return fail(c, "Falta el nombre del modelo.", 400);
+  const id = await repo.crearModelo(c.env.DB, d.nombre, d.medida);
+  return ok(c, await repo.getModelo(c.env.DB, id), 201);
+});
+
+taller.patch("/modelos/:id", requireRole(...PUEDEN), async (c) => {
+  const id = Number(c.req.param("id"));
+  const actual = Number.isInteger(id) ? await repo.getModelo(c.env.DB, id) : null;
+  if (!actual) return fail(c, "El modelo no existe.", 404);
+  const b = await cuerpo(c);
+  const d = datosDeModelo({ nombre: actual.nombre, medida: actual.medida, ...b });
+  if (!d) return fail(c, "Falta el nombre del modelo.", 400);
+  await repo.editarModelo(c.env.DB, id, d.nombre, d.medida, b?.activo == null ? actual.activo === 1 : !!b.activo);
+  return ok(c, await repo.getModelo(c.env.DB, id));
+});
+
+// ── Lectura ──
+
+// GET /api/taller/cubiertas?grupo=stock|en_uso|baja&truck_id=N — con recorrido, km recorridos y color.
+taller.get("/cubiertas", requireRole(...PUEDEN), async (c) => {
+  const grupo = c.req.query("grupo");
+  if (grupo != null && grupo !== "stock" && grupo !== "en_uso" && grupo !== "baja") return fail(c, "El grupo tiene que ser stock, en_uso o baja.", 400);
+  const truck = c.req.query("truck_id");
+  const truck_id = truck == null ? undefined : Number(truck);
+  if (truck != null && !Number.isInteger(truck_id)) return fail(c, "El camión tiene que ser un número.", 400);
+  return ok(c, await repo.listarCubiertas(c.env.DB, { grupo: grupo ?? undefined, truck_id }));
+});
+
+taller.get("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
+  const id = Number(c.req.param("id"));
+  const [una] = Number.isInteger(id) ? await repo.listarCubiertas(c.env.DB, { id }) : [];
+  return una ? ok(c, una) : fail(c, "La cubierta no existe.", 404);
+});
+
+// ── Escritura ──
+
+// POST /api/taller/cubiertas/compras — el alta de una compra: modelo, fecha, proveedor y un código por cubierta.
+taller.post("/cubiertas/compras", requireRole(...PUEDEN), async (c) => {
+  const b = await cuerpo(c);
+  if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  try {
+    const compra = planearCompra({
+      modelo_id: numero(b.modelo_id) as number,
+      fecha: b.fecha,
+      proveedor: typeof b.proveedor === "string" ? b.proveedor : "",
+      estado: b.estado === "usada" ? "usada" : "nueva",
+      obs: typeof b.obs === "string" ? b.obs : "",
+      codigos: Array.isArray(b.codigos) ? b.codigos : [],
+    });
+    if (!(await repo.getModelo(c.env.DB, compra[0].modelo_id))) throw new ErrorDePlan(400, "El modelo no existe.");
+    const repetidos = await repo.codigosQueYaExisten(c.env.DB, compra.map((x) => x.codigo).filter((x): x is string => x != null));
+    if (repetidos.length > 0) {
+      const lista = [...new Set(repetidos)].slice(0, 5).join(", ");
+      throw new ErrorDePlan(409, `Ya hay ${repetidos.length === 1 ? "una cubierta" : "cubiertas"} con ${repetidos.length === 1 ? "el código" : "los códigos"} ${lista}${repetidos.length > 5 ? "…" : ""}.`);
+    }
+    await repo.altaDeCompra(c.env.DB, compra, c.get("user").id);
+    return ok(c, { cargadas: compra.length }, 201);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+// POST /api/taller/cubiertas/poner — una del stock, o una nueva (carga inicial), en una posición vacía.
+taller.post("/cubiertas/poner", requireRole(...PUEDEN), async (c) => {
+  const b = await cuerpo(c);
+  if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  try {
+    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const truck_id = numero(b.truck_id);
+    const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs } : undefined;
+    if (nueva?.codigo != null && typeof nueva.codigo === "string") {
+      const normal = normalizarCodigo(nueva.codigo);
+      if (normal && (await repo.codigosQueYaExisten(c.env.DB, [normal])).length > 0) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${normal}.`);
+    }
+    const plan = planearPoner(estado, {
+      truck_id: truck_id as number,
+      posicion: numero(b.posicion) as number,
+      fecha: b.fecha,
+      km: kmDe(b, estado, undefined, truck_id),
+      cubierta: visto(b.cubierta),
+      nueva,
+    });
+    return await ejecutar(c, plan);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+function destinoDe(x: any): DestinoDeMovimiento {
+  if (x?.tipo === "stock") return { tipo: "stock" };
+  if (x?.tipo === "baja") return { tipo: "baja", motivo: x.motivo };
+  if (x?.tipo === "mover") {
+    const ocupante = x.ocupante == null ? null : (visto(x.ocupante) ?? null);
+    if (x.ocupante != null && !ocupante) throw new ErrorDePlan(400, "Falta la versión de la cubierta que está en el destino.");
+    return { tipo: "mover", truck_id: numero(x.truck_id) as number, posicion: numero(x.posicion) as number, ocupante, ocupada: ocupadaDe(x.ocupada) };
+  }
+  throw new ErrorDePlan(400, "Falta decir qué pasa con la cubierta.");
+}
+
+async function movimiento(c: Ctx, destinoFijo?: (b: Record<string, any>) => DestinoDeMovimiento) {
+  const b = await cuerpo(c);
+  if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  try {
+    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const cubierta = visto(b.cubierta);
+    if (!cubierta) throw new ErrorDePlan(400, "Falta decir cuál es la cubierta.");
+    const plan = planearMovimiento(estado, {
+      cubierta,
+      km: kmDe(b, estado, cubierta.id),
+      fecha: b.fecha,
+      obs: typeof b.obs === "string" ? b.obs : "",
+      destino: destinoFijo ? destinoFijo(b) : destinoDe(b.destino),
+      reemplazo: reemplazoDe(b.reemplazo),
+    });
+    return await ejecutar(c, plan);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+}
+
+// POST /api/taller/cubiertas/mover — a otra posición del mismo camión o de otro (con intercambio, stock o baja si está ocupada).
+taller.post("/cubiertas/mover", requireRole(...PUEDEN), (c) => movimiento(c));
+
+// POST /api/taller/cubiertas/sacar — a stock usada.
+taller.post("/cubiertas/sacar", requireRole(...PUEDEN), (c) => movimiento(c, () => ({ tipo: "stock" })));
+
+// POST /api/taller/cubiertas/baja — fin de vida, mala maniobra, objeto u otro.
+taller.post("/cubiertas/baja", requireRole(...PUEDEN), (c) => movimiento(c, (b) => ({ tipo: "baja", motivo: b.motivo })));
+
+// POST /api/taller/cubiertas/rotar — intercambia dos posiciones del mismo camión.
+taller.post("/cubiertas/rotar", requireRole(...PUEDEN), async (c) => {
+  const b = await cuerpo(c);
+  if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  try {
+    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const truck_id = numero(b.truck_id);
+    const a = visto(b.a);
+    const otra = visto(b.b);
+    if (!a || !otra) throw new ErrorDePlan(400, "Faltan las dos cubiertas a rotar.");
+    const plan = planearRotacion(estado, { truck_id: truck_id as number, a, b: otra, fecha: b.fecha, km: kmDe(b, estado, undefined, truck_id), obs: typeof b.obs === "string" ? b.obs : "" });
+    return await ejecutar(c, plan);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+// POST /api/taller/cubiertas/:id/balanceos — un balanceo, al km del camión donde está (o sin km si está en el stock).
+taller.post("/cubiertas/:id/balanceos", requireRole(...PUEDEN), async (c) => {
+  const id = Number(c.req.param("id"));
+  const b = (await cuerpo(c)) ?? {};
+  try {
+    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const cubierta = Number.isInteger(id) ? estado.cubierta(id) : undefined;
+    if (!cubierta) throw new ErrorDePlan(404, "La cubierta no existe.");
+    if (cubierta.estado === ESTADO_CUBIERTA.baja) throw new ErrorDePlan(409, "Esta cubierta está dada de baja.");
+    if (!esFechaDeDia(b.fecha)) throw new ErrorDePlan(400, "La fecha tiene que ser un día válido (AAAA-MM-DD).");
+    const km = cubierta.estado === ESTADO_CUBIERTA.enUso ? kmDe(b, estado, id) : null;
+    if (km != null && km < 0) throw new ErrorDePlan(400, "El km tiene que ser un número, cero o más.");
+    await repo.registrarBalanceo(c.env.DB, id, b.fecha, km);
+    return ok(c, { id }, 201);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+// PATCH /api/taller/cubiertas/:id — los datos de una cubierta (código, modelo, observaciones, compra), con la versión vista.
+taller.patch("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
+  const id = Number(c.req.param("id"));
+  const b = await cuerpo(c);
+  if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  try {
+    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const actual = Number.isInteger(id) ? estado.cubierta(id) : undefined;
+    if (!actual) throw new ErrorDePlan(404, "La cubierta no existe.");
+    const version = numero(b.version);
+    if (version == null) throw new ErrorDePlan(400, "Falta la versión que viste de la cubierta.");
+    if (version !== actual.version) throw new ErrorDePlan(409, MENSAJE_DE_CONCURRENCIA);
+    const modelo_id = b.modelo_id == null ? actual.modelo_id : numero(b.modelo_id);
+    if (modelo_id == null || !(await repo.getModelo(c.env.DB, modelo_id))) throw new ErrorDePlan(400, "El modelo no existe.");
+    const codigo = "codigo" in b ? normalizarCodigo(b.codigo) : actual.codigo;
+    if (codigo && codigo.toUpperCase() !== (actual.codigo ?? "").toUpperCase() && (await repo.codigosQueYaExisten(c.env.DB, [codigo])).length > 0) {
+      throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${codigo}.`);
+    }
+    if (b.estado != null && !(estaEnStock(actual.estado) && (b.estado === "stock_nueva" || b.estado === "stock_usada"))) {
+      throw new ErrorDePlan(400, "Sólo las del stock pueden pasar de nueva a usada.");
+    }
+    if (b.comprada_el != null && b.comprada_el !== "" && !esFechaDeDia(b.comprada_el)) throw new ErrorDePlan(400, "La fecha de compra tiene que ser un día válido.");
+    await repo.editarCubierta(c.env.DB, id, version, {
+      codigo,
+      modelo_id,
+      obs: typeof b.obs === "string" ? b.obs.trim() : actual.obs,
+      proveedor: "proveedor" in b ? (typeof b.proveedor === "string" && b.proveedor.trim() ? b.proveedor.trim() : null) : actual.proveedor,
+      comprada_el: "comprada_el" in b ? (b.comprada_el || null) : actual.comprada_el,
+      estado: b.estado,
+    });
+    return ok(c, { id });
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+// DELETE /api/taller/cubiertas/:id?version=N — saca del stock una cubierta que nunca se usó (si tuvo recorrido, se da de baja).
+taller.delete("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
+  const id = Number(c.req.param("id"));
+  try {
+    const [una] = Number.isInteger(id) ? await repo.listarCubiertas(c.env.DB, { id }) : [];
+    if (!una) throw new ErrorDePlan(404, "La cubierta no existe.");
+    const version = Number(c.req.query("version"));
+    if (!Number.isInteger(version)) throw new ErrorDePlan(400, "Falta la versión que viste de la cubierta.");
+    if (version !== una.version) throw new ErrorDePlan(409, MENSAJE_DE_CONCURRENCIA);
+    if (!estaEnStock(una.estado)) throw new ErrorDePlan(409, "Sólo se saca del stock una cubierta que no está colocada ni dada de baja.");
+    if (una.tramos.some((t) => t.truck_id != null) || una.balanceos.length > 0) {
+      throw new ErrorDePlan(409, "Esta cubierta ya tuvo recorrido: si no sirve más, dala de baja y queda su historia.");
+    }
+    await repo.eliminarCubiertaDeStock(c.env.DB, id, version);
+    return ok(c, { deleted: true });
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+export default taller;

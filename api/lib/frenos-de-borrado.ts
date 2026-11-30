@@ -28,6 +28,8 @@ export interface AtadoAlCamion {
   lecturas: number;
   /** Choferes que entran a la app con la patente de este camión. */
   choferes: number;
+  /** Cubiertas que están o estuvieron en este camión (su recorrido en el Taller). */
+  cubiertas?: number;
 }
 
 /** Por qué no se puede borrar este camión, o `null` si se puede. */
@@ -45,6 +47,8 @@ export function motivoParaNoBorrarCamion(a: AtadoAlCamion): string | null {
   if (a.lecturas > 0) {
     partes.push(plural(a.lecturas, "lectura del tacógrafo", "lecturas del tacógrafo"));
   }
+  // El recorrido de las cubiertas cuelga del camión (clave foránea): borrarlo se lo llevaría puesto o fallaría a medias.
+  if ((a.cubiertas ?? 0) > 0) partes.push(plural(a.cubiertas ?? 0, "cubierta con recorrido en el Taller", "cubiertas con recorrido en el Taller"));
   if (partes.length === 0) return null;
 
   return `No se puede borrar: tiene ${enumerar(partes)}. Es el historial del camión: su consumo, sus kilómetros y lo que se facturó salen de ahí. Si ya no se usa, dejalo en la lista: no molesta.`;

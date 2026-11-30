@@ -12,8 +12,10 @@ import type { PedidoPermitido } from "./permisos-lector";
  * varias no llevan `requireRole`, así que con una lista de prohibiciones cada ruta nueva le quedaría abierta. Con la lista
  * blanca le queda cerrada por omisión y hay que acordarse de abrirla, que es el error barato.
  *
- * El Taller todavía es la maqueta (lo que se carga queda en el navegador y sólo baja la flota y los nombres de los
- * choferes); cuando los services pasen a la base (fase 2 del plan) sus rutas se suman acá, a propósito y una por una.
+ * Las CUBIERTAS del Taller ya están en la base (migración 0062): las lee y las escribe (poner, mover, rotar, sacar, dar de baja,
+ * balancear, comprar y editar los modelos). Cada ruta está acá, una por una. NO cambia el tipo de vehículo de un camión
+ * (`PUT /api/trucks/:id/disposicion`): eso es de la oficina. Los services siguen siendo la maqueta (localStorage); cuando pasen
+ * a la base (fase 2 del plan) sus rutas se suman acá, a propósito.
  *
  * El freno se aplica en `requireAuth`, por donde pasan todas las rutas.
  */
@@ -30,6 +32,22 @@ export const LO_QUE_MIRA_EL_MECANICO: PedidoPermitido[] = [
 
   // Los avisos de documentos vencidos o por vencer de camiones y choferes. Sólo avisan: no traen viajes ni surtidas.
   { metodo: "GET", ruta: /^\/api\/reports\/vencimientos$/, porque: "los avisos de vencimientos" },
+
+  // ── Las cubiertas del Taller (`api/routes/taller-cubiertas.ts`) ──
+  { metodo: "GET", ruta: /^\/api\/taller\/modelos$/, porque: "los modelos de cubierta" },
+  { metodo: "POST", ruta: /^\/api\/taller\/modelos$/, porque: "dar de alta un modelo de cubierta (se edita desde Stock)" },
+  { metodo: "PATCH", ruta: /^\/api\/taller\/modelos\/\d+$/, porque: "editar un modelo de cubierta" },
+  { metodo: "GET", ruta: /^\/api\/taller\/cubiertas$/, porque: "las cubiertas, con su recorrido, sus km y su color" },
+  { metodo: "GET", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "el recorrido de una cubierta" },
+  { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/compras$/, porque: "el alta de una compra de cubiertas" },
+  { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/poner$/, porque: "poner una cubierta (del stock o la carga inicial) en una posición vacía" },
+  { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/mover$/, porque: "mover una cubierta a otra posición o a otro vehículo" },
+  { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/sacar$/, porque: "sacar una cubierta a stock usada" },
+  { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/baja$/, porque: "dar de baja una cubierta, con su motivo" },
+  { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/rotar$/, porque: "rotar: intercambiar dos posiciones del mismo vehículo" },
+  { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/\d+\/balanceos$/, porque: "registrar un balanceo" },
+  { metodo: "PATCH", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "corregir los datos de una cubierta (código, modelo, observaciones)" },
+  { metodo: "DELETE", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "sacar del stock una cubierta que nunca se usó" },
 ];
 
 /** ¿Este pedido está en la lista blanca del mecánico? Todo lo que no esté es 403. */

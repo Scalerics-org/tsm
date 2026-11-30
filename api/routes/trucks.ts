@@ -7,6 +7,11 @@ import * as repo from "../repos/trucks";
 import { motivoParaNoBorrarCamion } from "../lib/frenos-de-borrado";
 import { CLASE_VEHICULO, esClaseDeVehiculo } from "../../shared/clase-vehiculo";
 import { CAMPOS_NUEVOS_DEL_CAMION, ETIQUETAS_CAMION, parseVencimientos } from "../../shared/vencimientos";
+import * as tallerRepo from "../repos/taller-cubiertas";
+import { esTipoDeTaller } from "../../shared/taller/flota-real";
+
+/** Cuántas posiciones de cubierta tiene un camión con esa disposición (la elegida, o la deducida del texto). */
+const posicionesDe = tallerRepo.cantidadDePosiciones;
 
 const trucks = new Hono<{ Bindings: Env; Variables: Vars }>();
 trucks.use("*", requireAuth);
@@ -87,6 +92,26 @@ trucks.put("/:id", requireRole(ROLES.ENCARGADO, ROLES.ADMIN), async (c) => {
   await repo.updateTruck(c.env.DB, id, input);
   // Sólo los que vinieron: ver `setVencimientosCamion`.
   await repo.setVencimientosCamion(c.env.DB, id, venc.values);
+  return ok(c, await repo.getTruck(c.env.DB, id));
+});
+
+// PUT /api/trucks/:id/disposicion { disposicion_taller } — el tipo de vehículo del Taller (sus ejes y posiciones de cubierta).
+// `null` vuelve a "deducilo del texto del Tipo". Es de la oficina: el mecánico mira el tipo pero no lo cambia.
+trucks.put("/:id/disposicion", requireRole(ROLES.ENCARGADO, ROLES.ADMIN), async (c) => {
+  const id = Number(c.req.param("id"));
+  const camion = Number.isInteger(id) ? await repo.getTruck(c.env.DB, id) : null;
+  if (!camion) return fail(c, "Camión no encontrado", 404);
+  const b = (await c.req.json().catch(() => null)) as { disposicion_taller?: unknown } | null;
+  const nueva = b?.disposicion_taller ?? null;
+  if (nueva !== null && !esTipoDeTaller(nueva)) return fail(c, "Ese tipo de vehículo no existe", 400);
+  if (camion.clase === "montacargas" && nueva !== null) return fail(c, "El montacargas no lleva cubiertas: no tiene tipo con dibujo", 400);
+  // Si el tipo nuevo tiene menos posiciones que las que hay ocupadas, esas cubiertas quedarían sin lugar en el dibujo.
+  const lugares = posicionesDe({ ...camion, disposicion_taller: nueva });
+  const fuera = await tallerRepo.cubiertasQueQuedanFuera(c.env.DB, id, lugares);
+  if (fuera > 0) {
+    return fail(c, `No se puede: ${fuera} ${fuera === 1 ? "cubierta está colocada" : "cubiertas están colocadas"} en posiciones que ese tipo no tiene. Movelas o sacalas antes, desde el Taller.`, 409);
+  }
+  await tallerRepo.setDisposicionTaller(c.env.DB, id, nueva);
   return ok(c, await repo.getTruck(c.env.DB, id));
 });
 

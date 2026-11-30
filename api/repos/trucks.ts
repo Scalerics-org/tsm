@@ -91,11 +91,13 @@ export async function loAtadoAlCamion(db: D1Database, id: number): Promise<Atado
                 + (SELECT COUNT(*) FROM surtidas_frio WHERE truck_id = ?) AS surtidas,
               (SELECT COUNT(*) FROM lecturas_odometro WHERE truck_id = ?) AS lecturas,
               (SELECT COUNT(*) FROM drivers
-                 WHERE default_truck_id = ? AND status = 'activo')          AS choferes`,
+                 WHERE default_truck_id = ? AND status = 'activo')          AS choferes,
+              (SELECT COUNT(DISTINCT cubierta_id) FROM cubierta_tramos
+                 WHERE truck_id = ?)                                        AS cubiertas`,
     )
-    .bind(id, id, id, id, id)
+    .bind(id, id, id, id, id, id)
     .first<AtadoAlCamion>();
-  return row ?? { viajes: 0, surtidas: 0, lecturas: 0, choferes: 0 };
+  return row ?? { viajes: 0, surtidas: 0, lecturas: 0, choferes: 0, cubiertas: 0 };
 }
 
 /** Los viajes que ve el camión (`camion_plantillas`). Vacío = ve lo de siempre. */
