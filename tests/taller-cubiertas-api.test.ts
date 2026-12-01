@@ -120,7 +120,7 @@ describe("poner, mover, rotar, sacar y dar de baja", () => {
       nueva: { modelo_id: 1, codigo: "VIEJA-1", obs: "ya estaba" },
     });
     expect(r.status).toBe(200);
-    const c = await porCodigo("VIEJA-1");
+    const c = await porCodigo("VIEJA 1");
     expect(c).toMatchObject({ estado: "en_uso", posicion: 2, km_inicial: 38_000, km_recorridos: 12_000, obs: "ya estaba" });
     expect(c.created_at).toBeTruthy();
   });
@@ -171,19 +171,19 @@ describe("poner, mover, rotar, sacar y dar de baja", () => {
   });
 
   it("rotar intercambia dos posiciones del mismo camión", async () => {
-    const x = await porCodigo("VIEJA-1"); // pos 2 de t1
+    const x = await porCodigo("VIEJA 1"); // pos 2 de t1
     const y = await porCodigo("1003"); // pos 1 de t1
     const r = await api("POST", "/taller/cubiertas/rotar", "mecanico", { truck_id: ids.t1, a: visto(x), b: visto(y), fecha: FECHA, km: 52_000 });
     expect(r.status).toBe(200);
-    expect(await porCodigo("VIEJA-1")).toMatchObject({ truck_id: ids.t1, posicion: 1 });
+    expect(await porCodigo("VIEJA 1")).toMatchObject({ truck_id: ids.t1, posicion: 1 });
     expect(await porCodigo("1003")).toMatchObject({ truck_id: ids.t1, posicion: 2 });
   });
 
   it("sacar a stock usada deja la cubierta en el stock, con la posición libre y el km del camión en el tramo cerrado", async () => {
-    const c = await porCodigo("VIEJA-1");
+    const c = await porCodigo("VIEJA 1");
     const r = await api("POST", "/taller/cubiertas/sacar", "mecanico", { cubierta: visto(c), fecha: FECHA, km: 53_000 });
     expect(r.status).toBe(200);
-    const d = await porCodigo("VIEJA-1");
+    const d = await porCodigo("VIEJA 1");
     expect(d).toMatchObject({ estado: "stock_usada", truck_id: null, posicion: null });
     expect(d.tramos.at(-1)).toMatchObject({ truck_id: null, hasta: null });
     expect(d.km_recorridos).toBe(15_000);
@@ -308,7 +308,7 @@ describe("editar y sacar del stock", () => {
     const nunca = await porCodigo("1012");
     expect((await api("DELETE", `/taller/cubiertas/${nunca.id}?version=${nunca.version}`, "mecanico")).status).toBe(200);
     expect(await porCodigo("1012")).toBeUndefined();
-    const usada = await porCodigo("VIEJA-1");
+    const usada = await porCodigo("VIEJA 1");
     const r = await api("DELETE", `/taller/cubiertas/${usada.id}?version=${usada.version}`, "mecanico");
     expect(r.status).toBe(409);
     expect(r.body.error).toMatch(/baja/);
@@ -390,5 +390,49 @@ describe("borrar un camión con cubiertas", () => {
     const r = await api("DELETE", `/trucks/${ids.t1}`, "admin");
     expect(r.status).toBe(409);
     expect(r.body.error).toMatch(/cubierta/);
+  });
+});
+
+describe("el código de cubierta tiene una sola forma", () => {
+  it("compra con «TSM 01»; poner una nueva «tsm-1» es 409 «ya existe» y no crea nada", async () => {
+    const compra = await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 1, fecha: "2026-12-07", codigos: ["tsm01", "TSM-02"] });
+    expect(compra.status).toBe(201);
+    const guardada = await todas();
+    expect(guardada.map((c) => c.codigo)).toEqual(expect.arrayContaining(["TSM 01", "TSM 02"]));
+    expect(guardada.find((c) => c.codigo === "TSM 01")).toMatchObject({ codigo_clave: "TSM1" });
+
+    const antes = guardada.length;
+    const poner = await api("POST", "/taller/cubiertas/poner", "mecanico", {
+      truck_id: ids.t2, posicion: 6, fecha: FECHA, km: 80_000, nueva: { modelo_id: 1, codigo: "tsm-1" },
+    });
+    expect(poner.status).toBe(409);
+    expect(poner.body.error).toBe("Ya hay una cubierta con el código TSM 01.");
+    expect((await todas()).length).toBe(antes);
+  });
+
+  it("otra compra con «TSM1» o «TSM 002» también es 409, y el mensaje nombra la que ya está, en su forma prolija", async () => {
+    const r = await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 1, fecha: "2026-12-07", codigos: ["TSM03", "TSM1"] });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toContain("TSM 01");
+    expect(await porCodigo("TSM 03")).toBeUndefined();
+    expect((await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 1, fecha: "2026-12-07", codigos: ["TSM 002"] })).status).toBe(409);
+  });
+
+  it("corregir los datos de una cubierta a un código que ya tiene otra es 409; dejarle el suyo escrito distinto, no", async () => {
+    const dos = await porCodigo("TSM 02");
+    const choque = await api("PATCH", `/taller/cubiertas/${dos.id}`, "mecanico", { version: dos.version, codigo: "tsm1" });
+    expect(choque.status).toBe(409);
+    expect(choque.body.error).toBe("Ya hay una cubierta con el código TSM 01.");
+    const mismo = await api("PATCH", `/taller/cubiertas/${dos.id}`, "mecanico", { version: dos.version, codigo: "tsm002" });
+    expect(mismo.status).toBe(200);
+    expect(await porCodigo("TSM 002")).toMatchObject({ id: dos.id, codigo_clave: "TSM2" });
+  });
+
+  it("buscar por código compara por clave: «tsm1» encuentra TSM 01; «tsm9» no encuentra nada", async () => {
+    const hallada = await todas("?q=tsm1");
+    expect(hallada.map((c) => c.codigo)).toEqual(["TSM 01"]);
+    expect((await todas("?q=TSM-01")).map((c) => c.codigo)).toEqual(["TSM 01"]);
+    expect((await todas("?q=tsm9")).length).toBe(0);
+    expect((await todas("?q=tsm")).map((c) => c.codigo).sort()).toEqual(["TSM 002", "TSM 01"]);
   });
 });

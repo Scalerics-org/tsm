@@ -1,4 +1,6 @@
+import { codigoCoincideConLaBusqueda } from "../../shared/taller/codigo-cubierta";
 import {
+  claveDelCodigo,
   conRecorrido,
   type CubiertaConRecorrido,
   type FilaDeBalanceo,
@@ -89,6 +91,8 @@ export interface FiltroDeCubiertas {
   grupo?: "stock" | "en_uso" | "baja";
   truck_id?: number;
   id?: number;
+  /** Lo que se buscó: se compara con el código por clave ("tsm1" encuentra "TSM 01"). */
+  q?: string;
 }
 
 /** Las cubiertas con su recorrido, sus km y su color. */
@@ -98,6 +102,7 @@ export async function listarCubiertas(db: D1Database, filtro: FiltroDeCubiertas 
   const queda = (c: FilaDeCubierta) =>
     (filtro.id == null || c.id === filtro.id) &&
     (filtro.truck_id == null || c.truck_id === filtro.truck_id) &&
+    (filtro.q == null || codigoCoincideConLaBusqueda(c.codigo, filtro.q)) &&
     (filtro.grupo == null ||
       (filtro.grupo === "stock" ? c.estado === "stock_nueva" || c.estado === "stock_usada" : c.estado === filtro.grupo));
   return filas.cubiertas.filter(queda).map((c) => conRecorrido(c, filas.tramos, filas.balanceos, (id) => odometros.get(id)));
@@ -193,10 +198,10 @@ export async function ejecutarPlan(db: D1Database, plan: Plan, usuarioId: number
     sentencias.push(
       db
         .prepare(
-          `INSERT INTO cubiertas (codigo, modelo_id, estado, truck_id, posicion, km_inicial, fecha_colocacion, obs, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO cubiertas (codigo, codigo_clave, modelo_id, estado, truck_id, posicion, km_inicial, fecha_colocacion, obs, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(c.nueva?.codigo ?? null, c.nueva?.modelo_id, f.estado, f.truck_id, f.posicion, f.km_inicial, f.fecha_colocacion, c.nueva?.obs ?? "", usuarioId),
+        .bind(c.nueva?.codigo ?? null, claveDelCodigo(c.nueva?.codigo), c.nueva?.modelo_id, f.estado, f.truck_id, f.posicion, f.km_inicial, f.fecha_colocacion, c.nueva?.obs ?? "", usuarioId),
     );
     if (c.abrir) {
       // `last_insert_rowid()` es la cubierta recién insertada: la sentencia va pegada a su INSERT.
@@ -211,14 +216,19 @@ export async function ejecutarPlan(db: D1Database, plan: Plan, usuarioId: number
   await correr(db, sentencias);
 }
 
-/** Los códigos de la lista que ya existen (sin distinguir mayúsculas). D1 admite 100 parámetros por consulta: de a tandas. */
-export async function codigosQueYaExisten(db: D1Database, codigos: string[]): Promise<string[]> {
+/**
+ * De los códigos de la lista, los de las cubiertas que ya existen, como están guardados ("TSM 01" aunque se haya escrito
+ * "tsm1"): es lo que se le dice al usuario. Se compara por clave. `salvoId` es la cubierta que se está editando: no choca
+ * consigo misma. D1 admite 100 parámetros por consulta: de a tandas.
+ */
+export async function codigosQueYaExisten(db: D1Database, codigos: string[], salvoId?: number): Promise<string[]> {
+  const claves = [...new Set(codigos.map(claveDelCodigo).filter((k): k is string => k != null))];
   const hallados: string[] = [];
-  for (let i = 0; i < codigos.length; i += 90) {
-    const tanda = codigos.slice(i, i + 90);
+  for (let i = 0; i < claves.length; i += 90) {
+    const tanda = claves.slice(i, i + 90);
     const { results } = await db
-      .prepare(`SELECT codigo FROM cubiertas WHERE codigo COLLATE NOCASE IN (${tanda.map(() => "?").join(",")})`)
-      .bind(...tanda)
+      .prepare(`SELECT codigo FROM cubiertas WHERE codigo_clave IN (${tanda.map(() => "?").join(",")}) AND id IS NOT ?`)
+      .bind(...tanda, salvoId ?? null)
       .all<{ codigo: string }>();
     hallados.push(...(results ?? []).map((r) => r.codigo));
   }
@@ -228,15 +238,15 @@ export async function codigosQueYaExisten(db: D1Database, codigos: string[]): Pr
 /** Da de alta una compra: una cubierta por código, todas en el stock, con su tramo de stock abierto. */
 export async function altaDeCompra(db: D1Database, compra: CubiertaDeCompra[], usuarioId: number | null): Promise<void> {
   const sentencias: D1PreparedStatement[] = [];
-  const POR_SENTENCIA = 12; // 7 parámetros por fila: 84 < 100
+  const POR_SENTENCIA = 11; // 8 parámetros por fila: 88 < 100
   for (let i = 0; i < compra.length; i += POR_SENTENCIA) {
     const tanda = compra.slice(i, i + POR_SENTENCIA);
     sentencias.push(
       db
         .prepare(
-          `INSERT INTO cubiertas (codigo, modelo_id, estado, obs, proveedor, comprada_el, created_by) VALUES ${tanda.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(", ")}`,
+          `INSERT INTO cubiertas (codigo, codigo_clave, modelo_id, estado, obs, proveedor, comprada_el, created_by) VALUES ${tanda.map(() => "(?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`,
         )
-        .bind(...tanda.flatMap((c) => [c.codigo, c.modelo_id, c.estado, c.obs, c.proveedor, c.comprada_el, usuarioId])),
+        .bind(...tanda.flatMap((c) => [c.codigo, claveDelCodigo(c.codigo), c.modelo_id, c.estado, c.obs, c.proveedor, c.comprada_el, usuarioId])),
     );
   }
   // Un solo INSERT para todos los tramos: las cubiertas de stock que todavía no tienen ninguno son las recién cargadas.
@@ -265,11 +275,11 @@ export async function editarCubierta(db: D1Database, id: number, version: number
     db.prepare("INSERT INTO taller_candado (ok) SELECT CASE WHEN EXISTS (SELECT 1 FROM cubiertas WHERE id = ? AND version = ?) THEN 1 ELSE 0 END").bind(id, version),
     db
       .prepare(
-        `UPDATE cubiertas SET codigo = ?, modelo_id = ?, obs = ?, proveedor = ?, comprada_el = ?,
+        `UPDATE cubiertas SET codigo = ?, codigo_clave = ?, modelo_id = ?, obs = ?, proveedor = ?, comprada_el = ?,
                 estado = COALESCE(?, estado), version = version + 1, updated_at = datetime('now')
           WHERE id = ?`,
       )
-      .bind(d.codigo, d.modelo_id, d.obs, d.proveedor, d.comprada_el, d.estado ?? null, id),
+      .bind(d.codigo, claveDelCodigo(d.codigo), d.modelo_id, d.obs, d.proveedor, d.comprada_el, d.estado ?? null, id),
     db.prepare(CANDADO_VACIO),
   ];
   await correr(db, sentencias);

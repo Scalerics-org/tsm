@@ -1,3 +1,4 @@
+import { formaDelCodigo } from "./codigo-cubierta";
 import { estadoDe, type Estado } from "./tipos";
 
 /**
@@ -22,6 +23,8 @@ export const estaEnStock = (e: EstadoCubierta) => e === ESTADO_CUBIERTA.stockNue
 export interface FilaDeCubierta {
   id: number;
   codigo: string | null;
+  /** La forma para comparar el código ("TSM1"); la calcula el servidor al guardar. */
+  codigo_clave?: string | null;
   modelo_id: number;
   estado: EstadoCubierta;
   truck_id: number | null;
@@ -113,10 +116,16 @@ export function conRecorrido(
   };
 }
 
-/** El código como se guarda: sin espacios de más, y `null` si quedó vacío (una cubierta sin número no choca con nadie). */
+/** El código como se guarda y se ve ("TSM 01"), y `null` si quedó vacío (una cubierta sin número no choca con nadie). */
 export const normalizarCodigo = (codigo: unknown): string | null => {
-  const t = typeof codigo === "string" ? codigo.trim() : "";
-  return t === "" ? null : t;
+  const { mostrar } = formaDelCodigo(typeof codigo === "string" ? codigo : "");
+  return mostrar === "" ? null : mostrar;
+};
+
+/** La clave con la que se comparan los códigos ("TSM1"), o `null` si no hay código. */
+export const claveDelCodigo = (codigo: string | null | undefined): string | null => {
+  const { clave } = formaDelCodigo(codigo ?? "");
+  return clave === "" ? null : clave;
 };
 
 export const esFechaDeDia = (x: unknown): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(`${x}T12:00:00Z`));

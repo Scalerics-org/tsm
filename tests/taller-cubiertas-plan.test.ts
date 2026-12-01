@@ -91,7 +91,7 @@ describe("kmRecorridosDeCubierta", () => {
 describe("normalizarCodigo y rangos", () => {
   it("el código vacío es null: una cubierta sin número no choca con otra", () => {
     expect(normalizarCodigo("  ")).toBeNull();
-    expect(normalizarCodigo(" N-5 ")).toBe("N-5");
+    expect(normalizarCodigo(" N-5 ")).toBe("N 5");
     expect(normalizarCodigo(undefined)).toBeNull();
   });
 
@@ -103,7 +103,19 @@ describe("normalizarCodigo y rangos", () => {
   });
 
   it("conserva los ceros de adelante y el prefijo", () => {
-    expect(codigosDeRango("0098", "0101", "N-")).toEqual({ codigos: ["N-0098", "N-0099", "N-0100", "N-0101"] });
+    expect(codigosDeRango("0098", "0101", "N-")).toEqual({ codigos: ["N 0098", "N 0099", "N 0100", "N 0101"] });
+  });
+
+  it("con el prefijo TSM (con o sin espacio) los códigos salen en la forma de mostrar: TSM 01…", () => {
+    const esperado = { codigos: ["TSM 01", "TSM 02", "TSM 03", "TSM 04", "TSM 05"] };
+    expect(codigosDeRango("01", "05", "TSM")).toEqual(esperado);
+    expect(codigosDeRango("01", "05", "TSM ")).toEqual(esperado);
+    expect(codigosDeRango("01", "05", "tsm-")).toEqual(esperado);
+    expect(codigosDeRango("8", "11", "TSM")).toEqual({ codigos: ["TSM 8", "TSM 9", "TSM 10", "TSM 11"] });
+  });
+
+  it("una compra con TSM 01 y tsm1 adentro es un repetido (400)", () => {
+    expect(error(() => planearCompra({ modelo_id: 1, fecha: "2026-12-05", codigos: ["TSM 01", "tsm1"] })).estado).toBe(400);
   });
 
   it("rechaza lo que no es un rango", () => {
@@ -283,7 +295,7 @@ describe("planearMovimiento", () => {
 
   it("o una cargada a mano; y con intercambio no queda lugar libre para reemplazar", () => {
     const manual = planearMovimiento(estado(), { ...base, cubierta: visto(A), destino: { tipo: "baja", motivo: "fin_de_vida" }, reemplazo: { tipo: "manual", modelo_id: 2, codigo: "M-9" } });
-    expect(manual.cambios[1]).toMatchObject({ id: null, nueva: { modelo_id: 2, codigo: "M-9" } });
+    expect(manual.cambios[1]).toMatchObject({ id: null, nueva: { modelo_id: 2, codigo: "M 9" } });
     const swap = planearMovimiento(estado(), {
       ...base,
       cubierta: visto(A),

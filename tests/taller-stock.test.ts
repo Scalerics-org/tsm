@@ -157,7 +157,7 @@ describe("altaDeCubiertas", () => {
     const nuevas = altaDeCubiertas({ modeloId: "multi", estado: "nueva", fecha: "2026-10-05", proveedor: "Michelin SA", obs: "Compra" }, ["", "N-0200", ""], nuevoId);
     expect(nuevas).toHaveLength(3);
     expect(new Set(nuevas.map((c) => c.uid)).size).toBe(3);
-    expect(nuevas.map((c) => c.codigo)).toEqual(["", "N-0200", ""]);
+    expect(nuevas.map((c) => c.codigo)).toEqual(["", "N 0200", ""]);
     expect(nuevas[0]).toMatchObject({ modeloId: "multi", estado: "nueva", desde: "2026-10-05", proveedor: "Michelin SA", obs: "Compra" });
   });
 
@@ -177,8 +177,8 @@ describe("erroresDeCubiertas", () => {
   });
 
   it("no deja repetir un código, ni dentro de la compra ni con el stock", () => {
-    expect(erroresDeCubiertas(base, ["N-1", "n-1"], [])).toContain("El código N-1 está repetido.");
-    expect(erroresDeCubiertas(base, ["N-0101"], ["N-0101"])).toContain("Ya hay una cubierta con el código N-0101.");
+    expect(erroresDeCubiertas(base, ["N-1", "n-1"], [])).toContain("El código N 1 está repetido.");
+    expect(erroresDeCubiertas(base, ["N-0101"], ["N-0101"])).toContain("Ya hay una cubierta con el código N 0101.");
     expect(erroresDeCubiertas(base, ["", ""], ["N-0101"])).toEqual([]);
   });
 });
@@ -187,7 +187,7 @@ describe("editarCubiertaStock", () => {
   it("cambia los datos y conserva el uid, así el recorrido sigue a la cubierta", () => {
     const original = { ...cubiertaDeEjemplo, uid: "u-1" };
     const editada = editarCubiertaStock(original, { codigo: "N-0999", obs: "Revisada" });
-    expect(editada).toMatchObject({ uid: "u-1", codigo: "N-0999", obs: "Revisada", modeloId: "r269" });
+    expect(editada).toMatchObject({ uid: "u-1", codigo: "N 0999", obs: "Revisada", modeloId: "r269" });
     expect(original.codigo).toBe("N-0101");
   });
 });

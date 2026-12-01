@@ -2,6 +2,7 @@
  * El alta, la validación y la edición de las cubiertas del stock. Una compra puede traer varias iguales, cada una con su código
  * (opcional). Es una cuenta pura: la pantalla le pasa lo que escribieron y guarda lo que devuelve.
  */
+import { formaDelCodigo } from "./codigo-cubierta";
 import { MODELOS } from "./modelos";
 import type { CubiertaEnStock } from "./tipos";
 
@@ -16,7 +17,7 @@ export interface DatosDeCompraDeCubiertas {
 import { MAXIMO_POR_COMPRA } from "./cubiertas-plan";
 
 /**
- * Los códigos de un rango correlativo: "desde 1001 hasta 1040" son 40 códigos. Con un prefijo ("N-") queda "N-1001"…
+ * Los códigos de un rango correlativo: "desde 1001 hasta 1040" son 40 códigos. Con un prefijo ("TSM") queda "TSM 1001"… (siempre en la forma de mostrar: ver `formaDelCodigo`).
  * Si el primer número tiene ceros adelante ("0098" a "0103") se conserva el ancho. Devuelve el error en texto si el rango no
  * sirve, para mostrarlo tal cual.
  */
@@ -31,7 +32,7 @@ export function codigosDeRango(desde: string, hasta: string, prefijo = ""): { co
   if (cantidad > MAXIMO_POR_COMPRA) return { error: `Como mucho ${MAXIMO_POR_COMPRA} cubiertas por compra: el rango trae ${cantidad}.` };
   const ancho = a.length > 1 && a.startsWith("0") ? a.length : 0;
   return {
-    codigos: Array.from({ length: cantidad }, (_, i) => `${prefijo.trim()}${String(primero + i).padStart(ancho, "0")}`),
+    codigos: Array.from({ length: cantidad }, (_, i) => formaDelCodigo(`${prefijo}${String(primero + i).padStart(ancho, "0")}`).mostrar),
   };
 }
 
@@ -40,7 +41,7 @@ export function altaDeCubiertas(datos: DatosDeCompraDeCubiertas, codigos: string
   const proveedor = datos.proveedor.trim();
   return codigos.map((codigo) => ({
     uid: nuevoUid(),
-    codigo: codigo.trim(),
+    codigo: formaDelCodigo(codigo).mostrar,
     modeloId: datos.modeloId,
     estado: datos.estado,
     obs: datos.obs.trim(),
@@ -64,9 +65,9 @@ export function erroresDeCubiertas(
   if (codigos.length > MAXIMO_POR_COMPRA) errores.push(`Como mucho ${MAXIMO_POR_COMPRA} cubiertas por compra.`);
 
   const vistos = new Map<string, string>();
-  const ocupados = new Set(existentes.map((c) => c.trim().toUpperCase()).filter(Boolean));
-  for (const codigo of codigos.map((c) => c.trim()).filter(Boolean)) {
-    const clave = codigo.toUpperCase();
+  const ocupados = new Set(existentes.map((c) => formaDelCodigo(c).clave).filter(Boolean));
+  for (const codigo of codigos.map((c) => formaDelCodigo(c).mostrar).filter(Boolean)) {
+    const clave = formaDelCodigo(codigo).clave;
     if (vistos.has(clave)) errores.push(`El código ${vistos.get(clave)} está repetido.`);
     else if (ocupados.has(clave)) errores.push(`Ya hay una cubierta con el código ${codigo}.`);
     else vistos.set(clave, codigo);
@@ -79,5 +80,5 @@ export function editarCubiertaStock(
   c: CubiertaEnStock,
   cambios: Partial<Pick<CubiertaEnStock, "codigo" | "modeloId" | "estado" | "desde" | "proveedor" | "obs">>,
 ): CubiertaEnStock {
-  return { ...c, ...cambios, codigo: (cambios.codigo ?? c.codigo).trim(), obs: (cambios.obs ?? c.obs).trim() };
+  return { ...c, ...cambios, codigo: formaDelCodigo(cambios.codigo ?? c.codigo).mostrar, obs: (cambios.obs ?? c.obs).trim() };
 }

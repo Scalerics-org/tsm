@@ -121,14 +121,14 @@ taller.patch("/modelos/:id", requireRole(...PUEDEN), async (c) => {
 
 // ── Lectura ──
 
-// GET /api/taller/cubiertas?grupo=stock|en_uso|baja&truck_id=N — con recorrido, km recorridos y color.
+// GET /api/taller/cubiertas?grupo=stock|en_uso|baja&truck_id=N&q=tsm1 — con recorrido, km recorridos y color. `q` busca por código, por clave.
 taller.get("/cubiertas", requireRole(...PUEDEN), async (c) => {
   const grupo = c.req.query("grupo");
   if (grupo != null && grupo !== "stock" && grupo !== "en_uso" && grupo !== "baja") return fail(c, "El grupo tiene que ser stock, en_uso o baja.", 400);
   const truck = c.req.query("truck_id");
   const truck_id = truck == null ? undefined : Number(truck);
   if (truck != null && !Number.isInteger(truck_id)) return fail(c, "El camión tiene que ser un número.", 400);
-  return ok(c, await repo.listarCubiertas(c.env.DB, { grupo: grupo ?? undefined, truck_id }));
+  return ok(c, await repo.listarCubiertas(c.env.DB, { grupo: grupo ?? undefined, truck_id, q: c.req.query("q") ?? undefined }));
 });
 
 taller.get("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
@@ -175,7 +175,8 @@ taller.post("/cubiertas/poner", requireRole(...PUEDEN), async (c) => {
     const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs } : undefined;
     if (nueva?.codigo != null && typeof nueva.codigo === "string") {
       const normal = normalizarCodigo(nueva.codigo);
-      if (normal && (await repo.codigosQueYaExisten(c.env.DB, [normal])).length > 0) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${normal}.`);
+      const [ocupado] = normal ? await repo.codigosQueYaExisten(c.env.DB, [normal]) : [];
+      if (ocupado) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${ocupado}.`);
     }
     const plan = planearPoner(estado, {
       truck_id: truck_id as number,
@@ -283,9 +284,8 @@ taller.patch("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
     const modelo_id = b.modelo_id == null ? actual.modelo_id : numero(b.modelo_id);
     if (modelo_id == null || !(await repo.getModelo(c.env.DB, modelo_id))) throw new ErrorDePlan(400, "El modelo no existe.");
     const codigo = "codigo" in b ? normalizarCodigo(b.codigo) : actual.codigo;
-    if (codigo && codigo.toUpperCase() !== (actual.codigo ?? "").toUpperCase() && (await repo.codigosQueYaExisten(c.env.DB, [codigo])).length > 0) {
-      throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${codigo}.`);
-    }
+    const [ocupado] = codigo ? await repo.codigosQueYaExisten(c.env.DB, [codigo], id) : [];
+    if (ocupado) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${ocupado}.`);
     if (b.estado != null && !(estaEnStock(actual.estado) && (b.estado === "stock_nueva" || b.estado === "stock_usada"))) {
       throw new ErrorDePlan(400, "Sólo las del stock pueden pasar de nueva a usada.");
     }

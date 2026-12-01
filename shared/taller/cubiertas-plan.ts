@@ -1,4 +1,4 @@
-import { ESTADO_CUBIERTA, esFechaDeDia, estaEnStock, normalizarCodigo, type EstadoCubierta, type FilaDeCubierta } from "./cubiertas-db";
+import { ESTADO_CUBIERTA, claveDelCodigo, esFechaDeDia, estaEnStock, normalizarCodigo, type EstadoCubierta, type FilaDeCubierta } from "./cubiertas-db";
 import { MOTIVOS_DE_BAJA, TEXTO_DE_BAJA, type MotivoDeBaja } from "./movimientos";
 
 /**
@@ -397,7 +397,7 @@ export function planearCompra(c: IntencionDeCompra): CubiertaDeCompra[] {
   const vistos = new Set<string>();
   for (const codigo of codigos) {
     if (codigo == null) continue;
-    const clave = codigo.toUpperCase();
+    const clave = claveDelCodigo(codigo) as string;
     if (vistos.has(clave)) throw new ErrorDePlan(400, `El código ${codigo} está repetido en la compra.`);
     vistos.add(clave);
   }

@@ -4,6 +4,7 @@ import { usePuedeCargarTaller } from "../../lib/auth";
 import { fmtDate } from "../../lib/format";
 import { MODELOS } from "./base";
 import type { CubiertaEnStock } from "@shared/taller/tipos";
+import { codigoCoincideConLaBusqueda } from "@shared/taller/codigo-cubierta";
 import { nombreDelModelo } from "./datos-extra";
 import { FormularioDeAltaDeCubiertas, FormularioDeEdicionDeCubierta } from "./FormularioDeCubiertas";
 import { AccionDeFila, ConfirmarBorrado } from "./CamposDeStock";
@@ -23,6 +24,7 @@ type Filtro = "todas" | "nueva" | "usada";
 export function StockCubiertas() {
   const soloMirar = !usePuedeCargarTaller();
   const [filtro, setFiltro] = useState<Filtro>("todas");
+  const [busqueda, setBusqueda] = useState("");
   const [viendo, setViendo] = useState<{ titulo: string; codigo?: string; modeloId: string; recorrido: RecorridoDeCubierta } | null>(null);
   const [alta, setAlta] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function StockCubiertas() {
   const { error: errorDeCarga } = useCubiertas();
   const bajas = useBajas();
   const stock = useStock();
-  const lista = stock.filter((c) => filtro === "todas" || c.estado === filtro);
+  const lista = stock.filter((c) => (filtro === "todas" || c.estado === filtro) && codigoCoincideConLaBusqueda(c.codigo, busqueda));
   const nuevas = stock.filter((c) => c.estado === "nueva").length;
   const usadas = stock.length - nuevas;
   const cubiertaEditada = stock.find((c) => uidDeStock(c) === editando);
@@ -45,6 +47,15 @@ export function StockCubiertas() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 px-4 py-3">
           <h2 className="font-cond text-xl">Cubiertas</h2>
           <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="search"
+              aria-label="Buscar una cubierta por código"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por código: TSM 01, tsm1…"
+              className="input min-h-[44px] w-56"
+              autoComplete="off"
+            />
             <div role="group" aria-label="Qué cubiertas ver" className="flex">
               {(
                 [

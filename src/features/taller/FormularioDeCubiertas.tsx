@@ -143,7 +143,7 @@ export function FormularioDeAltaDeCubiertas({
       {como === "rango" && (
         <div className="grid gap-3 sm:grid-cols-3">
           <Campo titulo="Prefijo (opcional)">
-            <input className="input min-h-[44px]" value={prefijo} onChange={(e) => setPrefijo(e.target.value)} placeholder="Ej.: N-" />
+            <input className="input min-h-[44px]" value={prefijo} onChange={(e) => setPrefijo(e.target.value)} placeholder="Ej.: TSM" />
           </Campo>
           <Campo titulo="Desde">
             <input inputMode="numeric" className="input min-h-[44px] tabular-nums" value={desde} onChange={(e) => setDesde(e.target.value.replace(/\D/g, ""))} placeholder="1001" />
