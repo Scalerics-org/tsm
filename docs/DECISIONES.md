@@ -597,3 +597,22 @@ y filtros siguen en la maqueta hasta sus fases.
   Taller nuevo en un navegador con cubiertas de la maqueta, un aviso lo dice una sola vez y se borran esas claves del navegador (los
   services, aceites y filtros de la maqueta quedan).
 - **Qué queda en la maqueta:** services, aceites, filtros, frenos y componentes, y el montacargas (datos de ejemplo).
+
+## Código de cubierta: una sola forma (migración 0063, 1/12/2026)
+
+- **Qué pasaba.** TSM marca cada cubierta a fuego con "TSM XX" (TSM + número), pero a mano se escribe "TSM 01", "TSM01", "TSM-01" o
+  "TSM 1". El índice único de `codigo` sólo ignoraba mayúsculas, así que eran cuatro cubiertas distintas y el buscador no las juntaba.
+  Se resolvió antes de que el mecánico cargue la primera, porque después habría que fusionar duplicados a mano.
+- **Una forma que se guarda y se ve, otra que se compara** (`formaDelCodigo`, `shared/taller/codigo-cubierta.ts`). `mostrar`: mayúsculas y
+  un solo espacio entre las letras y los números ("TSM 01"), con los ceros tal como se escribieron ("TSM 001"); un código sin letras
+  queda como está ("1001") y uno que no encaja en letras + números ("A1B2") sólo se pasa a mayúsculas y se le colapsan espacios y
+  guiones, sin inventar. `clave`: mayúsculas, sin espacios ni guiones y sin ceros a la izquierda ("TSM1"). Dos cubiertas con la misma
+  clave son la misma.
+- **Dónde se aplica.** El servidor guarda `codigo = mostrar` y `codigo_clave = clave` en la compra, al poner una nueva y al corregir los
+  datos; "ya existe" compara por clave y el 409 nombra la cubierta que ya está ("Ya hay una cubierta con el código TSM 01"). El rango
+  con prefijo "TSM" o "TSM " genera "TSM 01", "TSM 02"… La búsqueda por código (`GET /api/taller/cubiertas?q=` y el buscador del stock)
+  también compara por clave: "tsm1" encuentra "TSM 01".
+- **La migración es aditiva** (columna + índice único parcial). Deja el índice viejo de `codigo` como está. Las filas que ya existían
+  se rellenan en SQL con lo más simple (mayúsculas, sin espacios ni guiones): no quita ceros, pero producción no tenía cubiertas y la de
+  prueba no los lleva.
+- **Cambio que se nota:** un prefijo con guion ("N-") ya no queda "N-0098" sino "N 0098": la regla es una sola para todos.
