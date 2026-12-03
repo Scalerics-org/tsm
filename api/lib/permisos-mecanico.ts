@@ -17,8 +17,10 @@ import { LO_QUE_MIRA_EL_LECTOR, type PedidoPermitido } from "./permisos-lector";
  *
  * Las CUBIERTAS del Taller ya están en la base (migración 0062): las lee y las escribe (poner, mover, rotar, sacar, dar de baja,
  * balancear, comprar y editar los modelos), una ruta por una. NO cambia el tipo de vehículo de un camión
- * (`PUT /api/trucks/:id/disposicion`): eso es de la oficina. Los services siguen siendo la maqueta (localStorage); cuando pasen
- * a la base (fase 2 del plan) sus rutas se suman acá, a propósito.
+ * (`PUT /api/trucks/:id/disposicion`) ni su intervalo de service (`PUT /api/trucks/:id/intervalo-service`): eso es de la oficina.
+ *
+ * Los SERVICES, los insumos (filtros y aceites) y los mecánicos también están en la base (migración 0064): los lee y los escribe,
+ * una ruta por una (`api/routes/taller-services.ts`). Sale sólo lo que está en la lista: nada de borrar insumos ni mecánicos.
  *
  * El freno se aplica en `requireAuth`, por donde pasan todas las rutas.
  */
@@ -45,6 +47,24 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/\d+\/balanceos$/, porque: "registrar un balanceo" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "corregir los datos de una cubierta (código, modelo, observaciones)" },
   { metodo: "DELETE", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "sacar del stock una cubierta que nunca se usó" },
+
+  // ── Los services, los insumos y los mecánicos del Taller (`api/routes/taller-services.ts`) ──
+  { metodo: "GET", ruta: /^\/api\/taller\/mecanicos$/, porque: "la lista de mecánicos, para elegir quién hizo el service" },
+  { metodo: "POST", ruta: /^\/api\/taller\/mecanicos$/, porque: "agregar un mecánico a la lista" },
+  { metodo: "PATCH", ruta: /^\/api\/taller\/mecanicos\/\d+$/, porque: "corregir o dar de baja un mecánico" },
+  { metodo: "GET", ruta: /^\/api\/taller\/insumos$/, porque: "los modelos de filtro y los aceites, con lo que hay de cada uno" },
+  { metodo: "POST", ruta: /^\/api\/taller\/insumos$/, porque: "agregar un modelo de filtro o un aceite" },
+  { metodo: "PATCH", ruta: /^\/api\/taller\/insumos\/\d+$/, porque: "editar o dar de baja un modelo de filtro o un aceite" },
+  { metodo: "GET", ruta: /^\/api\/taller\/insumos\/\d+\/movimientos$/, porque: "las compras y los usos de un insumo" },
+  { metodo: "POST", ruta: /^\/api\/taller\/insumos\/\d+\/movimientos$/, porque: "cargar una compra o un ajuste de stock" },
+  { metodo: "GET", ruta: /^\/api\/taller\/asignaciones$/, porque: "qué insumo usa cada camión" },
+  { metodo: "GET", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "qué insumo usa un camión" },
+  { metodo: "PUT", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "cambiar qué insumo usa un camión" },
+  { metodo: "GET", ruta: /^\/api\/taller\/services$/, porque: "los services, con sus ítems" },
+  { metodo: "GET", ruta: /^\/api\/taller\/services\/\d+$/, porque: "un service" },
+  { metodo: "POST", ruta: /^\/api\/taller\/services$/, porque: "cargar un service (descuenta los insumos del stock)" },
+  { metodo: "PATCH", ruta: /^\/api\/taller\/services\/\d+$/, porque: "corregir un service" },
+  { metodo: "DELETE", ruta: /^\/api\/taller\/services\/\d+$/, porque: "borrar un service (devuelve los insumos al stock)" },
 ];
 
 export const LO_QUE_MIRA_EL_MECANICO: PedidoPermitido[] = [...LO_QUE_MIRA_EL_LECTOR, ...LO_PROPIO_DEL_MECANICO];

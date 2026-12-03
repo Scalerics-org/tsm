@@ -208,6 +208,11 @@ export interface Truck {
    * elige la oficina. `null`: no se eligió y se deduce del texto de `type`, con su aviso "A confirmar".
    */
   disposicion_taller?: string | null;
+  /**
+   * Cada cuántos km toca el service de este camión. `null`: el de su tipo de vehículo (25.000 los grandes, 15.000 los chicos).
+   * Lo cambia la oficina (`PUT /api/trucks/:id/intervalo-service`), camión por camión.
+   */
+  intervalo_service_km?: number | null;
 }
 
 export interface Driver {

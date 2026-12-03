@@ -241,7 +241,7 @@ describe("la lista de choferes del mecánico viene recortada", () => {
 });
 
 describe("la lista blanca del mecánico", () => {
-  it("las escrituras fuera de las del lector (su celular) son sólo las de las cubiertas del Taller", () => {
+  it("las escrituras fuera de las del lector (su celular) son sólo las del Taller (cubiertas, services, insumos y mecánicos)", () => {
     const delLector = new Set(LO_QUE_MIRA_EL_LECTOR);
     for (const p of LO_QUE_MIRA_EL_MECANICO) {
       if (p.metodo !== "GET" && !delLector.has(p)) expect(p.ruta.source, `${p.metodo} ${p.ruta}`).toMatch(/^\^\\\/api\\\/taller\\\//);
@@ -256,7 +256,7 @@ describe("la lista blanca del mecánico", () => {
     expect(mecanicoPuede("GET", "/api/taller/cubiertas/3/otra-cosa")).toBe(false);
   });
 
-  it("lo propio del mecánico, más allá del lector, es exactamente: los vencimientos y las cubiertas del Taller", () => {
+  it("lo propio del mecánico, más allá del lector, es exactamente: los vencimientos, las cubiertas y los services del Taller", () => {
     expect(LO_PROPIO_DEL_MECANICO.map((p) => `${p.metodo} ${p.ruta.source}`)).toEqual([
       "GET ^\\/api\\/reports\\/vencimientos$",
       "GET ^\\/api\\/taller\\/modelos$",
@@ -273,15 +273,38 @@ describe("la lista blanca del mecánico", () => {
       "POST ^\\/api\\/taller\\/cubiertas\\/\\d+\\/balanceos$",
       "PATCH ^\\/api\\/taller\\/cubiertas\\/\\d+$",
       "DELETE ^\\/api\\/taller\\/cubiertas\\/\\d+$",
+      "GET ^\\/api\\/taller\\/mecanicos$",
+      "POST ^\\/api\\/taller\\/mecanicos$",
+      "PATCH ^\\/api\\/taller\\/mecanicos\\/\\d+$",
+      "GET ^\\/api\\/taller\\/insumos$",
+      "POST ^\\/api\\/taller\\/insumos$",
+      "PATCH ^\\/api\\/taller\\/insumos\\/\\d+$",
+      "GET ^\\/api\\/taller\\/insumos\\/\\d+\\/movimientos$",
+      "POST ^\\/api\\/taller\\/insumos\\/\\d+\\/movimientos$",
+      "GET ^\\/api\\/taller\\/asignaciones$",
+      "GET ^\\/api\\/taller\\/camiones\\/\\d+\\/insumos$",
+      "PUT ^\\/api\\/taller\\/camiones\\/\\d+\\/insumos$",
+      "GET ^\\/api\\/taller\\/services$",
+      "GET ^\\/api\\/taller\\/services\\/\\d+$",
+      "POST ^\\/api\\/taller\\/services$",
+      "PATCH ^\\/api\\/taller\\/services\\/\\d+$",
+      "DELETE ^\\/api\\/taller\\/services\\/\\d+$",
     ]);
   });
 
-  it("no puede cambiar el tipo de vehículo de un camión ni tocar nada que no sea de las cubiertas", () => {
+  it("no puede cambiar el tipo de vehículo ni el intervalo de service de un camión, ni tocar nada fuera del Taller", () => {
     expect(mecanicoPuede("PUT", "/api/trucks/3/disposicion")).toBe(false);
+    expect(mecanicoPuede("PUT", "/api/trucks/3/intervalo-service")).toBe(false);
     expect(mecanicoPuede("PUT", "/api/taller/cubiertas/3")).toBe(false);
     expect(mecanicoPuede("DELETE", "/api/taller/cubiertas")).toBe(false);
     expect(mecanicoPuede("POST", "/api/taller/cubiertas/3/otra-cosa")).toBe(false);
-    expect(mecanicoPuede("POST", "/api/taller/services")).toBe(false);
+    expect(mecanicoPuede("POST", "/api/taller/services")).toBe(true);
+    // Lo que el Taller NO expone: borrar un insumo o un mecánico, o tocar un service que no sea uno solo.
+    expect(mecanicoPuede("DELETE", "/api/taller/insumos/3")).toBe(false);
+    expect(mecanicoPuede("DELETE", "/api/taller/mecanicos/3")).toBe(false);
+    expect(mecanicoPuede("DELETE", "/api/taller/services")).toBe(false);
+    expect(mecanicoPuede("PUT", "/api/taller/services/3")).toBe(false);
+    expect(mecanicoPuede("GET", "/api/taller/services/3/otra-cosa")).toBe(false);
   });
   it("acepta el método en minúsculas pero no otro método", () => {
     expect(mecanicoPuede("get", "/api/trucks")).toBe(true);

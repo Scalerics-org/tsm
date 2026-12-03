@@ -1,0 +1,346 @@
+import { ErrorDePlan } from "../../shared/taller/cubiertas-plan";
+import type { ClaseDeInsumo, Insumo, UnidadDeInsumo } from "../../shared/taller/insumos";
+import type { ContextoDeService, ServicioPlaneado } from "../../shared/taller/services-plan";
+
+/**
+ * La base de los services, los insumos y los mecánicos del Taller (migración 0064). Igual que las cubiertas
+ * (`taller-cubiertas.ts`): toda escritura compuesta es UN solo `db.batch` (una transacción en D1) y, cuando edita algo que el
+ * usuario vio, arranca con un CANDADO (`taller_candado`) que lo deshace entero si ese algo ya cambió.
+ */
+
+export const MENSAJE_SERVICE_CAMBIO = "Otra persona cambió este service; recargá y probá de nuevo.";
+
+/** Los errores de la base que quieren decir "otra persona se adelantó" (o un nombre repetido) y no "algo se rompió". */
+function comoConflicto(e: unknown, siEsUnico: string): ErrorDePlan | null {
+  const texto = e instanceof Error ? `${e.message} ${(e as { cause?: { message?: string } }).cause?.message ?? ""}` : String(e);
+  if (/UNIQUE constraint failed/i.test(texto)) return new ErrorDePlan(409, siEsUnico);
+  if (/CHECK constraint failed/i.test(texto)) return new ErrorDePlan(409, MENSAJE_SERVICE_CAMBIO);
+  return null;
+}
+
+async function correr(db: D1Database, sentencias: D1PreparedStatement[], siEsUnico = MENSAJE_SERVICE_CAMBIO): Promise<D1Result[]> {
+  try {
+    return await db.batch(sentencias);
+  } catch (e) {
+    throw comoConflicto(e, siEsUnico) ?? e;
+  }
+}
+
+// ── Mecánicos ──
+
+export interface Mecanico {
+  id: number;
+  nombre: string;
+  user_id: number | null;
+  activo: number;
+}
+
+export async function listMecanicos(db: D1Database): Promise<Mecanico[]> {
+  const { results } = await db.prepare("SELECT id, nombre, user_id, activo FROM mecanicos ORDER BY activo DESC, nombre COLLATE NOCASE").all<Mecanico>();
+  return results ?? [];
+}
+
+export async function getMecanico(db: D1Database, id: number): Promise<Mecanico | null> {
+  return (await db.prepare("SELECT id, nombre, user_id, activo FROM mecanicos WHERE id = ?").bind(id).first<Mecanico>()) ?? null;
+}
+
+const NOMBRE_REPETIDO = "Ya hay un mecánico con ese nombre.";
+
+export async function crearMecanico(db: D1Database, nombre: string): Promise<number> {
+  try {
+    const r = await db.prepare("INSERT INTO mecanicos (nombre) VALUES (?)").bind(nombre).run();
+    return r.meta.last_row_id as number;
+  } catch (e) {
+    throw comoConflicto(e, NOMBRE_REPETIDO) ?? e;
+  }
+}
+
+export async function editarMecanico(db: D1Database, id: number, nombre: string, activo: boolean): Promise<void> {
+  await correr(db, [db.prepare("UPDATE mecanicos SET nombre = ?, activo = ? WHERE id = ?").bind(nombre, activo ? 1 : 0, id)], NOMBRE_REPETIDO);
+}
+
+// ── Insumos ──
+
+interface FilaDeInsumo extends Omit<Insumo, "activo"> {
+  activo: number;
+}
+
+const SELECT_INSUMOS = `SELECT i.id, i.clase, i.tipo, i.marca, i.modelo, i.unidad, i.activo,
+                               ROUND(COALESCE((SELECT SUM(m.cantidad) FROM insumo_movimientos m WHERE m.insumo_id = i.id), 0), 2) AS existencia
+                          FROM insumos i`;
+
+const comoInsumo = (f: FilaDeInsumo): Insumo => ({ ...f, activo: f.activo === 1 });
+
+/** Los insumos con lo que hay de cada uno (la suma de sus movimientos; puede ser negativa). */
+export async function listInsumos(db: D1Database): Promise<Insumo[]> {
+  const { results } = await db.prepare(`${SELECT_INSUMOS} ORDER BY i.activo DESC, i.clase, i.tipo, i.marca COLLATE NOCASE, i.modelo COLLATE NOCASE`).all<FilaDeInsumo>();
+  return (results ?? []).map(comoInsumo);
+}
+
+export async function getInsumo(db: D1Database, id: number): Promise<Insumo | null> {
+  const f = await db.prepare(`${SELECT_INSUMOS} WHERE i.id = ?`).bind(id).first<FilaDeInsumo>();
+  return f ? comoInsumo(f) : null;
+}
+
+export interface DatosDeInsumo {
+  clase: ClaseDeInsumo;
+  tipo: string;
+  marca: string;
+  modelo: string;
+  unidad: UnidadDeInsumo;
+}
+
+export async function crearInsumo(db: D1Database, d: DatosDeInsumo): Promise<number> {
+  const r = await db.prepare("INSERT INTO insumos (clase, tipo, marca, modelo, unidad) VALUES (?, ?, ?, ?, ?)").bind(d.clase, d.tipo, d.marca, d.modelo, d.unidad).run();
+  return r.meta.last_row_id as number;
+}
+
+export async function editarInsumo(db: D1Database, id: number, d: { marca: string; modelo: string; activo: boolean }): Promise<void> {
+  await db.prepare("UPDATE insumos SET marca = ?, modelo = ?, activo = ? WHERE id = ?").bind(d.marca, d.modelo, d.activo ? 1 : 0, id).run();
+}
+
+export interface MovimientoDeInsumo {
+  id: number;
+  fecha: string;
+  cantidad: number;
+  obs: string;
+  service_id: number | null;
+  truck_id: number | null;
+}
+
+export async function movimientosDeInsumo(db: D1Database, insumoId: number): Promise<MovimientoDeInsumo[]> {
+  const { results } = await db
+    .prepare("SELECT id, fecha, cantidad, obs, service_id, truck_id FROM insumo_movimientos WHERE insumo_id = ? ORDER BY fecha DESC, id DESC LIMIT 200")
+    .bind(insumoId)
+    .all<MovimientoDeInsumo>();
+  return results ?? [];
+}
+
+/** Una compra (+) o un ajuste (±) del stock. Los usos los escribe el service. */
+export async function moverStock(
+  db: D1Database,
+  m: { insumo_id: number; fecha: string; cantidad: number; obs: string },
+  usuarioId: number | null,
+): Promise<void> {
+  await db
+    .prepare("INSERT INTO insumo_movimientos (insumo_id, fecha, cantidad, obs, created_by) VALUES (?, ?, ?, ?, ?)")
+    .bind(m.insumo_id, m.fecha, m.cantidad, m.obs, usuarioId)
+    .run();
+}
+
+// ── Qué insumo usa cada camión ──
+
+export interface AsignacionDeCamion {
+  truck_id: number;
+  tipo: string;
+  insumo_id: number;
+}
+
+export async function listAsignaciones(db: D1Database, truckId?: number): Promise<AsignacionDeCamion[]> {
+  const q = truckId == null ? db.prepare("SELECT truck_id, tipo, insumo_id FROM camion_insumos ORDER BY truck_id, tipo") : db.prepare("SELECT truck_id, tipo, insumo_id FROM camion_insumos WHERE truck_id = ? ORDER BY tipo").bind(truckId);
+  const { results } = await q.all<AsignacionDeCamion>();
+  return results ?? [];
+}
+
+/** Cambia lo que usa un camión: `insumo_id` null deja ese tipo sin asignar. Todo o nada. */
+export async function guardarAsignaciones(db: D1Database, truckId: number, cambios: { tipo: string; insumo_id: number | null }[]): Promise<void> {
+  await correr(
+    db,
+    cambios.map((c) =>
+      c.insumo_id == null
+        ? db.prepare("DELETE FROM camion_insumos WHERE truck_id = ? AND tipo = ?").bind(truckId, c.tipo)
+        : db
+            .prepare("INSERT INTO camion_insumos (truck_id, tipo, insumo_id) VALUES (?, ?, ?) ON CONFLICT (truck_id, tipo) DO UPDATE SET insumo_id = excluded.insumo_id")
+            .bind(truckId, c.tipo, c.insumo_id),
+    ),
+  );
+}
+
+// ── Services ──
+
+export interface ItemDeServiceDb {
+  id: number;
+  seccion: string;
+  sujeto: string;
+  pieza: string;
+  accion: string;
+  posicion: number | null;
+  medida: string | null;
+  obs: string;
+  insumo_id: number | null;
+  cantidad: number | null;
+  fuera_del_tipo: number;
+}
+
+export interface ServiceDb {
+  id: number;
+  truck_id: number;
+  fecha: string;
+  km: number;
+  /** Los códigos separados por coma; vacío = un arreglo suelto. */
+  tipos: string;
+  mecanico_id: number | null;
+  mecanico_texto: string | null;
+  /** El nombre del mecánico, de la lista o escrito a mano (lo que se muestra). */
+  mecanico: string;
+  driver_id: number | null;
+  chofer_texto: string | null;
+  chofer: string;
+  obs: string;
+  es_carga_inicial: number;
+  version: number;
+  created_at: string;
+  items: ItemDeServiceDb[];
+}
+
+const SELECT_SERVICES = `SELECT s.id, s.truck_id, s.fecha, s.km, s.tipos, s.mecanico_id, s.mecanico_texto,
+                                COALESCE(m.nombre, s.mecanico_texto, '') AS mecanico,
+                                s.driver_id, s.chofer_texto, COALESCE(d.name, s.chofer_texto, '') AS chofer,
+                                s.obs, s.es_carga_inicial, s.version, s.created_at
+                           FROM taller_services s
+                           LEFT JOIN mecanicos m ON m.id = s.mecanico_id
+                           LEFT JOIN drivers d ON d.id = s.driver_id`;
+
+const ORDEN = "ORDER BY s.fecha DESC, s.km DESC, s.id DESC";
+
+async function conItems(db: D1Database, filas: Omit<ServiceDb, "items">[], donde: { sql: string; valores: unknown[] }): Promise<ServiceDb[]> {
+  if (filas.length === 0) return [];
+  const { results } = await db
+    .prepare(`SELECT id, service_id, seccion, sujeto, pieza, accion, posicion, medida, obs, insumo_id, cantidad, fuera_del_tipo
+                FROM taller_service_items WHERE service_id IN (SELECT s.id FROM taller_services s ${donde.sql}) ORDER BY id`)
+    .bind(...donde.valores)
+    .all<ItemDeServiceDb & { service_id: number }>();
+  const porService = new Map<number, ItemDeServiceDb[]>();
+  for (const { service_id, ...item } of results ?? []) porService.set(service_id, [...(porService.get(service_id) ?? []), item]);
+  return filas.map((s) => ({ ...s, items: porService.get(s.id) ?? [] }));
+}
+
+/** Los services, el más reciente primero, de un camión o de todos. Cada uno con sus ítems. */
+export async function listServices(db: D1Database, truckId?: number): Promise<ServiceDb[]> {
+  const donde = truckId == null ? { sql: "", valores: [] } : { sql: "WHERE s.truck_id = ?", valores: [truckId] };
+  const filas = await db.prepare(`${SELECT_SERVICES} ${truckId == null ? "" : "WHERE s.truck_id = ?"} ${ORDEN}`).bind(...donde.valores).all<Omit<ServiceDb, "items">>();
+  return conItems(db, filas.results ?? [], donde);
+}
+
+export async function getService(db: D1Database, id: number): Promise<ServiceDb | null> {
+  const fila = await db.prepare(`${SELECT_SERVICES} WHERE s.id = ?`).bind(id).first<Omit<ServiceDb, "items">>();
+  if (!fila) return null;
+  return (await conItems(db, [fila], { sql: "WHERE s.id = ?", valores: [id] }))[0];
+}
+
+/** Lo que la base sabe y hace falta para validar un service de ese camión (ver `planearService`). */
+export async function contextoDeService(
+  db: D1Database,
+  truckId: number | null,
+  salvoServiceId: number | null,
+  hoy: string,
+): Promise<ContextoDeService> {
+  const camion = truckId == null ? null : await db.prepare("SELECT id, odometer_km FROM trucks WHERE id = ?").bind(truckId).first<{ id: number; odometer_km: number | null }>();
+  const [insumos, mecanicos, choferes, ultimo] = await Promise.all([
+    db.prepare("SELECT id, clase, unidad FROM insumos").all<{ id: number; clase: ClaseDeInsumo; unidad: UnidadDeInsumo }>(),
+    db.prepare("SELECT id FROM mecanicos").all<{ id: number }>(),
+    db.prepare("SELECT id FROM drivers").all<{ id: number }>(),
+    truckId == null
+      ? Promise.resolve(null)
+      : db
+          .prepare("SELECT fecha, km FROM taller_services WHERE truck_id = ? AND id != ? ORDER BY fecha DESC, km DESC LIMIT 1")
+          .bind(truckId, salvoServiceId ?? 0)
+          .first<{ fecha: string; km: number }>(),
+  ]);
+  return {
+    camion: camion ? { id: camion.id, odometro: camion.odometer_km } : undefined,
+    insumos: new Map((insumos.results ?? []).map((i) => [i.id, i])),
+    mecanicos: new Set((mecanicos.results ?? []).map((m) => m.id)),
+    choferes: new Set((choferes.results ?? []).map((d) => d.id)),
+    ultimo: ultimo ?? undefined,
+    hoy,
+  };
+}
+
+// 100 parámetros como mucho por sentencia en D1: 10 ítems × 10 = 100 no entra, por eso de a 8.
+const ITEMS_POR_SENTENCIA = 8;
+const USOS_POR_SENTENCIA = 12;
+
+/** El id del service: el número si ya existe, o el recién insertado en este mismo batch (el mayor, que es el de la sentencia anterior). */
+const idSql = (id: number | null) => (id == null ? "(SELECT MAX(id) FROM taller_services)" : String(Math.trunc(id)));
+
+function sentenciasDeHijos(db: D1Database, plan: ServicioPlaneado, id: number | null, usuarioId: number | null): D1PreparedStatement[] {
+  const sentencias: D1PreparedStatement[] = [];
+  for (let i = 0; i < plan.items.length; i += ITEMS_POR_SENTENCIA) {
+    const tanda = plan.items.slice(i, i + ITEMS_POR_SENTENCIA);
+    sentencias.push(
+      db
+        .prepare(
+          `INSERT INTO taller_service_items (service_id, seccion, sujeto, pieza, accion, posicion, medida, obs, insumo_id, cantidad, fuera_del_tipo)
+           VALUES ${tanda.map(() => `(${idSql(id)}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).join(", ")}`,
+        )
+        .bind(...tanda.flatMap((t) => [t.seccion, t.sujeto, t.pieza, t.accion, t.posicion, t.medida, t.obs, t.insumo_id, t.cantidad, t.fuera_del_tipo])),
+    );
+  }
+  for (let i = 0; i < plan.usos.length; i += USOS_POR_SENTENCIA) {
+    const tanda = plan.usos.slice(i, i + USOS_POR_SENTENCIA);
+    sentencias.push(
+      db
+        .prepare(
+          `INSERT INTO insumo_movimientos (insumo_id, fecha, cantidad, obs, service_id, truck_id, created_by)
+           VALUES ${tanda.map(() => `(?, ?, ?, ?, ${idSql(id)}, ?, ?)`).join(", ")}`,
+        )
+        .bind(...tanda.flatMap((u) => [u.insumo_id, u.fecha, u.cantidad, u.obs, u.truck_id, usuarioId])),
+    );
+  }
+  return sentencias;
+}
+
+/** Crea un service, sus ítems y lo que sale del stock, en un solo batch. Devuelve su id. */
+export async function crearService(db: D1Database, plan: ServicioPlaneado, usuarioId: number | null): Promise<number> {
+  const f = plan.fila;
+  const sentencias = [
+    db
+      .prepare(
+        `INSERT INTO taller_services (truck_id, fecha, km, tipos, mecanico_id, mecanico_texto, driver_id, chofer_texto, obs, es_carga_inicial, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(f.truck_id, f.fecha, f.km, f.tipos, f.mecanico_id, f.mecanico_texto, f.driver_id, f.chofer_texto, f.obs, f.es_carga_inicial, usuarioId),
+    ...sentenciasDeHijos(db, plan, null, usuarioId),
+  ];
+  const resultados = await correr(db, sentencias);
+  // La primera sentencia es el INSERT del service: su `last_row_id` es el id.
+  return resultados[0].meta.last_row_id as number;
+}
+
+const CANDADO_DE_SERVICE = "INSERT INTO taller_candado (ok) SELECT CASE WHEN EXISTS (SELECT 1 FROM taller_services WHERE id = ? AND version = ?) THEN 1 ELSE 0 END";
+
+/**
+ * Cambia un service que el usuario vio en la versión `version`: se reemplazan sus datos, sus ítems y sus usos de stock (los
+ * viejos se devuelven al stock y se anotan los nuevos). Si otra persona lo cambió o lo borró mientras tanto, 409.
+ */
+export async function editarService(db: D1Database, id: number, version: number, plan: ServicioPlaneado, usuarioId: number | null): Promise<void> {
+  const f = plan.fila;
+  await correr(db, [
+    db.prepare(CANDADO_DE_SERVICE).bind(id, version),
+    db
+      .prepare(
+        `UPDATE taller_services SET truck_id = ?, fecha = ?, km = ?, tipos = ?, mecanico_id = ?, mecanico_texto = ?, driver_id = ?, chofer_texto = ?,
+                obs = ?, es_carga_inicial = ?, version = version + 1, updated_at = datetime('now') WHERE id = ?`,
+      )
+      .bind(f.truck_id, f.fecha, f.km, f.tipos, f.mecanico_id, f.mecanico_texto, f.driver_id, f.chofer_texto, f.obs, f.es_carga_inicial, id),
+    db.prepare("DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
+    db.prepare("DELETE FROM insumo_movimientos WHERE service_id = ?").bind(id),
+    ...sentenciasDeHijos(db, plan, id, usuarioId),
+  ]);
+}
+
+/** Borra un service y devuelve al stock lo que había gastado (sus usos se borran), todo en un batch. */
+export async function borrarService(db: D1Database, id: number, version: number): Promise<void> {
+  await correr(db, [
+    db.prepare(CANDADO_DE_SERVICE).bind(id, version),
+    db.prepare("DELETE FROM insumo_movimientos WHERE service_id = ?").bind(id),
+    db.prepare("DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
+    db.prepare("DELETE FROM taller_services WHERE id = ?").bind(id),
+  ]);
+}
+
+/** El intervalo de service propio de un camión (km); `null` vuelve al de su tipo de vehículo. */
+export async function setIntervaloDeService(db: D1Database, truckId: number, km: number | null): Promise<void> {
+  await db.prepare("UPDATE trucks SET intervalo_service_km = ? WHERE id = ?").bind(km, truckId).run();
+}

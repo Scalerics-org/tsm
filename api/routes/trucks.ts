@@ -8,6 +8,7 @@ import { motivoParaNoBorrarCamion } from "../lib/frenos-de-borrado";
 import { CLASE_VEHICULO, esClaseDeVehiculo } from "../../shared/clase-vehiculo";
 import { CAMPOS_NUEVOS_DEL_CAMION, ETIQUETAS_CAMION, parseVencimientos } from "../../shared/vencimientos";
 import * as tallerRepo from "../repos/taller-cubiertas";
+import * as tallerServicesRepo from "../repos/taller-services";
 import { esTipoDeTaller } from "../../shared/taller/flota-real";
 
 /** Cuántas posiciones de cubierta tiene un camión con esa disposición (la elegida, o la deducida del texto). */
@@ -109,6 +110,21 @@ trucks.put("/:id/disposicion", requireRole(ROLES.ENCARGADO, ROLES.ADMIN), async 
     return fail(c, `No se puede: ${fuera} ${fuera === 1 ? "cubierta está colocada" : "cubiertas están colocadas"} en posiciones que ese tipo no tiene. Movelas o sacalas antes, desde el Taller.`, 409);
   }
   await tallerRepo.setDisposicionTaller(c.env.DB, id, nueva);
+  return ok(c, await repo.getTruck(c.env.DB, id));
+});
+
+// PUT /api/trucks/:id/intervalo-service { intervalo_service_km } — cada cuántos km toca el service de ESTE camión. `null` vuelve al
+// de su tipo de vehículo (25.000 los grandes, 15.000 los chicos). Es de la oficina: el mecánico no lo cambia.
+trucks.put("/:id/intervalo-service", requireRole(ROLES.ENCARGADO, ROLES.ADMIN), async (c) => {
+  const id = Number(c.req.param("id"));
+  const camion = Number.isInteger(id) ? await repo.getTruck(c.env.DB, id) : null;
+  if (!camion) return fail(c, "Camión no encontrado", 404);
+  const b = (await c.req.json().catch(() => null)) as { intervalo_service_km?: unknown } | null;
+  const km = b?.intervalo_service_km ?? null;
+  if (km !== null && (typeof km !== "number" || !Number.isInteger(km) || km < 1_000 || km > 200_000)) {
+    return fail(c, "El intervalo de service tiene que ser un número entero de km, entre 1.000 y 200.000.", 400);
+  }
+  await tallerServicesRepo.setIntervaloDeService(c.env.DB, id, km);
   return ok(c, await repo.getTruck(c.env.DB, id));
 });
 
