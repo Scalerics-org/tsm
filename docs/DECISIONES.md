@@ -621,3 +621,21 @@ y filtros siguen en la maqueta hasta sus fases.
   índice, y recién después reescribe los códigos: si dos existentes chocan en la clave ("82" y "TSM 082") el índice falla y se frena
   todo sin haber tocado ningún código. Deja el índice viejo de `codigo` como está.
 - **Cambio que se nota:** un prefijo con guion ("N-") ya no queda "N-0098" sino "N 0098": la regla es una sola para todos.
+
+## Costo por km de las cubiertas (migración 0063, 3/12/2026, tarjeta SCAL-74)
+
+- **Qué pidió Raúl.** Anotar cuánto costó la compra de un modelo y cruzarlo con los km que rodó cada cubierta: una R269 hizo 100.000 km
+  en dirección y 50.000 en un eje de atrás y se descarta; si costó US$ 300, son 300 / 150.000 = US$ 0,002 el km.
+- **Siempre en dólares** (decisión de Gonzalo). `cubiertas.precio_usd REAL`, `NULL` = sin precio; va en la misma 0063, que todavía no
+  estaba publicada. Se carga en la compra (un campo "Precio por cubierta", el mismo para todas las de esa compra), al poner a mano una
+  cubierta nueva y se corrige con la edición de datos. Un precio que no es un monto, o negativo, es 400.
+- **La cuenta** es `costoPorKm(precio, km)` en `shared/taller/costo-por-km.ts`: precio / km recorridos, con los km de TODOS los tramos
+  de la cubierta (la misma suma que ya se muestra como total del recorrido). Sin precio o sin km da `null`: no se inventa un costo.
+- **Dónde se ve.** En el recorrido de cada cubierta (la ficha en el camión y la ventana del stock): precio y costo por km "hasta ahora",
+  o "al darse de baja" si ya terminó, con 4 decimales. En Stock → Modelos, por modelo: el promedio del costo por km de las cubiertas
+  DADAS DE BAJA que tienen precio y km > 0 (promedio de los costos de cada una, no total sobre total: cada cubierta pesa lo mismo) y
+  cuántas entraron en la cuenta; sin ninguna, "todavía sin cubiertas terminadas". Las que siguen en uso o en el stock no cuentan:
+  todavía no terminaron de rendir y bajarían el promedio sin ser un costo real.
+- **Todavía no.** Al reemplazar una cubierta por una nueva a mano en un movimiento (no en "Poner") no se pide el precio: se corrige
+  después desde Stock.
+

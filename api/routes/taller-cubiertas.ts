@@ -8,6 +8,7 @@ import { ESTADO_CUBIERTA, esFechaDeDia, estaEnStock, normalizarCodigo } from "..
 import {
   ErrorDePlan,
   MENSAJE_DE_CONCURRENCIA,
+  precioValido,
   planearCompra,
   planearMovimiento,
   planearPoner,
@@ -151,6 +152,7 @@ taller.post("/cubiertas/compras", requireRole(...PUEDEN), async (c) => {
       estado: b.estado === "usada" ? "usada" : "nueva",
       obs: typeof b.obs === "string" ? b.obs : "",
       codigos: Array.isArray(b.codigos) ? b.codigos : [],
+      precio_usd: b.precio_usd,
     });
     if (!(await repo.getModelo(c.env.DB, compra[0].modelo_id))) throw new ErrorDePlan(400, "El modelo no existe.");
     const repetidos = await repo.codigosQueYaExisten(c.env.DB, compra.map((x) => x.codigo).filter((x): x is string => x != null));
@@ -172,7 +174,7 @@ taller.post("/cubiertas/poner", requireRole(...PUEDEN), async (c) => {
   try {
     const { estado } = await repo.estadoParaPlanear(c.env.DB);
     const truck_id = numero(b.truck_id);
-    const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs } : undefined;
+    const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs, precio_usd: b.nueva.precio_usd } : undefined;
     if (nueva?.codigo != null && typeof nueva.codigo === "string") {
       const normal = normalizarCodigo(nueva.codigo);
       const [ocupado] = normal ? await repo.codigosQueYaExisten(c.env.DB, [normal]) : [];
@@ -296,6 +298,7 @@ taller.patch("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
       obs: typeof b.obs === "string" ? b.obs.trim() : actual.obs,
       proveedor: "proveedor" in b ? (typeof b.proveedor === "string" && b.proveedor.trim() ? b.proveedor.trim() : null) : actual.proveedor,
       comprada_el: "comprada_el" in b ? (b.comprada_el || null) : actual.comprada_el,
+      precio_usd: "precio_usd" in b ? precioValido(b.precio_usd) : (actual.precio_usd ?? null),
       estado: b.estado,
     });
     return ok(c, { id });

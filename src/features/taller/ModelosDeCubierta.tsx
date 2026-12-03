@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Corners } from "../../components/ui";
 import { mensajeDe } from "../../lib/api";
+import { costoPorModelo, fmtCostoPorKm } from "@shared/taller/costo-por-km";
 import { Campo, Errores } from "./CamposDeStock";
 import { crearModelo, editarModelo, useCubiertas, type ModeloDeLaBase } from "./cubiertas-api";
 
@@ -9,7 +10,8 @@ import { crearModelo, editarModelo, useCubiertas, type ModeloDeLaBase } from "./
  * para que no aparezca al elegir, pero las cubiertas que lo tienen siguen mostrando su nombre.
  */
 export function ModelosDeCubierta({ soloMirar }: { soloMirar: boolean }) {
-  const { modelos } = useCubiertas();
+  const { modelos, cubiertas } = useCubiertas();
+  const costos = costoPorModelo(cubiertas);
   const [editando, setEditando] = useState<ModeloDeLaBase | "nuevo" | null>(null);
   const [error, setError] = useState("");
 
@@ -53,6 +55,16 @@ export function ModelosDeCubierta({ soloMirar }: { soloMirar: boolean }) {
                 {m.nombre} {m.activo !== 1 && <span className="font-normal">· dado de baja</span>}
               </div>
               <div className="text-xs text-ink/55">{m.medida || "Sin medida"}</div>
+              <div data-costo-del-modelo={m.id} className="mt-0.5 text-xs text-ink/70">
+                {costos.get(m.id) ? (
+                  <>
+                    Costo por km: <b className="font-cond text-sm tabular-nums">{fmtCostoPorKm(costos.get(m.id)!.promedio)}</b> · promedio de{" "}
+                    {costos.get(m.id)!.cubiertas} {costos.get(m.id)!.cubiertas === 1 ? "cubierta terminada" : "cubiertas terminadas"}
+                  </>
+                ) : (
+                  "Costo por km: todavía sin cubiertas terminadas"
+                )}
+              </div>
             </div>
             {!soloMirar && (
               <span className="flex gap-1">

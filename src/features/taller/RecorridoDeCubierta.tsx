@@ -4,6 +4,7 @@ import { Dialogo } from "./Dialogo";
 import { recorridoDeCubierta, type CubiertaBaja, type RecorridoDeCubierta } from "@shared/taller/movimientos";
 import type { CubiertaEnStock } from "@shared/taller/tipos";
 import { fmtKm, type Cubierta, type Vehiculo } from "@shared/taller/tipos";
+import { costoPorKm, fmtCostoPorKm, fmtPrecioUsd } from "@shared/taller/costo-por-km";
 
 /** El recorrido de una cubierta que está en un vehículo: sus tramos cerrados y el de hoy, contra el tacógrafo de cada uno. */
 export const recorridoEnVehiculo = (v: Vehiculo, c: Cubierta): RecorridoDeCubierta =>
@@ -19,7 +20,8 @@ export const recorridoDeBaja = (b: CubiertaBaja): RecorridoDeCubierta =>
  * Dónde estuvo la cubierta y cuántos km hizo en cada lado. Los tramos siguen a la cubierta (por su id interno) entre
  * vehículos y stock, tenga o no código. El total es la suma de los tramos.
  */
-export function ListaDeRecorrido({ recorrido }: { recorrido: RecorridoDeCubierta }) {
+export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { recorrido: RecorridoDeCubierta; precioUsd?: number | null; terminada?: boolean }) {
+  const costo = costoPorKm(precioUsd, recorrido.totalKm);
   return (
     <div>
       <ol className="relative border-l-2 border-ink/15 pl-4">
@@ -50,6 +52,20 @@ export function ListaDeRecorrido({ recorrido }: { recorrido: RecorridoDeCubierta
         <span className="font-cond text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50">Total · suma de los tramos</span>
         <span className="whitespace-nowrap font-cond text-xl font-semibold tabular-nums">{fmtKm(recorrido.totalKm)}</span>
       </div>
+      {precioUsd != null && (
+        <div data-costo-por-km className="mt-2 space-y-1 border-t border-ink/10 pt-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="font-cond text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50">Precio de compra</span>
+            <span className="whitespace-nowrap font-cond text-base font-semibold tabular-nums">{fmtPrecioUsd(precioUsd)}</span>
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="font-cond text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50">
+              Costo por km {terminada ? "al darse de baja" : "hasta ahora"}
+            </span>
+            <span className="whitespace-nowrap font-cond text-xl font-semibold tabular-nums">{costo == null ? "Sin km todavía" : fmtCostoPorKm(costo)}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -60,12 +76,16 @@ export function DialogoDeRecorrido({
   codigo,
   modeloId,
   recorrido,
+  precioUsd,
+  terminada,
   onCerrar,
 }: {
   titulo: string;
   codigo?: string;
   modeloId: string;
   recorrido: RecorridoDeCubierta;
+  precioUsd?: number | null;
+  terminada?: boolean;
   onCerrar: () => void;
 }) {
   return (
@@ -76,7 +96,7 @@ export function DialogoDeRecorrido({
           {MODELOS[modeloId]?.nombre} · {MODELOS[modeloId]?.medida}
         </div>
       </div>
-      <ListaDeRecorrido recorrido={recorrido} />
+      <ListaDeRecorrido recorrido={recorrido} precioUsd={precioUsd} terminada={terminada} />
     </Dialogo>
   );
 }

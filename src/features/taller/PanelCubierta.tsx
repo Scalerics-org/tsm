@@ -188,7 +188,7 @@ export function PanelCubierta({
 
             <div>
               <h3 className="kicker mb-2">Recorrido de esta cubierta</h3>
-              <ListaDeRecorrido recorrido={recorridoEnVehiculo(vehiculo, cubierta)} />
+              <ListaDeRecorrido recorrido={recorridoEnVehiculo(vehiculo, cubierta)} precioUsd={cubierta.precioUsd} />
             </div>
 
             <div>

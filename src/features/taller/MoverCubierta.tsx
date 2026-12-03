@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { fmtDate } from "../../lib/format";
 import { MODELOS } from "./base";
 import { enLaDireccion } from "./datos";
+import { precioEscrito } from "@shared/taller/costo-por-km";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { useFlota } from "./FlotaReal";
 import { Dialogo } from "./Dialogo";
@@ -454,6 +455,7 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
   const [modelo, setModelo] = useState(primerModeloActivo());
   const [codigo, setCodigo] = useState("");
   const [obs, setObs] = useState("");
+  const [precio, setPrecio] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const kmNumero = Number(km.replace(",", "."));
@@ -461,6 +463,8 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
 
   async function poner() {
     if (vehiculo.id == null) return setError("Este vehículo no está en la base.");
+    const precioUsd = precioEscrito(precio);
+    if (rem === "manual" && precioUsd === undefined) return setError("El precio tiene que ser un monto en dólares (por ejemplo 300 o 300,50).");
     const que = aReemplazo(rem, remUid, stock, modelo, codigo);
     if (!que || que.tipo === "vacia") return setError("Elegí qué cubierta se pone.");
     setEnviando(true);
@@ -471,7 +475,7 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
         posicion: numero,
         fecha,
         km: kmNumero,
-        ...(que.tipo === "stock" ? { cubierta: que.cubierta } : { nueva: { modelo_id: que.modelo_id, codigo: que.codigo, obs: obs.trim() || undefined } }),
+        ...(que.tipo === "stock" ? { cubierta: que.cubierta } : { nueva: { modelo_id: que.modelo_id, codigo: que.codigo, obs: obs.trim() || undefined, precio_usd: precioUsd ?? null } }),
       });
       onCerrar();
     } catch (e) {
@@ -505,10 +509,16 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
         </div>
         <ElegirReemplazo stock={stock} rem={rem} setRem={setRem} remUid={remUid} setRemUid={setRemUid} modelo={modelo} setModelo={setModelo} codigo={codigo} setCodigo={setCodigo} conVacia={false} />
         {rem === "manual" && (
-          <label className="block">
-            <span className="label">Observaciones (opcional)</span>
-            <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />
-          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="label">Precio de compra (US$, opcional)</span>
+              <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
+            </label>
+            <label className="block">
+              <span className="label">Observaciones (opcional)</span>
+              <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />
+            </label>
+          </div>
         )}
         {error && (
           <p role="alert" data-error className="border-l-4 border-l-st-redDot bg-st-redBg px-3 py-2 text-sm text-st-redTx">

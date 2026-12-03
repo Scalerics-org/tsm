@@ -58,6 +58,8 @@ export interface Cubierta {
   numero: number;
   /** Libre y opcional: están diseñando su propio código porque el grabado se borra. */
   codigo?: string;
+  /** Lo que costó, en dólares (opcional). */
+  precioUsd?: number;
   modeloId: string;
   /** Día en que se colocó (AAAA-MM-DD). */
   fecha: string;
@@ -267,6 +269,8 @@ export interface CubiertaEnStock {
   desde?: string;
   /** A quién se compró, si se anotó. */
   proveedor?: string;
+  /** Lo que costó, en dólares (opcional). */
+  precioUsd?: number;
   /** Dónde estuvo antes. */
   historial?: Tramo[];
   /** Los balanceos que se le hicieron. */

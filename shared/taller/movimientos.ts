@@ -56,6 +56,8 @@ export interface CubiertaBaja {
   posicion: number;
   /** Los km del último tramo, en el vehículo del que salió. */
   km: number;
+  /** Lo que costó, en dólares (opcional): con el recorrido sale el costo por km al darse de baja. */
+  precioUsd?: number;
   motivo: string;
   obs: string;
   historial: Tramo[];

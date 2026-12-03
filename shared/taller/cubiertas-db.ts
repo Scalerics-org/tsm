@@ -25,6 +25,8 @@ export interface FilaDeCubierta {
   codigo: string | null;
   /** La forma para comparar el código ("TSM1"); la calcula el servidor al guardar. */
   codigo_clave?: string | null;
+  /** Lo que costó, en dólares. `null`: sin precio. */
+  precio_usd?: number | null;
   modelo_id: number;
   estado: EstadoCubierta;
   truck_id: number | null;

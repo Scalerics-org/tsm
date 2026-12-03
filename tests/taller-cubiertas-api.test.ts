@@ -440,3 +440,41 @@ describe("el código de cubierta tiene una sola forma", () => {
   });
 
 });
+
+describe("el precio de compra (US$) y el costo por km", () => {
+  it("la compra guarda el precio en CADA cubierta; sin precio queda null; uno inválido es 400 y no carga nada", async () => {
+    const r = await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 2, fecha: "2026-12-08", precio_usd: 300, codigos: ["28", "29", "30"] });
+    expect(r.status).toBe(201);
+    const c28 = await porCodigo("TSM 28");
+    expect(c28).toMatchObject({ precio_usd: 300, codigo: "TSM 28", codigo_clave: "28" });
+    expect((await porCodigo("30")).precio_usd).toBe(300);
+    await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 2, fecha: "2026-12-08", codigos: ["31"] });
+    expect((await porCodigo("31")).precio_usd).toBeNull();
+    const antes = (await todas()).length;
+    for (const malo of [-5, "abc"]) {
+      const m = await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 2, fecha: "2026-12-08", precio_usd: malo, codigos: ["32"] });
+      expect(m.status, String(malo)).toBe(400);
+    }
+    expect((await todas()).length).toBe(antes);
+  });
+
+  it("poner una nueva a mano acepta el precio (también con coma); la corrección de datos lo cambia o lo borra", async () => {
+    const poner = await api("POST", "/taller/cubiertas/poner", "mecanico", {
+      truck_id: ids.t2, posicion: 6, fecha: FECHA, km: 80_000, nueva: { modelo_id: 1, codigo: "tsm 40", precio_usd: "250,50" },
+    });
+    expect(poner.status, JSON.stringify(poner.body)).toBe(200);
+    const c = await porCodigo("TSM 40");
+    expect(c).toMatchObject({ precio_usd: 250.5, estado: "en_uso" });
+    const corregida = await api("PATCH", `/taller/cubiertas/${c.id}`, "mecanico", { version: c.version, precio_usd: 280 });
+    expect(corregida.status).toBe(200);
+    const otra = await porCodigo("TSM 40");
+    expect(otra.precio_usd).toBe(280);
+    expect((await api("PATCH", `/taller/cubiertas/${c.id}`, "mecanico", { version: otra.version, precio_usd: "x" })).status).toBe(400);
+    // Un PATCH que no menciona el precio no lo toca; uno con null lo borra.
+    await api("PATCH", `/taller/cubiertas/${c.id}`, "mecanico", { version: otra.version, obs: "revisada" });
+    const sinTocar = await porCodigo("TSM 40");
+    expect(sinTocar.precio_usd).toBe(280);
+    await api("PATCH", `/taller/cubiertas/${c.id}`, "mecanico", { version: sinTocar.version, precio_usd: null });
+    expect((await porCodigo("TSM 40")).precio_usd).toBeNull();
+  });
+});

@@ -25,7 +25,7 @@ export function StockCubiertas() {
   const soloMirar = !usePuedeCargarTaller();
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [busqueda, setBusqueda] = useState("");
-  const [viendo, setViendo] = useState<{ titulo: string; codigo?: string; modeloId: string; recorrido: RecorridoDeCubierta } | null>(null);
+  const [viendo, setViendo] = useState<{ titulo: string; codigo?: string; modeloId: string; recorrido: RecorridoDeCubierta; precioUsd?: number; terminada?: boolean } | null>(null);
   const [alta, setAlta] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState<string | null>(null);
@@ -97,6 +97,7 @@ export function StockCubiertas() {
                   estado: compra.estado,
                   obs: compra.obs,
                   codigos: compra.codigos.map((c) => c.trim() || null),
+                  precio_usd: compra.precioUsd,
                 });
                 setAlta(false);
               }}
@@ -119,6 +120,7 @@ export function StockCubiertas() {
                   obs: cambios.obs ?? "",
                   proveedor: cambios.proveedor ?? "",
                   comprada_el: cambios.desde ?? "",
+                  precio_usd: cambios.precioUsd,
                   estado: cambios.estado === "usada" ? "stock_usada" : "stock_nueva",
                 });
                 setEditando(null);
@@ -179,7 +181,7 @@ export function StockCubiertas() {
                   <td className="px-4 py-2.5 text-right">
                     <AccionesDeCubierta
                       soloMirar={soloMirar}
-                      onRecorrido={() => setViendo({ titulo: "Recorrido de la cubierta", codigo: c.codigo, modeloId: c.modeloId, recorrido: recorridoEnStock(c) })}
+                      onRecorrido={() => setViendo({ titulo: "Recorrido de la cubierta", codigo: c.codigo, modeloId: c.modeloId, recorrido: recorridoEnStock(c), precioUsd: c.precioUsd })}
                       onEditar={() => setEditando(uidDeStock(c))}
                       onEliminar={() => setConfirmando(uidDeStock(c))}
                     />
@@ -209,7 +211,7 @@ export function StockCubiertas() {
               <div className="mt-1">
                 <AccionesDeCubierta
                   soloMirar={soloMirar}
-                  onRecorrido={() => setViendo({ titulo: "Recorrido de la cubierta", codigo: c.codigo, modeloId: c.modeloId, recorrido: recorridoEnStock(c) })}
+                  onRecorrido={() => setViendo({ titulo: "Recorrido de la cubierta", codigo: c.codigo, modeloId: c.modeloId, recorrido: recorridoEnStock(c), precioUsd: c.precioUsd })}
                   onEditar={() => setEditando(uidDeStock(c))}
                   onEliminar={() => setConfirmando(uidDeStock(c))}
                 />
@@ -237,7 +239,7 @@ export function StockCubiertas() {
                     {b.obs ? ` · ${b.obs}` : ""}
                   </div>
                 </div>
-                <AccionDeFila onClick={() => setViendo({ titulo: "Recorrido de la cubierta dada de baja", codigo: b.codigo, modeloId: b.modeloId, recorrido: recorridoDeBaja(b) })}>
+                <AccionDeFila onClick={() => setViendo({ titulo: "Recorrido de la cubierta dada de baja", codigo: b.codigo, modeloId: b.modeloId, recorrido: recorridoDeBaja(b), precioUsd: b.precioUsd, terminada: true })}>
                   Ver recorrido
                 </AccionDeFila>
               </li>
