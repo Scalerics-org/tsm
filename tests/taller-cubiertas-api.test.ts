@@ -478,3 +478,47 @@ describe("el precio de compra (US$) y el costo por km", () => {
     expect((await porCodigo("TSM 40")).precio_usd).toBeNull();
   });
 });
+
+describe("el precio de referencia del modelo", () => {
+  const modelo = async (id: number) => ((await api("GET", "/taller/modelos", "mecanico")).body.data as any[]).find((m) => m.id === id);
+
+  it("arranca sin precio; se carga al crear el modelo y se corrige o se borra con PATCH (inválido es 400)", async () => {
+    expect((await modelo(3)).precio_usd).toBeNull();
+    const nuevo = await api("POST", "/taller/modelos", "mecanico", { nombre: "Onix HO788", medida: "295/80 R22.5", precio_usd: 300 });
+    expect(nuevo.status).toBe(201);
+    expect(nuevo.body.data.precio_usd).toBe(300);
+    const id = nuevo.body.data.id;
+    expect((await api("PATCH", `/taller/modelos/${id}`, "mecanico", { precio_usd: "320,5" })).body.data.precio_usd).toBe(320.5);
+    expect((await api("PATCH", `/taller/modelos/${id}`, "mecanico", { medida: "315/80 R22.5" })).body.data.precio_usd).toBe(320.5);
+    expect((await api("PATCH", `/taller/modelos/${id}`, "mecanico", { precio_usd: "x" })).status).toBe(400);
+    expect((await api("PATCH", `/taller/modelos/${id}`, "mecanico", { precio_usd: null })).body.data.precio_usd).toBeNull();
+    expect((await api("POST", "/taller/modelos", "mecanico", { nombre: "Malo", precio_usd: -1 })).status).toBe(400);
+  });
+
+  it("una compra con precio lo deja como último precio del modelo; sin precio no lo toca; el de cada cubierta no cambia después", async () => {
+    await api("PATCH", "/taller/modelos/4", "mecanico", { precio_usd: 500 });
+    const sin = await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 4, fecha: "2026-12-09", codigos: ["50"] });
+    expect(sin.status).toBe(201);
+    expect((await modelo(4)).precio_usd).toBe(500);
+    expect((await porCodigo("50")).precio_usd).toBeNull();
+
+    const a = await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 4, fecha: "2026-12-09", precio_usd: 576, codigos: ["51", "52"] });
+    expect(a.status).toBe(201);
+    expect((await modelo(4)).precio_usd).toBe(576);
+    // Sube el precio de referencia otra vez: las ya compradas conservan el suyo (y con él su costo por km).
+    await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 4, fecha: "2026-12-10", precio_usd: 600, codigos: ["53"] });
+    expect((await modelo(4)).precio_usd).toBe(600);
+    expect((await porCodigo("51")).precio_usd).toBe(576);
+    expect((await porCodigo("53")).precio_usd).toBe(600);
+    await api("PATCH", "/taller/modelos/4", "mecanico", { precio_usd: 999 });
+    expect((await porCodigo("51")).precio_usd).toBe(576);
+  });
+
+  it("una compra rechazada (código repetido) no cambia el precio del modelo", async () => {
+    const antes = (await modelo(4)).precio_usd;
+    const r = await api("POST", "/taller/cubiertas/compras", "mecanico", { modelo_id: 4, fecha: "2026-12-10", precio_usd: 111, codigos: ["51"] });
+    expect(r.status).toBe(409);
+    expect((await modelo(4)).precio_usd).toBe(antes);
+  });
+});
+

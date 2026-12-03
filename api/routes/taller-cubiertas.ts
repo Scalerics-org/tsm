@@ -103,10 +103,16 @@ function datosDeModelo(b: Record<string, any> | null): { nombre: string; medida:
 }
 
 taller.post("/modelos", requireRole(...PUEDEN), async (c) => {
-  const d = datosDeModelo(await cuerpo(c));
+  const body = await cuerpo(c);
+  const d = datosDeModelo(body);
   if (!d) return fail(c, "Falta el nombre del modelo.", 400);
-  const id = await repo.crearModelo(c.env.DB, d.nombre, d.medida);
-  return ok(c, await repo.getModelo(c.env.DB, id), 201);
+  try {
+    const precio = precioValido(body?.precio_usd);
+    const id = await repo.crearModelo(c.env.DB, d.nombre, d.medida, precio);
+    return ok(c, await repo.getModelo(c.env.DB, id), 201);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
 });
 
 taller.patch("/modelos/:id", requireRole(...PUEDEN), async (c) => {
@@ -116,8 +122,13 @@ taller.patch("/modelos/:id", requireRole(...PUEDEN), async (c) => {
   const b = await cuerpo(c);
   const d = datosDeModelo({ nombre: actual.nombre, medida: actual.medida, ...b });
   if (!d) return fail(c, "Falta el nombre del modelo.", 400);
-  await repo.editarModelo(c.env.DB, id, d.nombre, d.medida, b?.activo == null ? actual.activo === 1 : !!b.activo);
-  return ok(c, await repo.getModelo(c.env.DB, id));
+  try {
+    const precio = b && "precio_usd" in b ? precioValido(b.precio_usd) : actual.precio_usd;
+    await repo.editarModelo(c.env.DB, id, d.nombre, d.medida, b?.activo == null ? actual.activo === 1 : !!b.activo, precio);
+    return ok(c, await repo.getModelo(c.env.DB, id));
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
 });
 
 // ── Lectura ──

@@ -1,11 +1,11 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import type { CubiertaEnStock } from "@shared/taller/tipos";
 import { precioEscrito } from "@shared/taller/costo-por-km";
 import { MAXIMO_POR_COMPRA } from "@shared/taller/cubiertas-plan";
 import { codigosDeRango, erroresDeCubiertas, type DatosDeCompraDeCubiertas } from "@shared/taller/stock-cubiertas";
 import { mensajeDe } from "../../lib/api";
-import { primerModeloActivo, useModelosActivos } from "./cubiertas-api";
+import { precioDeReferencia, primerModeloActivo, useModelosActivos } from "./cubiertas-api";
 import { Campo, Errores } from "./CamposDeStock";
 
 type ComoSeNumeran = "sin" | "rango" | "lista";
@@ -46,6 +46,9 @@ export function FormularioDeAltaDeCubiertas({
   const [lista, setLista] = useState("");
   const [cantidad, setCantidad] = useState("1");
   const [precio, setPrecio] = useState("");
+  // El precio arranca con el último que se pagó por el modelo elegido; se puede cambiar. Si se cambia el modelo (o llega su precio), se recarga.
+  const referencia = precioDeReferencia(datos.modeloId, modelos);
+  useEffect(() => setPrecio(referencia), [datos.modeloId, referencia]);
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
   const cambiar = (parcial: Partial<DatosDeCompraDeCubiertas>) => setDatos((d) => ({ ...d, ...parcial }));

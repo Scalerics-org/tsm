@@ -3,9 +3,12 @@
 -- índice único de `codigo` (sólo mayúsculas/minúsculas) las toma por cubiertas distintas. `codigo_clave` es la forma para comparar
 -- (la calcula `formaDelCodigo`, en shared/taller): de las de TSM, el número sin ceros a la izquierda; del resto, mayúsculas sin
 -- espacios ni guiones. `precio_usd` es lo que costó cada cubierta, siempre en dólares (NULL = sin precio), para el costo por km.
+-- `cubierta_modelos.precio_usd` es el ÚLTIMO precio de referencia del modelo (NULL = sin precio): precarga la compra, pero el costo por km
+-- siempre usa el `precio_usd` de cada cubierta, así que si sube el del modelo no cambia el costo de las ya compradas.
 -- Es aditiva: no borra ni renombra nada y deja el índice viejo de `codigo` como está.
 ALTER TABLE cubiertas ADD COLUMN codigo_clave TEXT;
 ALTER TABLE cubiertas ADD COLUMN precio_usd REAL;
+ALTER TABLE cubierta_modelos ADD COLUMN precio_usd REAL;
 
 -- Paso 1 · la clave de las que ya existen. Es lo único que se toca antes de la comprobación de abajo, y es una columna nueva.
 -- Un código que es sólo número, o "TSM" + número (con espacios o guiones en el medio), tiene de clave el número sin ceros a la

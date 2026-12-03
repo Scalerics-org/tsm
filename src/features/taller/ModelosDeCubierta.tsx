@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Corners } from "../../components/ui";
 import { mensajeDe } from "../../lib/api";
-import { costoPorModelo, fmtCostoPorKm } from "@shared/taller/costo-por-km";
+import { costoPorModelo, fmtCostoPorKm, fmtPrecioUsd, precioEscrito } from "@shared/taller/costo-por-km";
 import { Campo, Errores } from "./CamposDeStock";
-import { crearModelo, editarModelo, useCubiertas, type ModeloDeLaBase } from "./cubiertas-api";
+import { crearModelo, editarModelo, precioDeReferencia, useCubiertas, type ModeloDeLaBase } from "./cubiertas-api";
 
 /**
  * Los modelos de cubierta (marca y medida): se agregan y se corrigen desde Stock. Un modelo que ya no se usa se da de baja
@@ -55,6 +55,9 @@ export function ModelosDeCubierta({ soloMirar }: { soloMirar: boolean }) {
                 {m.nombre} {m.activo !== 1 && <span className="font-normal">· dado de baja</span>}
               </div>
               <div className="text-xs text-ink/55">{m.medida || "Sin medida"}</div>
+              <div data-precio-del-modelo={m.id} className="mt-0.5 text-xs text-ink/70">
+                {m.precio_usd == null ? "Sin precio de referencia" : <>Último precio: <b className="font-cond text-sm tabular-nums">{fmtPrecioUsd(m.precio_usd)}</b></>}
+              </div>
               <div data-costo-del-modelo={m.id} className="mt-0.5 text-xs text-ink/70">
                 {costos.get(m.id) ? (
                   <>
@@ -86,16 +89,19 @@ export function ModelosDeCubierta({ soloMirar }: { soloMirar: boolean }) {
 function FormularioDeModelo({ modelo, onCancelar, onGuardado }: { modelo: ModeloDeLaBase | null; onCancelar: () => void; onGuardado: () => void }) {
   const [nombre, setNombre] = useState(modelo?.nombre ?? "");
   const [medida, setMedida] = useState(modelo?.medida ?? "");
+  const [precio, setPrecio] = useState(modelo ? precioDeReferencia(modelo.id, [modelo]) : "");
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
     if (!nombre.trim()) return setErrores(["Falta el nombre del modelo."]);
+    const precioUsd = precioEscrito(precio);
+    if (precioUsd === undefined) return setErrores(["El precio tiene que ser un monto en dólares (por ejemplo 300 o 300,50)."]);
     setEnviando(true);
     try {
-      if (modelo) await editarModelo(modelo.id, { nombre: nombre.trim(), medida: medida.trim() });
-      else await crearModelo(nombre.trim(), medida.trim());
+      if (modelo) await editarModelo(modelo.id, { nombre: nombre.trim(), medida: medida.trim(), precio_usd: precioUsd });
+      else await crearModelo(nombre.trim(), medida.trim(), precioUsd);
       onGuardado();
     } catch (err) {
       setErrores([mensajeDe(err, "No se pudo guardar el modelo.")]);
@@ -112,6 +118,9 @@ function FormularioDeModelo({ modelo, onCancelar, onGuardado }: { modelo: Modelo
         </Campo>
         <Campo titulo="Medida">
           <input className="input min-h-[44px]" value={medida} onChange={(e) => setMedida(e.target.value)} placeholder="Ej.: 295/80 R22.5" />
+        </Campo>
+        <Campo titulo="Último precio de compra (US$, opcional)">
+          <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
         </Campo>
       </div>
       <Errores errores={errores} />

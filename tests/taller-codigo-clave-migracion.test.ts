@@ -51,6 +51,8 @@ describe("la migración 0063", () => {
     expect(ahora).toContain("idx_cubiertas_codigo");
     const columnas = ((await db.prepare("PRAGMA table_info(cubiertas)").all<{ name: string }>()).results ?? []).map((c) => c.name);
     expect(columnas).toEqual(expect.arrayContaining(["codigo_clave", "precio_usd"]));
+    const delModelo = ((await db.prepare("PRAGMA table_info(cubierta_modelos)").all<{ name: string }>()).results ?? []).map((c) => c.name);
+    expect(delModelo).toContain("precio_usd");
   });
 
   it("no toca ninguna otra tabla ni ninguna otra columna de cubiertas, salvo el código de las que eran sólo número", async () => {
@@ -58,6 +60,12 @@ describe("la migración 0063", () => {
     expect(Object.keys(despues)).toEqual(Object.keys(antes));
     for (const t of Object.keys(antes)) {
       if (t === "cubiertas") continue;
+      if (t === "cubierta_modelos") {
+        // Gana la columna precio_usd (sin precio: los precios no se cargan en la migración); lo demás, igual.
+        const sinPrecio = (despues[t] as Record<string, unknown>[]).map(({ precio_usd, ...resto }) => (expect(precio_usd).toBeNull(), resto));
+        expect(sinPrecio, t).toEqual(antes[t]);
+        continue;
+      }
       expect(despues[t], t).toEqual(antes[t]);
     }
     const sinNuevas = (despues.cubiertas as Record<string, unknown>[]).map(({ codigo_clave: _c, precio_usd: _p, codigo: _k, ...resto }) => resto);

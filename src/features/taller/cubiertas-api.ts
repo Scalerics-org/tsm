@@ -16,6 +16,8 @@ export interface ModeloDeLaBase {
   nombre: string;
   medida: string;
   activo: number;
+  /** El último precio de compra del modelo (US$), de referencia. */
+  precio_usd: number | null;
 }
 
 export interface EstadoDeCubiertas {
@@ -56,6 +58,12 @@ export function useCubiertas(): EstadoDeCubiertas {
 export function useModelosActivos(): ModeloDeLaBase[] {
   return useCubiertas().modelos.filter((m) => m.activo === 1);
 }
+
+/** El precio de referencia de un modelo, como se escribe en un casillero ("300" o "300,5"); vacío si no tiene. */
+export const precioDeReferencia = (modeloId: string | number, modelos: readonly ModeloDeLaBase[] = estado.modelos): string => {
+  const p = modelos.find((m) => String(m.id) === String(modeloId))?.precio_usd;
+  return p == null ? "" : String(p).replace(".", ",");
+};
 
 /** El id (en texto) del primer modelo que se puede elegir: con lo que arrancan los selectores. */
 export const primerModeloActivo = (): string => String(estado.modelos.find((m) => m.activo === 1)?.id ?? "");
@@ -263,8 +271,8 @@ export const editarCubierta = (id: number, cambios: { version: number; codigo?: 
 
 export const eliminarCubiertaDeStock = (v: Visto) => escribir(() => api.del(`/taller/cubiertas/${v.id}?version=${v.version}`));
 
-export const crearModelo = (nombre: string, medida: string) => escribir(() => api.post("/taller/modelos", { nombre, medida }));
-export const editarModelo = (id: number, cambios: { nombre?: string; medida?: string; activo?: boolean }) => escribir(() => api.patch(`/taller/modelos/${id}`, cambios));
+export const crearModelo = (nombre: string, medida: string, precio_usd: number | null = null) => escribir(() => api.post("/taller/modelos", { nombre, medida, precio_usd }));
+export const editarModelo = (id: number, cambios: { nombre?: string; medida?: string; activo?: boolean; precio_usd?: number | null }) => escribir(() => api.patch(`/taller/modelos/${id}`, cambios));
 
 /** El `Visto` de una cubierta de pantalla (ya cargada desde la base). */
 export const vistoDe = (c: Pick<Cubierta, "id" | "version">): Visto | null => (c.id != null && c.version != null ? { id: c.id, version: c.version } : null);

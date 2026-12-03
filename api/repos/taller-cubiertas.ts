@@ -31,24 +31,26 @@ export interface Modelo {
   nombre: string;
   medida: string;
   activo: number;
+  /** El último precio de compra del modelo (US$), de referencia. `null`: sin precio. */
+  precio_usd: number | null;
 }
 
 export async function listModelos(db: D1Database): Promise<Modelo[]> {
-  const { results } = await db.prepare("SELECT id, nombre, medida, activo FROM cubierta_modelos ORDER BY activo DESC, nombre").all<Modelo>();
+  const { results } = await db.prepare("SELECT id, nombre, medida, activo, precio_usd FROM cubierta_modelos ORDER BY activo DESC, nombre").all<Modelo>();
   return results ?? [];
 }
 
 export async function getModelo(db: D1Database, id: number): Promise<Modelo | null> {
-  return (await db.prepare("SELECT id, nombre, medida, activo FROM cubierta_modelos WHERE id = ?").bind(id).first<Modelo>()) ?? null;
+  return (await db.prepare("SELECT id, nombre, medida, activo, precio_usd FROM cubierta_modelos WHERE id = ?").bind(id).first<Modelo>()) ?? null;
 }
 
-export async function crearModelo(db: D1Database, nombre: string, medida: string): Promise<number> {
-  const r = await db.prepare("INSERT INTO cubierta_modelos (nombre, medida) VALUES (?, ?)").bind(nombre, medida).run();
+export async function crearModelo(db: D1Database, nombre: string, medida: string, precioUsd: number | null = null): Promise<number> {
+  const r = await db.prepare("INSERT INTO cubierta_modelos (nombre, medida, precio_usd) VALUES (?, ?, ?)").bind(nombre, medida, precioUsd).run();
   return r.meta.last_row_id as number;
 }
 
-export async function editarModelo(db: D1Database, id: number, nombre: string, medida: string, activo: boolean): Promise<void> {
-  await db.prepare("UPDATE cubierta_modelos SET nombre = ?, medida = ?, activo = ? WHERE id = ?").bind(nombre, medida, activo ? 1 : 0, id).run();
+export async function editarModelo(db: D1Database, id: number, nombre: string, medida: string, activo: boolean, precioUsd: number | null): Promise<void> {
+  await db.prepare("UPDATE cubierta_modelos SET nombre = ?, medida = ?, activo = ?, precio_usd = ? WHERE id = ?").bind(nombre, medida, activo ? 1 : 0, precioUsd, id).run();
 }
 
 // ── Lectura ──
@@ -249,6 +251,9 @@ export async function altaDeCompra(db: D1Database, compra: CubiertaDeCompra[], u
         .bind(...tanda.flatMap((c) => [c.codigo, claveDelCodigo(c.codigo), c.modelo_id, c.estado, c.obs, c.proveedor, c.comprada_el, c.precio_usd, usuarioId])),
     );
   }
+  // Si la compra trae precio, pasa a ser el último precio de referencia del modelo (el de cada cubierta ya quedó en su fila).
+  const precio = compra[0]?.precio_usd;
+  if (precio != null) sentencias.push(db.prepare("UPDATE cubierta_modelos SET precio_usd = ? WHERE id = ?").bind(precio, compra[0].modelo_id));
   // Un solo INSERT para todos los tramos: las cubiertas de stock que todavía no tienen ninguno son las recién cargadas.
   sentencias.push(
     db.prepare(

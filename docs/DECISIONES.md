@@ -636,6 +636,11 @@ y filtros siguen en la maqueta hasta sus fases.
   DADAS DE BAJA que tienen precio y km > 0 (promedio de los costos de cada una, no total sobre total: cada cubierta pesa lo mismo) y
   cuántas entraron en la cuenta; sin ninguna, "todavía sin cubiertas terminadas". Las que siguen en uso o en el stock no cuentan:
   todavía no terminaron de rendir y bajarían el promedio sin ser un costo real.
+- **El precio también se piensa por modelo** (Raúl). `cubierta_modelos.precio_usd` es el ÚLTIMO precio de referencia del modelo (NULL = sin
+  precio); se ve y se edita en Stock → Modelos. La compra y "Poner una nueva a mano" lo traen precargado al elegir el modelo y se puede
+  cambiar; si una compra se hace con precio, ese pasa a ser el nuevo de referencia (en el mismo batch que las cubiertas: si la compra se
+  rechaza, no cambia). El costo por km SIEMPRE usa el `precio_usd` de cada cubierta, no el del modelo: si el modelo sube, las ya
+  compradas no cambian de costo. Los precios que mandó Raúl no se cargan en la migración: se cargan en la base una vez desplegado.
 - **Todavía no.** Al reemplazar una cubierta por una nueva a mano en un movimiento (no en "Poner") no se pide el precio: se corrige
   después desde Stock.
 

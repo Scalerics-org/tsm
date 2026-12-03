@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { fmtDate } from "../../lib/format";
 import { MODELOS } from "./base";
@@ -10,7 +10,7 @@ import { Dialogo } from "./Dialogo";
 import { TEXTO_DE_BAJA, type MotivoDeBaja } from "@shared/taller/movimientos";
 import { useFlotaConLoCargado } from "./servicio";
 import { mensajeDe } from "../../lib/api";
-import { moverCubierta, ponerCubierta, primerModeloActivo, useModelosActivos, useStock, vistoDe, type DestinoDelMovimiento, type Reemplazo } from "./cubiertas-api";
+import { moverCubierta, ponerCubierta, precioDeReferencia, primerModeloActivo, useModelosActivos, useStock, vistoDe, type DestinoDelMovimiento, type Reemplazo } from "./cubiertas-api";
 import { VistaSuperior } from "./VistaSuperior";
 import { cubiertasPorPosicion, fmtKm, type PosicionConCubierta, type Vehiculo } from "@shared/taller/tipos";
 import { posiciones } from "@shared/taller/disposicion";
@@ -455,7 +455,9 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
   const [modelo, setModelo] = useState(primerModeloActivo());
   const [codigo, setCodigo] = useState("");
   const [obs, setObs] = useState("");
-  const [precio, setPrecio] = useState("");
+  const [precio, setPrecio] = useState(() => precioDeReferencia(primerModeloActivo()));
+  // Precarga el último precio del modelo elegido (se puede cambiar).
+  useEffect(() => setPrecio(precioDeReferencia(modelo)), [modelo]);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const kmNumero = Number(km.replace(",", "."));
