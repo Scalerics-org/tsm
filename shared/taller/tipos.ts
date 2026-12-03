@@ -221,9 +221,21 @@ export function textoDelIntervalo(v: Pick<Vehiculo, "cadaService" | "unidad" | "
   return `${base} · camión ${v.cadaService >= INTERVALO_GRANDE_KM ? "grande" : "chico"}`;
 }
 
-export function ultimoService(v: Vehiculo): Service | undefined {
-  return [...v.services].sort((a, b) => b.km - a.km)[0];
+/** Un service con su fecha y km: lo mínimo para decir cuál es el último. */
+export interface ServiceConFecha {
+  fecha: string;
+  km: number;
 }
+
+/**
+ * El último service: el de fecha más reciente y, si empatan, el de más km. NO se ordena por km: el odómetro no es monótono (se
+ * cambia el tacógrafo, se corrige una lectura) y lo que cuenta es el trabajo que se hizo último.
+ */
+export function ultimoPorFecha<T extends ServiceConFecha>(services: readonly T[]): T | undefined {
+  return services.reduce<T | undefined>((mejor, s) => (!mejor || s.fecha > mejor.fecha || (s.fecha === mejor.fecha && s.km > mejor.km) ? s : mejor), undefined);
+}
+
+export const ultimoService = (v: Vehiculo): Service | undefined => ultimoPorFecha(v.services);
 
 /**
  * Cuándo toca el próximo service, sólo por km: no dice qué letra toca. Los tipos no tienen orden ni intervalo propio; el

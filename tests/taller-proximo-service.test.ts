@@ -4,19 +4,20 @@ import { UMBRAL_AMBAR_SERVICE_KM, UMBRAL_ROJO_SERVICE_KM } from "../shared/talle
 
 /**
  * El color de "faltan X km" para el próximo service: cortes fijos en km, iguales para los camiones
- * grandes (25.000) y los chicos (15.000). Lo pidió Rodrigo; antes era un tercio del intervalo.
+ * grandes (25.000) y los chicos (15.000). Desde el 3/12/2026 es el aviso 1.000 km antes que Raúl lleva en la libreta
+ * (antes 3.000 y 10.000, de Rodrigo).
  */
 describe("estadoDelProximo por km", () => {
-  it("los cortes son 3.000 y 10.000", () => {
-    expect(UMBRAL_ROJO_SERVICE_KM).toBe(3_000);
-    expect(UMBRAL_AMBAR_SERVICE_KM).toBe(10_000);
+  it("los cortes son 1.000 y 3.000", () => {
+    expect(UMBRAL_ROJO_SERVICE_KM).toBe(1_000);
+    expect(UMBRAL_AMBAR_SERVICE_KM).toBe(3_000);
   });
 
   it.each([25_000, 15_000])("con intervalo de %i km, los mismos cortes", (intervalo) => {
-    expect(estadoDelProximo(10_001, intervalo, "km")).toBe("verde");
-    expect(estadoDelProximo(10_000, intervalo, "km")).toBe("ambar");
+    expect(estadoDelProximo(3_001, intervalo, "km")).toBe("verde");
     expect(estadoDelProximo(3_000, intervalo, "km")).toBe("ambar");
-    expect(estadoDelProximo(2_999, intervalo, "km")).toBe("rojo");
+    expect(estadoDelProximo(1_000, intervalo, "km")).toBe("ambar");
+    expect(estadoDelProximo(999, intervalo, "km")).toBe("rojo");
     expect(estadoDelProximo(0, intervalo, "km")).toBe("rojo");
   });
 
@@ -24,8 +25,9 @@ describe("estadoDelProximo por km", () => {
     expect(estadoDelProximo(-1_200, 25_000, "km")).toBe("rojo");
   });
 
-  it("un camión chico con 9.000 km de margen ya no es verde (con el tercio del intervalo lo era)", () => {
-    expect(estadoDelProximo(9_000, 15_000, "km")).toBe("ambar");
+  it("un camión chico con 2.500 km de margen es ámbar y con 3.500 es verde", () => {
+    expect(estadoDelProximo(2_500, 15_000, "km")).toBe("ambar");
+    expect(estadoDelProximo(3_500, 15_000, "km")).toBe("verde");
   });
 });
 
@@ -38,9 +40,9 @@ describe("estadoDelProximo en horas (montacargas)", () => {
 });
 
 /**
- * `proximoService`: cuándo toca el próximo service. Hoy lo cuenta por km, desde el service de MAYOR km, y no desde el más
- * reciente por fecha. Es como funciona ahora y estos tests lo fijan; cómo se decide el "último" cuando los services pasen
- * a la base (con la carga inicial y los services fuera de orden) se revisa en la fase 2 del Taller real.
+ * `proximoService`: cuándo toca el próximo service, por km, desde el ÚLTIMO service POR FECHA (si empatan, el de más km). Antes
+ * tomaba el de mayor km; con los services en la base (cargas iniciales, services cargados fuera de orden, un odómetro que se
+ * corrige) lo que cuenta es el trabajo más reciente.
  */
 describe("proximoService", () => {
   const HOY = "2026-10-05";
@@ -66,7 +68,7 @@ describe("proximoService", () => {
     const p = proximoService(vehiculo({ km: 120_000, services: [service("s1", "2026-08-01", 100_000)] }), HOY)!;
     expect(p.km).toBe(125_000);
     expect(p.faltan).toBe(5_000);
-    expect(p.estado).toBe("ambar");
+    expect(p.estado).toBe("verde");
     expect(p.pasado).toBe(false);
   });
 
@@ -76,10 +78,16 @@ describe("proximoService", () => {
     expect(p.faltan).toBe(5_000);
   });
 
-  it("el último es el de mayor km y no el de fecha más nueva (se revisa en la fase 2)", () => {
+  it("el último es el de fecha más nueva aunque tenga menos km (el odómetro no es monótono)", () => {
     const services = [service("alto", "2026-06-01", 110_000), service("bajo", "2026-09-20", 95_000)];
-    expect(ultimoService(vehiculo({ services }))!.id).toBe("alto");
-    expect(proximoService(vehiculo({ km: 120_000, services }), HOY)!.km).toBe(135_000);
+    expect(ultimoService(vehiculo({ services }))!.id).toBe("bajo");
+    expect(proximoService(vehiculo({ km: 120_000, services }), HOY)!.km).toBe(120_000);
+  });
+
+  it("si empatan en fecha, el de más km; sin services no hay último", () => {
+    const services = [service("a", "2026-09-20", 95_000), service("b", "2026-09-20", 96_000), service("c", "2026-09-20", 94_000)];
+    expect(ultimoService(vehiculo({ services }))!.id).toBe("b");
+    expect(ultimoService(vehiculo())).toBeUndefined();
   });
 
   it("pasado el km: faltan es negativo, pasado es true y el estado es rojo", () => {

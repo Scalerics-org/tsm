@@ -43,12 +43,12 @@ export const INTERVALO_GRANDE_KM = 25_000;
 export const INTERVALO_CHICO_KM = 15_000;
 
 /**
- * Cómo se pinta lo que falta para el próximo service por km (lo pidió Rodrigo): cortes FIJOS en km, iguales para camiones
- * grandes y chicos. Rojo con menos de 3.000 km o ya pasado, ámbar entre 3.000 y 10.000, verde con más de 10.000. Son
- * constantes con nombre para cambiarlas en un solo lugar.
+ * Cómo se pinta lo que falta para el próximo service por km: cortes FIJOS en km, iguales para camiones grandes y chicos. Rojo con
+ * menos de 1.000 km o ya pasado (el aviso 1.000 km antes que Raúl lleva hoy en la libreta), ámbar hasta 3.000, verde con más.
+ * Eran 3.000 y 10.000 (Rodrigo) hasta el 3/12/2026. Son constantes con nombre para cambiarlas en un solo lugar.
  */
-export const UMBRAL_ROJO_SERVICE_KM = 3_000;
-export const UMBRAL_AMBAR_SERVICE_KM = 10_000;
+export const UMBRAL_ROJO_SERVICE_KM = 1_000;
+export const UMBRAL_AMBAR_SERVICE_KM = 3_000;
 
 /** El montacargas mide en horas y conserva su criterio: ámbar si falta un tercio del intervalo o menos, rojo bajo 25 horas. */
 export const FRACCION_AMBAR_SERVICE_HORAS = 1 / 3;
