@@ -3,6 +3,7 @@ import { app } from "../api/app";
 import { signToken } from "../api/lib/crypto";
 import { ROLES } from "@shared/domain";
 import { baseReal } from "./helpers/d1-real";
+import { formaDelCodigo } from "../shared/taller/codigo-cubierta";
 import * as repo from "../api/repos/taller-cubiertas";
 import { ErrorDePlan, planearMovimiento, planearPoner } from "../shared/taller/cubiertas-plan";
 
@@ -53,7 +54,8 @@ async function api(method: string, url: string, rol: Rol, json?: unknown) {
 }
 
 const todas = async (query = "") => (await api("GET", `/taller/cubiertas${query}`, "mecanico")).body.data as any[];
-const porCodigo = async (codigo: string) => (await todas()).find((c) => c.codigo === codigo);
+/** Los códigos se guardan en su forma prolija ("1001" → "TSM 1001"): se busca igual que se guardó. */
+const porCodigo = async (codigo: string) => (await todas()).find((c) => c.codigo === formaDelCodigo(codigo).mostrar);
 const visto = (c: any) => ({ id: c.id, version: c.version });
 const FECHA = "2026-12-10";
 
@@ -64,7 +66,7 @@ describe("el alta de una compra, con códigos en rango", () => {
     expect(r.status).toBe(201);
     expect(r.body.data.cargadas).toBe(40);
     const stock = await todas("?grupo=stock");
-    expect(stock.filter((c) => /^10\d\d$/.test(c.codigo))).toHaveLength(40);
+    expect(stock.filter((c) => /^TSM 10\d\d$/.test(c.codigo))).toHaveLength(40);
     const una = await porCodigo("1001");
     expect(una).toMatchObject({ estado: "stock_nueva", modelo_id: 2, proveedor: "Michelin", comprada_el: "2026-12-05", version: 1 });
     expect(una.tramos).toEqual([expect.objectContaining({ truck_id: null, desde: "2026-12-05", hasta: null })]);
@@ -200,7 +202,7 @@ describe("poner, mover, rotar, sacar y dar de baja", () => {
     expect(d.tramos.every((t: any) => t.hasta != null)).toBe(true);
     const otraVez = await api("POST", "/taller/cubiertas/sacar", "mecanico", { cubierta: visto(d), fecha: FECHA });
     expect(otraVez.status).toBe(409);
-    expect((await todas("?grupo=baja")).map((x) => x.codigo)).toContain("1003");
+    expect((await todas("?grupo=baja")).map((x) => x.codigo)).toContain("TSM 1003");
   });
 
   it("al sacar una se puede poner otra del stock en su lugar, todo en un solo pedido", async () => {
@@ -399,7 +401,7 @@ describe("el código de cubierta tiene una sola forma", () => {
     expect(compra.status).toBe(201);
     const guardada = await todas();
     expect(guardada.map((c) => c.codigo)).toEqual(expect.arrayContaining(["TSM 01", "TSM 02"]));
-    expect(guardada.find((c) => c.codigo === "TSM 01")).toMatchObject({ codigo_clave: "TSM1" });
+    expect(guardada.find((c) => c.codigo === "TSM 01")).toMatchObject({ codigo_clave: "1" });
 
     const antes = guardada.length;
     const poner = await api("POST", "/taller/cubiertas/poner", "mecanico", {
@@ -425,14 +427,16 @@ describe("el código de cubierta tiene una sola forma", () => {
     expect(choque.body.error).toBe("Ya hay una cubierta con el código TSM 01.");
     const mismo = await api("PATCH", `/taller/cubiertas/${dos.id}`, "mecanico", { version: dos.version, codigo: "tsm002" });
     expect(mismo.status).toBe(200);
-    expect(await porCodigo("TSM 002")).toMatchObject({ id: dos.id, codigo_clave: "TSM2" });
+    expect(await porCodigo("TSM 002")).toMatchObject({ id: dos.id, codigo_clave: "2" });
   });
 
-  it("buscar por código compara por clave: «tsm1» encuentra TSM 01; «tsm9» no encuentra nada", async () => {
-    const hallada = await todas("?q=tsm1");
-    expect(hallada.map((c) => c.codigo)).toEqual(["TSM 01"]);
-    expect((await todas("?q=TSM-01")).map((c) => c.codigo)).toEqual(["TSM 01"]);
-    expect((await todas("?q=tsm9")).length).toBe(0);
-    expect((await todas("?q=tsm")).map((c) => c.codigo).sort()).toEqual(["TSM 002", "TSM 01"]);
+  it("buscar por código compara por clave: «tsm1», «1» y «TSM-001» encuentran TSM 01; «tsm9999» no encuentra nada", async () => {
+    const codigosDe = async (q: string) => (await todas(`?q=${encodeURIComponent(q)}`)).map((c) => c.codigo);
+    for (const q of ["tsm1", "1", "TSM-001", "tsm 01"]) expect(await codigosDe(q), q).toContain("TSM 01");
+    expect(await codigosDe("tsm2")).toContain("TSM 002");
+    expect(await codigosDe("tsm9999")).toEqual([]);
+    // «tsm» a secas trae todas las de TSM
+    expect((await codigosDe("tsm")).length).toBe((await todas()).filter((c) => /^TSM /.test(c.codigo ?? "")).length);
   });
+
 });

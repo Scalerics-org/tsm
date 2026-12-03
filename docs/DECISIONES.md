@@ -598,7 +598,7 @@ y filtros siguen en la maqueta hasta sus fases.
   services, aceites y filtros de la maqueta quedan).
 - **Qué queda en la maqueta:** services, aceites, filtros, frenos y componentes, y el montacargas (datos de ejemplo).
 
-## Código de cubierta: una sola forma (migración 0063, 1/12/2026)
+## Código de cubierta: una sola forma (migración 0063, 1/12/2026; TSM implícito el 3/12)
 
 - **Qué pasaba.** TSM marca cada cubierta a fuego con "TSM XX" (TSM + número), pero a mano se escribe "TSM 01", "TSM01", "TSM-01" o
   "TSM 1". El índice único de `codigo` sólo ignoraba mayúsculas, así que eran cuatro cubiertas distintas y el buscador no las juntaba.
@@ -612,7 +612,12 @@ y filtros siguen en la maqueta hasta sus fases.
   datos; "ya existe" compara por clave y el 409 nombra la cubierta que ya está ("Ya hay una cubierta con el código TSM 01"). El rango
   con prefijo "TSM" o "TSM " genera "TSM 01", "TSM 02"… La búsqueda por código (`GET /api/taller/cubiertas?q=` y el buscador del stock)
   también compara por clave: "tsm1" encuentra "TSM 01".
-- **La migración es aditiva** (columna + índice único parcial). Deja el índice viejo de `codigo` como está. Las filas que ya existían
-  se rellenan en SQL con lo más simple (mayúsculas, sin espacios ni guiones): no quita ceros, pero producción no tenía cubiertas y la de
-  prueba no los lleva.
+- **"TSM" implícito (decisión de Gonzalo, 3/12).** Todas las cubiertas de TSM se marcan "TSM <número>", y Raúl cargó las primeras
+  escribiendo sólo el número. Un código que es sólo número, o "TSM" + número, se guarda "TSM <número>" (con los ceros como se escribieron:
+  "082" → "TSM 082") y su clave es el número sin ceros ("82"): "82", "TSM 82", "tsm-82" y "TSM 082" son la misma cubierta. Cualquier
+  otro código (otras letras, mezclas) sigue como antes. El rango sin prefijo, o con "TSM", genera "TSM 24"…
+- **La migración (sin publicar todavía cuando esto se decidió, así que se editó la misma 0063)** agrega la columna y el índice único
+  parcial, y deja bien las filas que ya existen en SQL: "82" pasa a "TSM 82" con clave "82". Primero rellena sólo la clave y crea el
+  índice, y recién después reescribe los códigos: si dos existentes chocan en la clave ("82" y "TSM 082") el índice falla y se frena
+  todo sin haber tocado ningún código. Deja el índice viejo de `codigo` como está.
 - **Cambio que se nota:** un prefijo con guion ("N-") ya no queda "N-0098" sino "N 0098": la regla es una sola para todos.

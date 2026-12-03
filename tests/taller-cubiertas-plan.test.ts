@@ -98,8 +98,8 @@ describe("normalizarCodigo y rangos", () => {
   it("un rango de 1001 a 1040 son 40 códigos", () => {
     const r = codigosDeRango("1001", "1040");
     expect("codigos" in r && r.codigos.length).toBe(40);
-    expect("codigos" in r && r.codigos[0]).toBe("1001");
-    expect("codigos" in r && r.codigos[39]).toBe("1040");
+    expect("codigos" in r && r.codigos[0]).toBe("TSM 1001");
+    expect("codigos" in r && r.codigos[39]).toBe("TSM 1040");
   });
 
   it("conserva los ceros de adelante y el prefijo", () => {
@@ -111,6 +111,10 @@ describe("normalizarCodigo y rangos", () => {
     expect(codigosDeRango("01", "05", "TSM")).toEqual(esperado);
     expect(codigosDeRango("01", "05", "TSM ")).toEqual(esperado);
     expect(codigosDeRango("01", "05", "tsm-")).toEqual(esperado);
+    const veinticuatro = { codigos: ["TSM 24", "TSM 25", "TSM 26", "TSM 27"] };
+    expect(codigosDeRango("24", "27")).toEqual(veinticuatro); // sin prefijo: el TSM está implícito
+    expect(codigosDeRango("24", "27", "TSM")).toEqual(veinticuatro);
+    expect(codigosDeRango("24", "27", "N-")).toEqual({ codigos: ["N 24", "N 25", "N 26", "N 27"] });
     expect(codigosDeRango("8", "11", "TSM")).toEqual({ codigos: ["TSM 8", "TSM 9", "TSM 10", "TSM 11"] });
   });
 
@@ -136,7 +140,7 @@ describe("disposicionDeCamion", () => {
 describe("planearCompra", () => {
   it("una cubierta por código, y las sin código quedan con null", () => {
     const r = planearCompra({ modelo_id: 2, fecha: "2026-12-05", proveedor: " Michelin ", codigos: ["1001", "", "1003"] });
-    expect(r.map((c) => c.codigo)).toEqual(["1001", null, "1003"]);
+    expect(r.map((c) => c.codigo)).toEqual(["TSM 1001", null, "TSM 1003"]);
     expect(r[0]).toMatchObject({ modelo_id: 2, estado: "stock_nueva", proveedor: "Michelin", comprada_el: "2026-12-05" });
   });
 
