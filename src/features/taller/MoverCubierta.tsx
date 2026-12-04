@@ -312,7 +312,7 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
                 <span className="label">Km de {vehiculo.patente}</span>
                 <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={km} onChange={(e) => setKm(e.target.value.replace(/[^\d.,]/g, ""))} />
                 <span className="mt-1 block text-xs text-ink/55">
-                  Del tacógrafo: {vehiculo.km.toLocaleString("es-UY")} · lectura del {fmtDate(vehiculo.lectura)}. Se puede corregir.
+                  Poné el km real del trabajo; el sugerido es el último que tiene el sistema ({vehiculo.km.toLocaleString("es-UY")}, lectura del {fmtDate(vehiculo.lectura)}). El tacógrafo puede estar corrido hasta 1.000 km.
                 </span>
               </label>
               <label className="block sm:col-span-2">
