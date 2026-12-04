@@ -33,6 +33,11 @@ export function TabMantenimiento({ vehiculo }: { vehiculo: Vehiculo }) {
         actual={seccion}
         onElegir={elegir}
       />
+      <p data-aviso-de-ejemplo className="border border-st-amberBd bg-st-amberBg px-3 py-1.5 text-xs text-st-amberTx">
+        {seccion === "ejes"
+          ? "Las cubiertas son de verdad. Los frenos y rodaje todavía son datos de ejemplo: lo que cargues ahí no se guarda en el sistema."
+          : "Los componentes todavía son datos de ejemplo: lo que cargues ahí no se guarda en el sistema."}
+      </p>
       {seccion === "ejes" ? <TabEjes vehiculo={vehiculo} /> : componente && <SeccionDeComponente vehiculo={vehiculo} componente={componente} />}
     </div>
   );

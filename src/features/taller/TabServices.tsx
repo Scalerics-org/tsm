@@ -53,7 +53,7 @@ export function BotonNuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
 
 export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
   const ultimo = ultimoService(vehiculo);
-  const orden = [...vehiculo.services].sort((a, b) => b.km - a.km);
+  const orden = [...vehiculo.services].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.km - a.km);
   const prox = ultimo ? proximoService(vehiculo, hoyEnUruguay()) : null;
   const desdeUltimo = ultimo ? vehiculo.km - ultimo.km : 0;
   const avance = ultimo && vehiculo.cadaService ? Math.min(1, desdeUltimo / vehiculo.cadaService) : 0;

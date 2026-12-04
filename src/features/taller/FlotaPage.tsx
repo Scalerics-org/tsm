@@ -52,6 +52,26 @@ export function FlotaPage() {
 
       {esMecanico && <VencimientosCard sinFichaDeChofer />}
 
+      {todas.some((f) => f.prox?.estado === "rojo") && (
+        <section data-services-en-rojo role="alert" className="border border-st-redBd bg-st-redBg px-4 py-3">
+          <b className="block text-sm text-st-redTx">Con el service vencido o a menos de {UMBRAL_ROJO_SERVICE_KM.toLocaleString("es-UY")} km</b>
+          <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {todas
+              .filter((f) => f.prox?.estado === "rojo")
+              .map((f) => (
+                <li key={f.v.patente}>
+                  <Link to={`/panel/taller/${enLaDireccion(f.v.patente)}`} className="font-semibold text-st-redTx underline">
+                    {f.v.patente}
+                  </Link>{" "}
+                  <span className="text-ink/70">
+                    {f.prox && f.prox.faltan > 0 ? `faltan ${f.prox.faltan.toLocaleString("es-UY")} ${f.v.unidad}` : "pasado"}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
+
       <div className="space-y-3">
         <label className="block max-w-sm">
           <span className="label">Buscar por matrícula</span>

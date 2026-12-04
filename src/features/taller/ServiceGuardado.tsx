@@ -1,4 +1,9 @@
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { mensajeDe } from "../../lib/api";
+import { usePuedeCargarTaller } from "../../lib/auth";
+import { borrarServiceDeLaBase, useServices } from "./services-api";
+import { fmtCantidad, nombreDeInsumo } from "@shared/taller/insumos";
 import { Corners } from "../../components/ui";
 import { fmtDate } from "../../lib/format";
 import { enLaDireccion } from "./datos";
@@ -11,6 +16,10 @@ import { fmtUso, type ItemHecho, type Vehiculo } from "@shared/taller/tipos";
 export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { insumos } = useServices();
+  const puede = usePuedeCargarTaller();
+  const [error, setError] = useState("");
   const s = vehiculo.services.find((x) => x.id === id);
   const volver = `/panel/taller/${enLaDireccion(vehiculo.patente)}?tab=services`;
   if (!s) {
@@ -18,7 +27,7 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
       <div className="panel p-5">
         <Corners />
         <p className="text-sm text-ink/65">
-          No encuentro ese service. Los que se cargan en la maqueta se pierden al recargar la página.
+          No encuentro ese service. Puede que lo hayan borrado: recargá la página.
         </p>
         <Link to={volver} className="mt-3 inline-block text-sm text-brand-700 hover:underline">
           ← Volver a los services
@@ -33,8 +42,8 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
     <div className="space-y-5">
       {params.get("guardado") === "1" && (
         <div role="status" className="border border-st-greenBd bg-st-greenBg px-4 py-3 text-sm text-st-greenTx">
-          <b>Service guardado.</b> En esta maqueta queda hasta que se recargue la página; en el sistema real queda en el historial del
-          vehículo.
+          <b>Service guardado.</b> Queda en el historial del vehículo.
+          {params.get("avisos") && <span className="mt-1 block text-st-amberTx">{params.get("avisos")}</span>}
         </div>
       )}
       <div>
@@ -44,6 +53,7 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <CodigoPill tipos={s.tipos} />
           <h2 className="font-cond text-3xl leading-none">{fmtDate(s.fecha)}</h2>
+          {s.cargaInicial && <span className="border border-ink/25 px-2 py-0.5 font-cond text-xs font-semibold uppercase tracking-[0.08em] text-ink/70">Carga inicial</span>}
         </div>
         <ul className="mt-2 space-y-0.5 text-sm text-ink/60">
           {s.tipos.map((t) => {
@@ -60,8 +70,8 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
       <dl className="panel grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-4 md:grid-cols-4">
         <Cabecera titulo="Fecha" valor={fmtDate(s.fecha)} />
         <Cabecera titulo={vehiculo.unidad === "h" ? "Horas" : "Km"} valor={fmtUso(vehiculo, s.km)} />
-        <Cabecera titulo="Mecánico" valor={s.mecanico} />
-        <Cabecera titulo={vehiculo.unidad === "h" ? "Operador" : "Chofer"} valor={s.chofer} />
+        <Cabecera titulo="Mecánico" valor={s.mecanico || "—"} />
+        <Cabecera titulo={vehiculo.unidad === "h" ? "Operador" : "Chofer"} valor={s.chofer || "—"} />
         <Corners />
       </dl>
 
@@ -86,7 +96,17 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
                             <span className="font-normal text-ink/55"> · {i.sujeto}</span>
                           )}
                         </div>
-                        {(i.medida || i.obs) && <div className="text-xs text-ink/60">{[i.medida, i.obs].filter(Boolean).join(" · ")}</div>}
+                        {(i.medida || i.obs || i.insumoId) && (
+                          <div className="text-xs text-ink/60">
+                            {[
+                              i.medida,
+                              i.insumoId != null && insumos.find((x) => x.id === i.insumoId) ? `${nombreDeInsumo(insumos.find((x) => x.id === i.insumoId)!)} · ${fmtCantidad(i.cantidad ?? 0, insumos.find((x) => x.id === i.insumoId)!.unidad)}` : "",
+                              i.obs,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        )}
                       </div>
                       <Accion accion={i.accion} />
                     </li>
@@ -97,6 +117,27 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
           </div>
         )}
       </section>
+      {puede && s.dbId != null && s.version != null && (
+        <div>
+          <button
+            type="button"
+            data-borrar-service
+            className="btn btn-secondary min-h-[44px]"
+            onClick={async () => {
+              if (!window.confirm("¿Borrar este service? Lo que gastó vuelve al stock.")) return;
+              try {
+                await borrarServiceDeLaBase(s.dbId as number, s.version as number);
+                navigate(volver);
+              } catch (e) {
+                setError(mensajeDe(e, "No se pudo borrar el service."));
+              }
+            }}
+          >
+            Borrar service
+          </button>
+          {error && <p role="alert" className="mt-2 text-sm text-st-redTx">{error}</p>}
+        </div>
+      )}
     </div>
   );
 }

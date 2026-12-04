@@ -8,16 +8,16 @@ import { StockPage } from "../src/features/taller/StockPage";
 const rol = vi.hoisted(() => ({ soloMirar: false }));
 vi.mock("../src/lib/auth", () => ({ usePuedeCargarTaller: () => !rol.soloMirar }));
 
-// Los hooks del store usan useSyncExternalStore, que no se puede renderizar en el servidor. Acá se leen datos de ejemplo fijos;
-// el resto de los módulos (las acciones) queda como está. Las cubiertas vienen de la base: acá, un stock de ejemplo.
-vi.mock("../src/features/taller/servicio", async (importarOriginal) => {
-  const original = await importarOriginal<typeof import("../src/features/taller/servicio")>();
-  const { ACEITES_DE_EJEMPLO, FILTROS_DE_EJEMPLO } = await import("../src/features/taller/datos-extra");
-  return {
-    ...original,
-    useAceites: () => ACEITES_DE_EJEMPLO,
-    useFiltros: () => FILTROS_DE_EJEMPLO,
-  };
+// Los hooks del store usan useSyncExternalStore (y la base): acá se leen insumos de ejemplo fijos. Las cubiertas, un stock de ejemplo.
+vi.mock("../src/features/taller/services-api", async (importarOriginal) => {
+  const original = await importarOriginal<typeof import("../src/features/taller/services-api")>();
+  const insumos = [
+    { id: 1, clase: "filtro", tipo: "aceite_motor", marca: "Mann", modelo: "LF3000", unidad: "u", activo: true, existencia: 7 },
+    { id: 2, clase: "filtro", tipo: "cabina", marca: "", modelo: "CU 2442", unidad: "u", activo: true, existencia: -1 },
+    { id: 3, clase: "aceite", tipo: "motor", marca: "Shell", modelo: "15W40", unidad: "L", activo: true, existencia: 120 },
+    { id: 4, clase: "aceite", tipo: "caja_diferencial", marca: "", modelo: "80W90", unidad: "L", activo: true, existencia: 30 },
+  ];
+  return { ...original, useServices: () => ({ listo: true, error: null, services: [], insumos, mecanicos: [], asignaciones: [] }) };
 });
 vi.mock("../src/features/taller/cubiertas-api", async (importarOriginal) => {
   const original = await importarOriginal<typeof import("../src/features/taller/cubiertas-api")>();
@@ -50,16 +50,18 @@ describe("Stock: una pestaña por vez", () => {
   it("tab=aceites muestra cada tipo de aceite con sus movimientos, y no los filtros", () => {
     const html = renderizar("?tab=aceites");
     expect(html).toContain("Aceite de motor");
-    expect(html).toContain("Líquido de caja y diferencial");
-    expect(html).toContain("Movimientos");
+    expect(html).toContain("Aceite de caja y diferencial");
+    expect(html).toContain("15W40");
+    expect(html).toContain(">historial<");
     expect(html).not.toContain("LF3000");
   });
 
   it("tab=filtros muestra cada modelo con su tipo, y no los aceites", () => {
     const html = renderizar("?tab=filtros");
     expect(html).toContain("LF3000");
-    expect(html).toContain("aceite de motor");
-    expect(html).not.toContain("Líquido de caja y diferencial");
+    expect(html).toContain("Filtro de aceite");
+    expect(html).toContain("En negativo");
+    expect(html).not.toContain("80W90");
   });
 
   it("un tab que no existe abre Cubiertas", () => {
@@ -73,16 +75,16 @@ describe("Stock: el lector sólo mira", () => {
     for (const query of ["", "?tab=aceites", "?tab=filtros"]) {
       const html = renderizar(query);
       expect(html).not.toContain("+ Agregar");
-      expect(html).not.toContain(">Comprar<");
-      expect(html).not.toContain(">Editar<");
-      expect(html).not.toContain(">Eliminar<");
+      expect(html).not.toContain(">compra<");
+      expect(html).not.toContain(">ajuste<");
+      expect(html).not.toContain("Dar de baja");
     }
   });
 
   it("el que escribe sí los ve", () => {
     const html = renderizar("?tab=filtros");
     expect(html).toContain("+ Agregar");
-    expect(html).toContain(">Comprar<");
-    expect(html).toContain(">Eliminar<");
+    expect(html).toContain(">compra<");
+    expect(html).toContain("Dar de baja");
   });
 });

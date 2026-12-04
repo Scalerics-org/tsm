@@ -270,6 +270,9 @@ function TruckForm({
   const [f, setF] = useState(initial);
   // El tipo de vehículo del Taller (sus ejes y posiciones de cubierta). "" = todavía no se eligió: se deduce del texto del Tipo.
   const [tipoTaller, setTipoTaller] = useState(initial.disposicion_taller ?? "");
+  // Cada cuántos km toca el service de este camión. Vacío = el de su tipo de vehículo (25.000 grandes, 15.000 chicos).
+  const intervaloInicial = (initial as { intervalo_service_km?: number | null }).intervalo_service_km;
+  const [intervalo, setIntervalo] = useState(intervaloInicial != null ? String(intervaloInicial) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -315,6 +318,13 @@ function TruckForm({
           await api.put(`/trucks/${guardado.id}/disposicion`, { disposicion_taller: tipoTaller || null });
         } catch (errTipo) {
           throw new Error(`El camión se guardó, pero no el tipo para el Taller: ${mensajeDe(errTipo, "no se pudo guardar")}`);
+        }
+      }
+      if (claseDe(f) !== CLASE_VEHICULO.MONTACARGAS && intervalo !== (intervaloInicial != null ? String(intervaloInicial) : "")) {
+        try {
+          await api.put(`/trucks/${guardado.id}/intervalo-service`, { intervalo_service_km: intervalo.trim() ? Number(intervalo) : null });
+        } catch (errInt) {
+          throw new Error(`El camión se guardó, pero no el intervalo de service: ${mensajeDe(errInt, "no se pudo guardar")}`);
         }
       }
       // Si la lista no cargó no se toca: guardarla vacía le cambiaría los viajes sin que nadie lo pidiera.
@@ -379,6 +389,12 @@ function TruckForm({
               ))}
             </select>
             {!tipoTaller && <span className="mt-1 block text-xs font-semibold text-st-amberTx">A confirmar: se deduce del texto de «Tipo».</span>}
+          </Field>
+        )}
+        {claseDe(f) !== CLASE_VEHICULO.MONTACARGAS && (
+          <Field label="Service cada (km)">
+            <input type="number" min={1000} step={1000} className="input" value={intervalo} onChange={(e) => setIntervalo(e.target.value)} placeholder="El de su tipo de vehículo" data-intervalo-service />
+            <span className="mt-1 block text-xs text-ink/55">Opcional: si lo dejás vacío se usa el de su tipo (25.000 los grandes, 15.000 los chicos).</span>
           </Field>
         )}
         {/* Odómetro y rendimiento son de lo que anda en ruta: un remolque no tiene ni uno ni otro. */}

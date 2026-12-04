@@ -1,5 +1,5 @@
 import { Link, NavLink, Navigate, Route, Routes, useParams, useSearchParams } from "react-router-dom";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { VEHICULOS } from "./datos";
 import { FlotaProvider, useFlota } from "./FlotaReal";
 import { buscarVehiculo } from "./flota-real";
@@ -8,7 +8,10 @@ import { fmtDate } from "../../lib/format";
 import { NuevoService } from "./NuevoService";
 import { ServiceGuardado } from "./ServiceGuardado";
 import { TabHistorial } from "./TabHistorial";
-import { useAvisoDeDescarte, useConServicios, useCuantoSeCargo, volverALosDatosDeEjemplo } from "./servicio";
+import { useAvisoDeDescarte, useConServicios } from "./servicio";
+import { ImportarDeLaMaqueta } from "./ImportarDeLaMaqueta";
+import { MecanicosPage } from "./MecanicosPage";
+import { InsumosDelCamion } from "./InsumosDelCamion";
 import { FlotaPage } from "./FlotaPage";
 import { TabMantenimiento } from "./TabMantenimiento";
 import { TabServices } from "./TabServices";
@@ -18,7 +21,8 @@ import { pestanaDeLaUrl, type Pestana } from "./ubicacion";
 import { fmtUso, type Vehiculo } from "@shared/taller/tipos";
 
 /**
- * MAQUETA del módulo de Taller: navegable, con datos de ejemplo y sin base de datos ni API. Vive dentro del panel
+ * El módulo de Taller. Cubiertas, services, insumos y mecánicos son de verdad (están en la base); sólo los componentes y los frenos y rodaje
+ * siguen siendo datos de ejemplo (ver el aviso en esas pantallas). Vive dentro del panel
  * de oficina (/panel/taller, sólo admin y encargado) y usa el menú y la cabecera del panel: acá sólo hay un
  * sub-menú (Flota, Stock) y la banda que avisa que es de ejemplo.
  */
@@ -31,6 +35,7 @@ export function TallerMaqueta() {
           {[
             ["/panel/taller", "Flota", true],
             ["/panel/taller/stock", "Stock", false],
+            ["/panel/taller/mecanicos", "Mecánicos", false],
           ].map(([to, texto, exacto]) => (
             <NavLink
               key={String(to)}
@@ -46,16 +51,14 @@ export function TallerMaqueta() {
             </NavLink>
           ))}
         </nav>
-        <span className="ml-auto border border-st-amberBd bg-st-amberBg px-2.5 py-1 font-cond text-[11px] font-semibold uppercase tracking-[0.12em] text-st-amberTx">
-          Maqueta
-        </span>
       </div>
       <AvisoDeDescarte />
-      <BandaDeMaqueta />
       <FlotaProvider>
+      <ImportarDeLaMaqueta />
       <Routes>
         <Route index element={<FlotaPage />} />
         <Route path="stock" element={<StockPage />} />
+        <Route path="mecanicos" element={<MecanicosPage />} />
         <Route path=":patente" element={<FichaDelVehiculo />} />
         <Route path=":patente/nuevo-service" element={<EnElVehiculo>{(v) => <NuevoService vehiculo={v} />}</EnElVehiculo>} />
         <Route path=":patente/service/:id" element={<EnElVehiculo>{(v) => <ServiceGuardado vehiculo={v} />}</EnElVehiculo>} />
@@ -131,64 +134,15 @@ function FichaDelVehiculo() {
       <Solapas etiqueta="Secciones del taller" opciones={PESTANAS} actual={pestana} onElegir={ir} />
 
       {pestana === "services" ? (
-        <TabServices vehiculo={vehiculo} />
+        <div className="space-y-5">
+          <TabServices vehiculo={vehiculo} />
+          <InsumosDelCamion vehiculo={vehiculo} />
+        </div>
       ) : pestana === "mantenimiento" ? (
         <TabMantenimiento vehiculo={vehiculo} />
       ) : (
         <TabHistorial vehiculo={vehiculo} />
       )}
-    </div>
-  );
-}
-
-/**
- * La banda amarilla de arriba: avisa que es una maqueta con datos de ejemplo y que lo que se cargue queda sólo en este
- * navegador (no en un servidor), y ofrece volver a los datos de ejemplo. Borrar pide una confirmación en la misma banda.
- */
-function BandaDeMaqueta() {
-  const cargados = useCuantoSeCargo();
-  const [confirmando, setConfirmando] = useState(false);
-  return (
-    <div className="border border-st-amberBd bg-st-amberBg">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
-        <p className="min-w-0 flex-1 basis-80 text-xs leading-snug text-st-amberTx">
-          <b>Las cubiertas ya son de verdad:</b> se guardan en el sistema y las ven todos. Los camiones y acoplados son los de la base (los que
-          cargaste en Camiones), con sus km. <b>Los services y el stock de aceites y filtros siguen siendo una maqueta</b>: lo que cargues ahí queda{" "}
-          <b>sólo en este navegador</b>, no se manda a ningún servidor y en otro navegador no está.
-        </p>
-        {confirmando ? (
-          <span className="flex items-center gap-2" role="alert">
-            <span className="text-xs font-semibold text-st-amberTx">¿Borrar los services y el stock de la maqueta? Las cubiertas no se tocan.</span>
-            <button
-              type="button"
-              data-confirmar-borrado
-              onClick={() => {
-                volverALosDatosDeEjemplo();
-                setConfirmando(false);
-              }}
-              className="min-h-[44px] border border-st-redDot bg-st-redDot px-3 font-cond text-[12px] font-semibold uppercase tracking-[0.06em] text-bg"
-            >
-              Sí, borrar
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmando(false)}
-              className="min-h-[44px] border border-st-amberBd bg-white px-3 font-cond text-[12px] font-semibold uppercase tracking-[0.06em] text-st-amberTx"
-            >
-              No
-            </button>
-          </span>
-        ) : (
-          <button
-            type="button"
-            data-volver-a-ejemplo
-            onClick={() => setConfirmando(true)}
-            className="min-h-[44px] border border-st-amberBd bg-white px-3 font-cond text-[12px] font-semibold uppercase tracking-[0.06em] text-st-amberTx hover:bg-st-amberBg"
-          >
-            Borrar lo cargado en la maqueta{cargados > 0 ? ` (${cargados})` : ""}
-          </button>
-        )}
-      </div>
     </div>
   );
 }

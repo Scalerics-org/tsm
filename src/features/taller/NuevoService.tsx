@@ -2,18 +2,21 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Corners } from "../../components/ui";
 import { fmtDate } from "../../lib/format";
-import { MECANICOS, enLaDireccion } from "./datos";
+import { enLaDireccion } from "./datos";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { useFlota } from "./FlotaReal";
 import { posiciones } from "@shared/taller/disposicion";
-import { TIPOS_DEL_EJEMPLO, guardarService, idDeService, marcasDeEjemplo, useAceites, useFiltros } from "./servicio";
-import { claveDeItem, consumosDeMarcas, itemsDeMarcas, marcaNueva, marcadosEn, marcaDeCubierta, marcasSegunTipos, seccionesDeService, type ItemCatalogo, type Marcas, type SeccionDeService } from "@shared/taller/servicio";
+import { TIPOS_DEL_EJEMPLO, marcasDeEjemplo } from "./servicio";
+import { crearMecanico, crearServiceEnLaBase, insumoDeLaPieza, useServices } from "./services-api";
+import { mensajeDe } from "../../lib/api";
+import { claveDeItem, itemsDeMarcas, marcaNueva, marcadosEn, marcaDeCubierta, marcasSegunTipos, seccionesDeService, type ItemCatalogo, type Marcas, type SeccionDeService } from "@shared/taller/servicio";
 import { Accion, TEXTO_ACCION } from "./TabHistorial";
 import { CodigoPill } from "./TabServices";
-import { DescuentoDeStock } from "./DescuentoDeStock";
-import { faltantes } from "@shared/taller/stock-consumibles";
+import { DescuentoDeInsumo } from "./DescuentoDeInsumo";
+import { numeroDeCantidad } from "@shared/taller/stock-consumibles";
+import { fmtCantidad, nombreDeInsumo } from "@shared/taller/insumos";
 import type { AccionHecha, TipoService, Vehiculo } from "@shared/taller/tipos";
-import { EXPLICACION_OTRO, NOMBRE_OTRO, SECCION, contenidoDeTipo, descripcionDeTipo, flujoDeCubiertas, tiposDisponibles } from "@shared/taller/tipos-de-service";
+import { EXPLICACION_OTRO, NOMBRE_OTRO, SECCION, contenidoDeTipo, itemsDeLosTipos, descripcionDeTipo, flujoDeCubiertas, tiposDisponibles } from "@shared/taller/tipos-de-service";
 
 const ACCIONES: AccionHecha[] = ["reparado", "nuevo", "revisado"];
 
@@ -28,7 +31,12 @@ interface Datos {
   km: string;
   mecanico: string;
   chofer: string;
+  /** Es el último service que el camión tenía antes del sistema: se guarda con su fecha y km viejos y no descuenta stock. */
+  cargaInicial: boolean;
 }
+
+const esDeInsumo = (seccion: string) => seccion === SECCION.filtros || seccion === SECCION.liquidos;
+const mismoNombre = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * "Nuevo service": Raúl marca lo que hizo, recorriendo las secciones, y en cada ítem carga lo que corresponde.
@@ -56,17 +64,38 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
   const [datos, setDatos] = useState<Datos>({
     fecha: hoyEnUruguay(),
     km: String(vehiculo.km),
-    mecanico: MECANICOS[0],
+    mecanico: "",
     chofer: vehiculo.choferAsignado,
+    cargaInicial: false,
   });
+  const [sumarMecanico, setSumarMecanico] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [errorAlGuardar, setErrorAlGuardar] = useState("");
+  const { mecanicos, insumos } = useServices();
+  const { choferesConId } = useFlota();
   const esDemo = params.get("demo") === "1";
   const [tipos, setTipos] = useState<TipoService[]>(() => (esDemo ? TIPOS_DEL_EJEMPLO.filter((t) => tiposDisponibles(vehiculo).some((d) => d.codigo === t)) : []));
   const [marcas, setMarcas] = useState<Marcas>(() => (esDemo ? marcasDeEjemplo(vehiculo, secciones) : {}));
   const [abierta, setAbierta] = useState<string | null>(params.get("seccion") ?? (esDemo ? "filtros" : secciones[0]?.id ?? null));
 
   /** Lo que se marca solo al elegir los tipos: sus ítems de filtros y líquidos. Los de cubiertas se marcan a mano, por posición. */
+  /** A las marcas nuevas de filtros y líquidos les pone el insumo que tiene asignado el camión (se puede cambiar). */
+  const preasignar = (nuevas: Marcas, antes: Marcas): Marcas => {
+    const resultado = { ...nuevas };
+    for (const sec of secciones) {
+      if (!esDeInsumo(sec.nombre)) continue;
+      for (const g of sec.grupos)
+        for (const it of g.items) {
+          const clave = claveDeItem(sec.nombre, it);
+          if (!resultado[clave] || antes[clave] || resultado[clave].desdeStock) continue;
+          const insumo = insumoDeLaPieza(it.pieza, vehiculo.id);
+          if (insumo) resultado[clave] = { ...resultado[clave], desdeStock: String(insumo.id) };
+        }
+    }
+    return resultado;
+  };
   const cambiarTipos = (nuevos: TipoService[]) => {
-    setMarcas((m) => marcasSegunTipos(secciones, tipos, nuevos, m));
+    setMarcas((m) => preasignar(marcasSegunTipos(secciones, tipos, nuevos, m), m));
     setTipos(nuevos);
     const f = flujoDeCubiertas(nuevos);
     const cubiertas = secciones.find((s) => s.nombre === "Cubiertas");
@@ -80,21 +109,42 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
 
   const cambiarDato = (parcial: Partial<Datos>) => setDatos((d) => ({ ...d, ...parcial }));
   const kmNumero = Number(datos.km.replace(",", "."));
-  const faltan = [
-    tipos.length === 0 && "el tipo de service",
-    !datos.fecha && "la fecha",
-    !(kmNumero > 0) && (vehiculo.unidad === "h" ? "las horas" : "los km"),
-    !datos.mecanico.trim() && "el mecánico",
-    !datos.chofer.trim() && (vehiculo.unidad === "h" ? "el operador" : "el chofer"),
-  ].filter(Boolean) as string[];
+  const faltan = [!datos.fecha && "la fecha", !(kmNumero >= 0) || datos.km.trim() === "" ? (vehiculo.unidad === "h" ? "las horas" : "los km") : false].filter(Boolean) as string[];
 
   const items = useMemo(() => itemsDeMarcas(secciones, marcas), [secciones, marcas]);
   const marcadas = items.length;
-  // Lo que el service saca del depósito: sólo lo que se marcó con un ítem del stock elegido. Opcional: si no hay, no sale nada.
-  const aceites = useAceites();
-  const filtros = useFiltros();
-  const consumos = useMemo(() => consumosDeMarcas(secciones, marcas, aceites, filtros), [secciones, marcas, aceites, filtros]);
-  const sinStock = useMemo(() => faltantes([...aceites, ...filtros], consumos), [aceites, filtros, consumos]);
+  // Lo que el service manda a la base: cada ítem marcado, con el insumo que se usó y cuánto (si es de filtros o líquidos).
+  const paraLaBase = useMemo(() => {
+    const salida: { item: ReturnType<typeof itemsDeMarcas>[number]; insumo_id: number | null; cantidad: number | null; fuera_del_tipo: boolean }[] = [];
+    const deLosTipos = itemsDeLosTipos(tipos);
+    for (const sec of secciones)
+      for (const g of sec.grupos)
+        for (const it of g.items) {
+          const m = marcas[claveDeItem(sec.nombre, it)];
+          if (!m) continue;
+          const hechos = itemsDeMarcas([{ ...sec, grupos: [{ ...g, items: [it] }] }], marcas);
+          const insumo = esDeInsumo(sec.nombre) && m.desdeStock ? insumos.find((i) => String(i.id) === m.desdeStock) : undefined;
+          const n = numeroDeCantidad(m.cantidadStock);
+          hechos.forEach((h, k) =>
+            salida.push({
+              item: h,
+              insumo_id: k === 0 && insumo ? insumo.id : null,
+              cantidad: k === 0 && insumo ? (n > 0 ? n : insumo.unidad === "u" ? 1 : null) : null,
+              fuera_del_tipo: k === 0 && esDeInsumo(sec.nombre) && !deLosTipos.some((d) => d.seccion === sec.nombre && d.pieza === it.pieza),
+            }),
+          );
+        }
+    return salida;
+  }, [secciones, marcas, insumos, tipos]);
+  const usos = paraLaBase.filter((x) => x.insumo_id != null);
+  const litrosSinDecir = usos.filter((x) => x.cantidad == null);
+  const sinStock = useMemo(() => {
+    const pedido = new Map<number, number>();
+    for (const u of usos) pedido.set(u.insumo_id as number, (pedido.get(u.insumo_id as number) ?? 0) + (u.cantidad ?? 0));
+    return [...pedido]
+      .map(([id, p]) => ({ insumo: insumos.find((i) => i.id === id), pedido: p }))
+      .filter((x) => x.insumo && x.insumo.existencia - x.pedido < 0 && !datos.cargaInicial);
+  }, [usos, insumos, datos.cargaInicial]);
 
   const marcar = (clave: string, on: boolean) =>
     setMarcas((m) => {
@@ -102,32 +152,57 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
       if (!on) return resto;
       const it = catalogo.get(clave);
       if (it?.conCodigo) return { ...resto, [clave]: marcaDeCubierta(tipos) };
-      return { ...resto, [clave]: marcaNueva(it?.accionPorDefecto ? { accion: it.accionPorDefecto } : {}) };
+      return preasignar({ ...resto, [clave]: marcaNueva(it?.accionPorDefecto ? { accion: it.accionPorDefecto } : {}) }, m);
     });
   const cambiarMarca = (clave: string, parcial: Partial<Marcas[string]>) => setMarcas((m) => ({ ...m, [clave]: { ...m[clave], ...parcial } }));
 
-  function guardar() {
-    const id = idDeService(vehiculo.patente);
-    guardarService(
-      vehiculo,
-      {
-        id,
-        tipos,
+  async function guardar() {
+    if (vehiculo.id == null) return;
+    setGuardando(true);
+    setErrorAlGuardar("");
+    try {
+      const nombreMecanico = datos.mecanico.trim();
+      let mecanico = mecanicos.find((m) => mismoNombre(m.nombre, nombreMecanico));
+      if (!mecanico && nombreMecanico && sumarMecanico) mecanico = await crearMecanico(nombreMecanico);
+      const nombreChofer = datos.chofer.trim();
+      const chofer = choferesConId.find((c) => mismoNombre(c.name, nombreChofer));
+      const r = await crearServiceEnLaBase({
+        truck_id: vehiculo.id,
         fecha: datos.fecha,
         km: kmNumero,
-        chofer: datos.chofer.trim(),
-        mecanico: datos.mecanico.trim(),
-        obs: "",
-        items,
-      },
-      consumos,
-    );
-    navigate(`/panel/taller/${enLaDireccion(vehiculo.patente)}/service/${id}?guardado=1`);
+        tipos,
+        mecanico_id: mecanico?.id ?? null,
+        mecanico_texto: mecanico ? "" : nombreMecanico,
+        driver_id: chofer?.id ?? null,
+        chofer_texto: chofer ? "" : nombreChofer,
+        es_carga_inicial: datos.cargaInicial,
+        items: paraLaBase.map((x) => ({
+          seccion: x.item.seccion,
+          sujeto: x.item.sujeto,
+          pieza: x.item.pieza,
+          accion: x.item.accion,
+          medida: x.item.medida,
+          obs: x.item.obs,
+          insumo_id: x.insumo_id,
+          cantidad: x.cantidad,
+          fuera_del_tipo: x.fuera_del_tipo,
+        })),
+      });
+      navigate(`/panel/taller/${enLaDireccion(vehiculo.patente)}/service/db-${r.id}?guardado=1${r.avisos.length ? `&avisos=${encodeURIComponent(r.avisos.join(" | "))}` : ""}`);
+    } catch (e) {
+      setErrorAlGuardar(mensajeDe(e, "No se pudo guardar el service."));
+      setGuardando(false);
+    }
   }
 
   return (
     <CtxCubiertas.Provider value={contexto}>
     <div className="space-y-5 pb-24">
+      {vehiculo.id == null && (
+        <p role="alert" className="border border-st-amberBd bg-st-amberBg px-4 py-3 text-sm text-st-amberTx">
+          Este vehículo es de ejemplo (no está en Camiones): no se puede guardar un service real.
+        </p>
+      )}
       <div>
         <Link to={`/panel/taller/${enLaDireccion(vehiculo.patente)}?tab=services`} className="font-cond text-xs font-semibold uppercase tracking-[0.12em] text-brand-700">
           ← Cancelar
@@ -160,7 +235,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
       </ol>
 
       {paso === 1 && (
-        <PasoDatos vehiculo={vehiculo} datos={datos} tipos={tipos} onTipos={cambiarTipos} onCambio={cambiarDato} faltan={faltan} onSiguiente={() => irA(2)} />
+        <PasoDatos vehiculo={vehiculo} datos={datos} tipos={tipos} onTipos={cambiarTipos} onCambio={cambiarDato} faltan={faltan} onSiguiente={() => irA(2)} sumarMecanico={sumarMecanico} onSumar={setSumarMecanico} />
       )}
 
       {paso === 2 && (
@@ -175,6 +250,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
           marcadas={marcadas}
           onRevisar={() => irA(3)}
           onAtras={() => irA(1)}
+          onOtroCambio={() => setAbierta(secciones.find((x) => x.nombre === SECCION.filtros)?.id ?? null)}
         />
       )}
 
@@ -185,8 +261,8 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
             <Resumen titulo="Tipos" valor={<CodigoPill tipos={tipos} />} />
             <Resumen titulo="Fecha" valor={fmtDate(datos.fecha)} />
             <Resumen titulo={vehiculo.unidad === "h" ? "Horas" : "Km"} valor={`${kmNumero.toLocaleString("es-UY")} ${vehiculo.unidad}`} />
-            <Resumen titulo="Mecánico" valor={datos.mecanico} />
-            <Resumen titulo={vehiculo.unidad === "h" ? "Operador" : "Chofer"} valor={datos.chofer} />
+            <Resumen titulo="Mecánico" valor={datos.mecanico.trim() || "—"} />
+            <Resumen titulo={vehiculo.unidad === "h" ? "Operador" : "Chofer"} valor={datos.chofer.trim() || "—"} />
           </div>
 
           <ul className="space-y-0.5 text-xs text-ink/60">
@@ -205,7 +281,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
           </h3>
           {marcadas === 0 ? (
             <p className="border border-st-amberBd bg-st-amberBg px-4 py-3 text-sm text-st-amberTx">
-              No marcaste nada todavía. Un service guarda sólo lo que se marca: volvé y marcá lo que se hizo.
+              {tipos.length > 0 ? "No marcaste ítems: se guarda solo con el tipo de service." : "No marcaste nada todavía. Un service guarda sólo lo que se marca: volvé y marcá lo que se hizo."}
             </p>
           ) : (
             <ul className="panel divide-y divide-ink/10">
@@ -224,13 +300,33 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
             </ul>
           )}
 
+          {datos.cargaInicial ? (
+            <p className="border border-ink/15 bg-surface/60 px-4 py-2 text-sm text-ink/70">Es una carga inicial: no se descuenta nada del stock.</p>
+          ) : (
+            usos.length > 0 && (
+              <div data-descuento-stock className="panel px-4 py-3 text-sm">
+                <b className="block">Se descuenta del stock</b>
+                <ul className="mt-1 list-disc pl-5">
+                  {usos.map((u, k) => {
+                    const i = insumos.find((x) => x.id === u.insumo_id);
+                    return (
+                      <li key={k}>
+                        {i ? `${nombreDeInsumo(i)} (${u.item.pieza})` : u.item.pieza}: {i && u.cantidad != null ? fmtCantidad(u.cantidad, i.unidad) : "falta decir cuántos"}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )
+          )}
+
           {sinStock.length > 0 && (
             <div role="alert" className="border border-st-redBd bg-st-redBg px-4 py-3 text-sm text-st-redTx">
               <b className="block">No alcanza el stock, pero se puede guardar igual.</b>
               <ul className="mt-1 list-disc pl-5">
                 {sinStock.map((f) => (
-                  <li key={f.itemId}>
-                    {f.nombre}: quedan {f.disponible.toLocaleString("es-UY")} y se piden {f.pedido.toLocaleString("es-UY")}. Va a quedar en negativo.
+                  <li key={f.insumo!.id}>
+                    {nombreDeInsumo(f.insumo!)}: quedan {fmtCantidad(f.insumo!.existencia, f.insumo!.unidad)} y se piden {fmtCantidad(f.pedido, f.insumo!.unidad)}. Va a quedar en negativo.
                   </li>
                 ))}
               </ul>
@@ -242,10 +338,22 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
             <button type="button" onClick={() => irA(2)} className="btn btn-secondary min-h-[44px]">
               ← Seguir marcando
             </button>
-            <button type="button" data-guardar onClick={guardar} disabled={marcadas === 0} className="btn btn-primary min-h-[44px]">
-              Guardar service
+            <button
+              type="button"
+              data-guardar
+              onClick={() => void guardar()}
+              disabled={(marcadas === 0 && tipos.length === 0) || litrosSinDecir.length > 0 || guardando || vehiculo.id == null}
+              className="btn btn-primary min-h-[44px]"
+            >
+              {guardando ? "Guardando…" : "Guardar service"}
             </button>
           </div>
+          {litrosSinDecir.length > 0 && <p className="text-sm text-st-redTx">Falta decir cuántos litros se usaron en: {litrosSinDecir.map((u) => u.item.pieza).join(", ")}.</p>}
+          {errorAlGuardar && (
+            <p role="alert" className="border-l-4 border-l-st-redDot bg-st-redBg px-3 py-3 text-sm text-st-redTx">
+              {errorAlGuardar}
+            </p>
+          )}
         </section>
       )}
     </div>
@@ -271,7 +379,11 @@ function PasoDatos({
   onCambio,
   faltan,
   onSiguiente,
+  sumarMecanico,
+  onSumar,
 }: {
+  sumarMecanico: boolean;
+  onSumar: (on: boolean) => void;
   vehiculo: Vehiculo;
   datos: Datos;
   tipos: TipoService[];
@@ -281,6 +393,7 @@ function PasoDatos({
   onSiguiente: () => void;
 }) {
   const { choferes } = useFlota();
+  const { mecanicos } = useServices();
   const esHoras = vehiculo.unidad === "h";
   const disponibles = tiposDisponibles(vehiculo);
   const alternar = (codigo: TipoService, on: boolean) => onTipos(on ? [...tipos, codigo] : tipos.filter((t) => t !== codigo));
@@ -301,15 +414,18 @@ function PasoDatos({
             onChange={(e) => onCambio({ km: e.target.value.replace(/[^\d.,]/g, "") })}
           />
           <span className="mt-1 block text-xs text-ink/55">
-            {esHoras ? "Horímetro" : "Del tacógrafo"}: {vehiculo.km.toLocaleString("es-UY")} · lectura del {fmtDate(vehiculo.lectura)}. Se puede
-            corregir.
+            Poné el {esHoras ? "valor" : "km"} real del trabajo; el sugerido es el último que tiene el sistema ({vehiculo.km.toLocaleString("es-UY")}, lectura del{" "}
+            {fmtDate(vehiculo.lectura)}). El tacógrafo puede estar corrido hasta 1.000 km.
           </span>
         </label>
       </div>
 
       <fieldset>
         <legend className="label">Tipos de service</legend>
-        <p className="mb-2 text-xs text-ink/55">Se pueden elegir varios a la vez (por ejemplo A + D + R). En el paso siguiente vienen marcados sus ítems.</p>
+        <p className="mb-2 text-xs text-ink/55">
+          Opcional: se pueden elegir varios a la vez (A + D + R). Si no es de ningún tipo (por ejemplo, cambiar un filtro de cabina), no elijas ninguno y marcá lo que
+          hiciste en el paso siguiente.
+        </p>
         {(["motor", "cubiertas"] as const).map((grupo) => {
           const lista = disponibles.filter((t) => t.grupo === grupo);
           if (lista.length === 0) return null;
@@ -334,10 +450,19 @@ function PasoDatos({
           <span className="label">Mecánico</span>
           <input list="mecanicos" className="input min-h-[44px]" value={datos.mecanico} onChange={(e) => onCambio({ mecanico: e.target.value })} />
           <datalist id="mecanicos">
-            {MECANICOS.map((m) => (
-              <option key={m} value={m} />
-            ))}
+            {mecanicos
+              .filter((m) => m.activo === 1)
+              .map((m) => (
+                <option key={m.id} value={m.nombre} />
+              ))}
           </datalist>
+          <span className="mt-1 block text-xs text-ink/55">Opcional: de la lista, o escribí el nombre.</span>
+          {datos.mecanico.trim() && !mecanicos.some((m) => m.nombre.trim().toLowerCase() === datos.mecanico.trim().toLowerCase()) && (
+            <label className="mt-1 flex min-h-[44px] items-center gap-2 text-sm">
+              <input type="checkbox" className="h-5 w-5" checked={sumarMecanico} onChange={(e) => onSumar(e.target.checked)} />
+              Sumar a «{datos.mecanico.trim()}» a la lista de mecánicos
+            </label>
+          )}
         </label>
         <label className="block">
           <span className="label">{esHoras ? "Operador" : "Chofer que anda en el camión"}</span>
@@ -352,6 +477,14 @@ function PasoDatos({
           <span className="mt-1 block text-xs text-ink/55">Se elige de los choferes cargados, o se escribe el nombre si no está.</span>
         </label>
       </div>
+
+      <label className="flex min-h-[44px] items-start gap-3 border border-ink/[.2] bg-white px-3 py-2.5" data-carga-inicial>
+        <input type="checkbox" className="mt-1 h-5 w-5 flex-none" checked={datos.cargaInicial} onChange={(e) => onCambio({ cargaInicial: e.target.checked })} />
+        <span className="text-sm">
+          <b>Es el último service que tenía antes del sistema.</b>
+          <span className="block text-xs text-ink/55">Se guarda con su fecha y km viejos para calcular el próximo; no descuenta nada del stock.</span>
+        </span>
+      </label>
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={onSiguiente} disabled={faltan.length > 0} className="btn btn-primary min-h-[44px]">
@@ -405,7 +538,9 @@ function PasoMarcar({
   marcadas,
   onRevisar,
   onAtras,
+  onOtroCambio,
 }: {
+  onOtroCambio: () => void;
   tipos: TipoService[];
   secciones: SeccionDeService[];
   marcas: Marcas;
@@ -423,6 +558,9 @@ function PasoMarcar({
         Abrí cada sección y marcá sólo lo que se hizo. En cada ítem elegí si se reparó, se cambió por uno nuevo o sólo se revisó.
         {tipos.length > 0 && " Lo de los tipos elegidos ya viene marcado: desmarcá lo que no se hizo."}
       </p>
+      <button type="button" data-otro-cambio onClick={onOtroCambio} className="btn btn-secondary min-h-[44px]">
+        + Agregar otro cambio (un filtro o un aceite suelto)
+      </button>
       <p data-aviso-cubiertas className="border border-st-amberBd bg-st-amberBg px-4 py-2 text-sm text-st-amberTx">
         <b>El service no mueve las cubiertas.</b> Lo que marques en <b>Cubiertas</b> queda anotado en el service, pero sacar, cambiar,
         rotar o balancear una cubierta de verdad se hace desde la cubierta: <b>Mantenimiento → Cubiertas</b>, tocando la rueda.
@@ -575,9 +713,7 @@ function ItemMarcable({
               </label>
             )}
             {it.conCodigo && <DatosDeCubierta it={it} marca={marca} onCambio={(p) => onCambio(clave, p)} />}
-            {(seccion === SECCION.filtros || seccion === SECCION.liquidos) && (
-              <DescuentoDeStock clase={seccion === SECCION.liquidos ? "aceite" : "filtro"} marca={marca} onCambio={(p) => onCambio(clave, p)} />
-            )}
+            {esDeInsumo(seccion) && <DescuentoDeInsumo pieza={it.pieza} marca={marca} onCambio={(p) => onCambio(clave, p)} />}
             <label className={`block ${it.medida || it.conCodigo ? "" : "sm:col-span-2"}`}>
               <span className="label">Observaciones</span>
               <input className="input min-h-[44px]" value={marca.obs} onChange={(e) => onCambio(clave, { obs: e.target.value })} />

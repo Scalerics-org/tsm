@@ -42,12 +42,15 @@ interface Guardado {
   aceites: ItemDeStock[];
   /** Los filtros del depósito, cada modelo con sus compras y usos. */
   filtros: ItemDeStock[];
+  /** Los ids de los services de la maqueta que ya se pasaron al sistema (no se borran solos). */
+  pasados: string[];
 }
 const VACIO: Guardado = {
   services: {},
   movimientos: 0,
   aceites: ACEITES_DE_EJEMPLO,
   filtros: FILTROS_DE_EJEMPLO,
+  pasados: [],
 };
 // v5: aceites y filtros pasan a ser ítems con sus movimientos (compras y usos). Lo guardado con la forma de v4 no se lee.
 const CLAVE = "tsm-taller-maqueta-v5";
@@ -85,6 +88,7 @@ function leer(): Guardado {
       movimientos: typeof j.movimientos === "number" ? j.movimientos : 0,
       aceites: Array.isArray(j.aceites) ? j.aceites.filter(esItemDeStock) : ACEITES_DE_EJEMPLO,
       filtros: Array.isArray(j.filtros) ? j.filtros.filter(esItemDeStock) : FILTROS_DE_EJEMPLO,
+      pasados: Array.isArray(j.pasados) ? j.pasados.filter((x): x is string => typeof x === "string") : [],
     };
     // Las cubiertas pasaron a la base: lo que la maqueta tenía guardado no se migra. Se avisa una vez y se borra del navegador.
     if (CLAVES_DE_CUBIERTAS.some((k) => k in j)) {
@@ -188,6 +192,25 @@ const conServicios = (v: Vehiculo, g: Guardado): Vehiculo => {
   const nuevos = g.services[v.patente];
   return nuevos ? { ...v, services: [...nuevos, ...v.services] } : v;
 };
+
+/** Los services que la maqueta guardó en este navegador (por patente) y cuáles ya se pasaron al sistema. */
+export function useServicesDeLaMaqueta(): { porPatente: Record<string, Service[]>; pasados: string[] } {
+  const g = useSyncExternalStore(suscribir, instantanea);
+  return { porPatente: g.services, pasados: g.pasados };
+}
+
+/** Marca un service de la maqueta como pasado al sistema. Cuando no queda ninguno por pasar, recién ahí se borra lo de la maqueta. */
+export function marcarPasado(id: string): void {
+  const pasados = [...guardado.pasados, id];
+  const quedan = Object.values(guardado.services).flat().filter((s) => !pasados.includes(s.id));
+  if (quedan.length === 0) {
+    volverALosDatosDeEjemplo();
+    return;
+  }
+  guardado = { ...guardado, pasados };
+  persistir();
+  avisar();
+}
 
 /** Los services que la maqueta guardó en ESTE navegador para una patente (para pasarlos al sistema). */
 export const servicesDeLaMaqueta = (patente: string): Service[] => guardado.services[patente] ?? [];
