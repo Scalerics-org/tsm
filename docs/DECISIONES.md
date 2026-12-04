@@ -644,3 +644,46 @@ y filtros siguen en la maqueta hasta sus fases.
 - **Todavía no.** Al reemplazar una cubierta por una nueva a mano en un movimiento (no en "Poner") no se pide el precio: se corrige
   después desde Stock.
 
+
+## Taller real: services, insumos y mecánicos (migración 0064, 4/12/2026, tarjetas SCAL-77 y SCAL-78)
+
+Los services dejan de ser de la maqueta: viven en la base, con sus ítems, el stock de filtros y aceites y los mecánicos. Migración
+aditiva (`0064_taller_services.sql`): `trucks.intervalo_service_km` y las tablas `mecanicos`, `insumos`, `taller_services`,
+`taller_service_items`, `insumo_movimientos` y `camion_insumos`. Ninguna tiene clave foránea a `users` (como en cubiertas).
+
+**Los 6 pedidos de Raúl (2/12) y cómo se resolvieron**
+
+1. *Mecánicos:* hay una lista (pantalla Mecánicos); al cargar un service se elige de la lista o se deja en blanco y se escribe el nombre
+   (se puede sumar a la lista ahí mismo). Mecánico y chofer son opcionales.
+2. *Un cambio de filtro fuera de un service:* el tipo de service es opcional. Un service sin tipos que tiene al menos un ítem (por
+   ejemplo el filtro de cabina) es válido; el ítem queda con `fuera_del_tipo` cuando no es de los que trae el tipo elegido.
+3. *Fecha y km reales:* se escriben a mano, con la ayuda «poné el km real del trabajo; el sugerido es el último que tiene el sistema».
+   El servidor sólo AVISA (no frena) si el km es menor que el del último service o la fecha es futura.
+4. *Modelos de filtro:* son insumos de la base, por tipo (aceite de motor, centrífugo, trampa y cartucho de gasoil, aire, cabina, caja,
+   diferencial, APS, hidráulico), con marca y modelo, igual que los modelos de cubierta.
+5. *Filtro asignado a la patente:* `camion_insumos` guarda qué insumo usa cada camión por tipo. Al marcar el ítem en un service viene
+   preelegido ese insumo (o el único activo de ese tipo) y se descuenta del stock al guardar.
+6. *Aceites:* el de motor es el mismo para todos; caja y diferencial tienen tres tipos. Son insumos en litros: se pide cuántos litros.
+
+**Decisiones de diseño**
+
+- El stock es la suma de los movimientos (compra +, uso −, ajuste ±) y **puede quedar negativo**: dos services que gastan el último
+  filtro pasan los dos y el stock se ve en rojo (se corrige con una compra o un ajuste). Borrar un service borra sus usos y devuelve el stock.
+- Cada escritura es un solo `db.batch` con el candado `taller_candado` por versión del service: si dos personas editan el mismo
+  service, la segunda recibe 409.
+- El último service de un camión se elige por **fecha** y, si empatan, por km (el odómetro no es monótono). El próximo = km del último +
+  intervalo (el del camión si la oficina lo puso en Camiones, si no el de su tipo: 25.000 / 15.000). Color: rojo a menos de 1.000 km o
+  pasado, ámbar hasta 3.000, verde el resto. Antes los umbrales eran otros.
+- **Carga inicial:** un service marcado como «último que tenía antes del sistema» se guarda con su fecha y km viejos y no descuenta stock.
+- **Lector («solo mirar»):** queda fuera de todo lo de services, insumos y mecánicos (la API contesta 403). Si se quiere que lo lea, es
+  agregar las rutas GET a su lista.
+- El mecánico puede cargar services, insumos, compras y asignaciones; no puede borrar insumos ni mecánicos ni cambiar el intervalo de service
+  de un camión (eso es de admin y encargado).
+- Los services que Raúl cargó en la maqueta están en el `localStorage` de SU navegador (`tsm-taller-maqueta-v5`). La primera vez que abre
+  el Taller se le ofrece «Pasar al sistema» service por service (sin descontar stock); nada se borra solo: la maqueta se limpia cuando ya
+  pasó todos o cuando elige «Descartar».
+- `taller_service_items.sujeto` (no estaba en el pedido) guarda «Rueda 4», «Posición 7»… para no perder ese dato de los ítems por rueda.
+- No hay un endpoint aparte de «próximos services»: se calculan en el navegador con los services y el intervalo, como antes.
+
+**Todavía de ejemplo:** componentes y frenos y rodaje (con un aviso en pantalla). Las cubiertas dentro de un service siguen
+anotándose sin mover cubiertas (eso es SCAL-75, otra fase).
