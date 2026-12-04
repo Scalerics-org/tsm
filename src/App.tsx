@@ -82,7 +82,7 @@ export default function App() {
   // Choferes: la oficina la edita; el mecánico sólo la mira (con los vencimientos), y no entra a la ficha del chofer.
   const CHOFERES: Role[] = [...OPS, ROLES.MECANICO];
   // El Taller: oficina y mecánico. El lector no.
-  const TALLER: Role[] = [...OPS, ROLES.MECANICO];
+  const TALLER: Role[] = [...OPS, ROLES.MECANICO, ROLES.LECTOR];
 
   return (
     <AppShell>
@@ -107,7 +107,7 @@ export default function App() {
         <Route path="/panel/viajes/:id" element={<RequireRole roles={VER}><OpsTripDetailPage /></RequireRole>} />
         <Route path="/panel/camion/:id" element={<RequireRole roles={VER}><TruckDetailPage /></RequireRole>} />
         <Route path="/panel/chofer/:id" element={<RequireRole roles={OPS}><DriverDetailPage /></RequireRole>} />
-        {/* La maqueta del Taller: oficina y mecánico (Raúl), con el login de siempre. No usa la API. El lector no la ve. */}
+        {/* El Taller: oficina, mecánico (Raúl) y lector (Aníbal, sólo para mirar), con el login de siempre. */}
         <Route
           path="/panel/taller/*"
           element={

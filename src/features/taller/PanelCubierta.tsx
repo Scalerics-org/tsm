@@ -5,6 +5,7 @@ import { fmtDate } from "../../lib/format";
 import { MODELOS } from "./datos";
 import { piezasDeRueda } from "./datos-extra";
 import { FrenosYRodaje } from "./FrenosYRodaje";
+import { usePuedeCargarTaller } from "../../lib/auth";
 import { MoverCubierta, PonerCubierta } from "./MoverCubierta";
 import { mensajeDe } from "../../lib/api";
 import { registrarBalanceo } from "./cubiertas-api";
@@ -42,6 +43,7 @@ export function PanelCubierta({
   const { posicion, cubierta, km, estado } = item;
   const modelo = cubierta ? MODELOS[cubierta.modeloId] : undefined;
   const pct = porcentajeDeVida(km);
+  const puede = usePuedeCargarTaller();
   const [dialogo, setDialogo] = useState<null | "mover" | "poner">(null);
   const [balanceando, setBalanceando] = useState(false);
   const [errorDeBalanceo, setErrorDeBalanceo] = useState("");
@@ -115,9 +117,11 @@ export function PanelCubierta({
               <div className="font-cond text-lg font-semibold text-ink/60">Posición vacía</div>
               <p className="text-sm text-ink/60">No hay ninguna cubierta en esta posición.</p>
             </div>
-            <button type="button" data-poner-cubierta onClick={() => setDialogo("poner")} className="btn btn-navy min-h-[44px] w-full">
-              Poner una cubierta
-            </button>
+            {puede && (
+              <button type="button" data-poner-cubierta onClick={() => setDialogo("poner")} className="btn btn-navy min-h-[44px] w-full">
+                Poner una cubierta
+              </button>
+            )}
             {(vehiculo.vacias?.[posicion.numero]?.length ?? 0) > 0 && (
               <div>
                 <h3 className="kicker mb-2">Historial de esta posición</h3>
@@ -157,12 +161,16 @@ export function PanelCubierta({
               <BarraDeVida pct={pct} color={estado ? COLOR_ESTADO[estado] : "#8d9296"} />
             </div>
 
-            <button type="button" data-mover-cubierta onClick={() => setDialogo("mover")} className="btn btn-secondary min-h-[44px] w-full">
-              Sacar o mover esta cubierta
-            </button>
-            <button type="button" data-balancear-cubierta onClick={() => void balancear()} disabled={balanceando} className="btn btn-secondary min-h-[44px] w-full">
-              {balanceando ? "Anotando…" : "Anotar un balanceo (hoy)"}
-            </button>
+            {puede && (
+              <>
+                <button type="button" data-mover-cubierta onClick={() => setDialogo("mover")} className="btn btn-secondary min-h-[44px] w-full">
+                  Sacar o mover esta cubierta
+                </button>
+                <button type="button" data-balancear-cubierta onClick={() => void balancear()} disabled={balanceando} className="btn btn-secondary min-h-[44px] w-full">
+                  {balanceando ? "Anotando…" : "Anotar un balanceo (hoy)"}
+                </button>
+              </>
+            )}
             {errorDeBalanceo && (
               <p role="alert" className="border-l-4 border-l-st-redDot bg-st-redBg px-3 py-2 text-sm text-st-redTx">
                 {errorDeBalanceo}

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { ApiError, api } from "../../lib/api";
 import { MODELOS } from "./base";
 import { instantaneaDeServices } from "./services-api";
-import { etiquetaDeService } from "@shared/taller/service-cubiertas";
+import { etiquetaParaElRecorrido } from "@shared/taller/service-cubiertas";
 import type { CubiertaConRecorrido, FilaDeTramo } from "@shared/taller/cubiertas-db";
 import { TEXTO_DE_BAJA, type CubiertaBaja, type MotivoDeBaja } from "@shared/taller/movimientos";
 import type { Cubierta, CubiertaEnStock, PuestaAnterior, Tramo, Vehiculo } from "@shared/taller/tipos";
@@ -91,15 +91,19 @@ export async function recargarCubiertas(): Promise<void> {
 
 const patenteDe = (e: EstadoDeCubiertas, truckId: number | null) => (truckId == null ? "" : (e.patentes.get(truckId) ?? `vehículo ${truckId}`));
 
-/** «A+R del 04/12» para el service con ese id (si la lista de services todavía no llegó, «un service»). */
-function nombreDelService(id: number | null | undefined): string | undefined {
+/**
+ * «A+R del 04/12» para el service con ese id; sin tipos, «del 04/12». Si la lista de services todavía no llegó (o ese service ya no
+ * está), se usa la fecha del propio movimiento, que es la del service: «del 04/12».
+ */
+function nombreDelService(id: number | null | undefined, fechaDelMovimiento?: string): string | undefined {
   if (id == null) return undefined;
   const s = instantaneaDeServices().services.find((x) => x.id === id);
-  return s ? etiquetaDeService(s.tipos ? s.tipos.split(",") : [], s.fecha) : "un service";
+  if (s) return etiquetaParaElRecorrido(s.tipos ? s.tipos.split(",") : [], s.fecha);
+  return fechaDelMovimiento ? etiquetaParaElRecorrido([], fechaDelMovimiento) : "un service";
 }
 
 function tramoDePantalla(e: EstadoDeCubiertas, t: FilaDeTramo): Tramo {
-  const service = nombreDelService(t.service_cierra_id);
+  const service = nombreDelService(t.service_cierra_id, t.hasta ?? undefined);
   if (t.truck_id == null) return { tipo: "stock", desde: t.desde, hasta: t.hasta ?? "", service };
   return {
     tipo: "vehiculo",
@@ -136,7 +140,7 @@ function puestasAnteriores(e: EstadoDeCubiertas, truckId: number, posicion: numb
   return lista.sort((a, b) => b.orden.localeCompare(a.orden)).map(({ orden: _o, ...resto }) => resto);
 }
 
-const balanceosDePantalla = (c: CubiertaConRecorrido) => c.balanceos.map((b) => ({ fecha: b.fecha, km: b.km ?? 0, service: nombreDelService(b.service_id) }));
+const balanceosDePantalla = (c: CubiertaConRecorrido) => c.balanceos.map((b) => ({ fecha: b.fecha, km: b.km ?? 0, service: nombreDelService(b.service_id, b.fecha) }));
 
 /** El vehículo con las cubiertas que la base dice que tiene colocadas (y el historial de las posiciones vacías). */
 export function conLasCubiertasDeLaBase(v: Vehiculo, e: EstadoDeCubiertas = estado): Vehiculo {

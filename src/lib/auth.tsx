@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { ROLES, type AuthUser } from "@shared/domain";
 import { puedeEditarPrecios, puedeVerPrecios } from "@shared/taller/precios";
+import { puedeEscribirTaller } from "@shared/taller/permisos";
 import {
   api,
   ApiError,
@@ -117,12 +118,11 @@ export function useSoloMirar(): boolean {
 /**
  * ¿Puede cargar y corregir cosas en el Taller (services, cubiertas, consumibles)?
  *
- * Es la excepción al "solo mirar" del mecánico: el Taller es su pantalla. El lector, en cambio, ni lo ve. Aparte de
+ * Es la excepción al "solo mirar" del mecánico: el Taller es su pantalla. El lector lo ve entero, pero sólo para mirar. Aparte de
  * `useSoloMirar` para que ese hook siga significando una sola cosa en el resto de las pantallas.
  */
 export function usePuedeCargarTaller(): boolean {
-  const rol = useAuth().user?.role;
-  return rol !== ROLES.LECTOR && rol !== ROLES.CHOFER;
+  return puedeEscribirTaller(useAuth().user?.role);
 }
 
 /** ¿Ve el precio de las cubiertas y el costo por km? Administrador, mecánico y lector; el encargado no (`shared/taller/precios.ts`). */

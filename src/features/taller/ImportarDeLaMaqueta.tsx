@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { mensajeDe } from "../../lib/api";
+import { usePuedeCargarTaller } from "../../lib/auth";
 import { fmtDate } from "../../lib/format";
 import { useFlota } from "./FlotaReal";
 import { buscarVehiculo } from "./flota-real";
@@ -14,6 +15,7 @@ import type { Service } from "@shared/taller/tipos";
  * cero). Nunca se borra nada solo: sale cuando ya se pasaron todos, o cuando la persona elige descartarlos.
  */
 export function ImportarDeLaMaqueta() {
+  const puede = usePuedeCargarTaller();
   const { porPatente, pasados } = useServicesDeLaMaqueta();
   const { flota } = useFlota();
   const [errores, setErrores] = useState<Record<string, string>>({});
@@ -21,7 +23,8 @@ export function ImportarDeLaMaqueta() {
   const [confirmando, setConfirmando] = useState(false);
 
   const filas = Object.entries(porPatente).flatMap(([patente, lista]) => lista.map((s) => ({ patente, s })));
-  if (filas.length === 0) return null;
+  // El lector sólo mira: pasar services al sistema escribe.
+  if (filas.length === 0 || !puede) return null;
 
   async function pasar(patente: string, s: Service) {
     const camion = buscarVehiculo(flota, patente);

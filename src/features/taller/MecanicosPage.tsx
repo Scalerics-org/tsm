@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { mensajeDe } from "../../lib/api";
+import { usePuedeCargarTaller } from "../../lib/auth";
 import { crearMecanico, editarMecanico, useServices } from "./services-api";
 
 /** Los mecánicos del galpón: la lista de la que se elige al cargar un service. También se puede escribir un nombre a mano. */
 export function MecanicosPage() {
   const { mecanicos, listo } = useServices();
+  const puede = usePuedeCargarTaller();
   const [nombre, setNombre] = useState("");
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -31,6 +33,7 @@ export function MecanicosPage() {
           Los empleados del galpón. Al cargar un service se elige de esta lista; si no está, se escribe el nombre y se puede sumar a la lista ahí mismo.
         </p>
       </div>
+      {puede && (
       <div className="panel flex flex-wrap items-end gap-3 p-4">
         <label className="block min-w-[220px] flex-1">
           <span className="label">Nombre</span>
@@ -41,6 +44,7 @@ export function MecanicosPage() {
         </button>
         {error && <span role="alert" className="w-full text-sm text-st-redTx">{error}</span>}
       </div>
+      )}
       {!listo ? (
         <p className="text-sm text-ink/60">Cargando…</p>
       ) : mecanicos.length === 0 ? (
@@ -53,9 +57,11 @@ export function MecanicosPage() {
                 {m.nombre}
                 {!m.activo && <span className="ml-2 text-xs font-normal text-ink/50">(de baja)</span>}
               </span>
-              <button type="button" onClick={() => void editarMecanico(m.id, { activo: !m.activo })} className="btn btn-secondary min-h-[44px]">
-                {m.activo ? "Dar de baja" : "Reactivar"}
-              </button>
+              {puede && (
+                <button type="button" onClick={() => void editarMecanico(m.id, { activo: !m.activo })} className="btn btn-secondary min-h-[44px]">
+                  {m.activo ? "Dar de baja" : "Reactivar"}
+                </button>
+              )}
             </li>
           ))}
         </ul>

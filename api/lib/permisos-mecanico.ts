@@ -22,6 +22,9 @@ import { LO_QUE_MIRA_EL_LECTOR, type PedidoPermitido } from "./permisos-lector";
  * Los SERVICES, los insumos (filtros y aceites) y los mecánicos también están en la base (migración 0064): los lee y los escribe,
  * una ruta por una (`api/routes/taller-services.ts`). Sale sólo lo que está en la lista: nada de borrar insumos ni mecánicos.
  *
+ * Los GET del Taller los trae la lista del lector (el lector también mira el Taller, sólo para mirar: decisión del 4/12); acá quedan
+ * las ESCRITURAS del Taller, que son sólo del mecánico.
+ *
  * El freno se aplica en `requireAuth`, por donde pasan todas las rutas.
  */
 export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
@@ -33,11 +36,8 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "GET", ruta: /^\/api\/reports\/vencimientos$/, porque: "los avisos de vencimientos" },
 
   // ── Las cubiertas del Taller (`api/routes/taller-cubiertas.ts`) ──
-  { metodo: "GET", ruta: /^\/api\/taller\/modelos$/, porque: "los modelos de cubierta" },
   { metodo: "POST", ruta: /^\/api\/taller\/modelos$/, porque: "dar de alta un modelo de cubierta (se edita desde Stock)" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/modelos\/\d+$/, porque: "editar un modelo de cubierta" },
-  { metodo: "GET", ruta: /^\/api\/taller\/cubiertas$/, porque: "las cubiertas, con su recorrido, sus km y su color" },
-  { metodo: "GET", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "el recorrido de una cubierta" },
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/compras$/, porque: "el alta de una compra de cubiertas" },
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/poner$/, porque: "poner una cubierta (del stock o la carga inicial) en una posición vacía" },
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/mover$/, porque: "mover una cubierta a otra posición o a otro vehículo" },
@@ -49,20 +49,13 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "DELETE", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "sacar del stock una cubierta que nunca se usó" },
 
   // ── Los services, los insumos y los mecánicos del Taller (`api/routes/taller-services.ts`) ──
-  { metodo: "GET", ruta: /^\/api\/taller\/mecanicos$/, porque: "la lista de mecánicos, para elegir quién hizo el service" },
   { metodo: "POST", ruta: /^\/api\/taller\/mecanicos$/, porque: "agregar un mecánico a la lista" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/mecanicos\/\d+$/, porque: "corregir o dar de baja un mecánico" },
-  { metodo: "GET", ruta: /^\/api\/taller\/insumos$/, porque: "los modelos de filtro y los aceites, con lo que hay de cada uno" },
   { metodo: "POST", ruta: /^\/api\/taller\/insumos$/, porque: "agregar un modelo de filtro o un aceite" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/insumos\/\d+$/, porque: "editar o dar de baja un modelo de filtro o un aceite" },
-  { metodo: "GET", ruta: /^\/api\/taller\/insumos\/\d+\/movimientos$/, porque: "las compras y los usos de un insumo" },
   { metodo: "POST", ruta: /^\/api\/taller\/insumos\/\d+\/movimientos$/, porque: "cargar una compra o un ajuste de stock" },
-  { metodo: "GET", ruta: /^\/api\/taller\/asignaciones$/, porque: "qué insumo usa cada camión" },
-  { metodo: "GET", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "qué insumo usa un camión" },
   { metodo: "PUT", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "cambiar qué insumo usa un camión" },
   { metodo: "PUT", ruta: /^\/api\/taller\/insumos\/\d+\/camiones$/, porque: "elegir qué matrículas usan un modelo de filtro o aceite" },
-  { metodo: "GET", ruta: /^\/api\/taller\/services$/, porque: "los services, con sus ítems" },
-  { metodo: "GET", ruta: /^\/api\/taller\/services\/\d+$/, porque: "un service" },
   { metodo: "POST", ruta: /^\/api\/taller\/services$/, porque: "cargar un service (descuenta los insumos del stock)" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/services\/\d+$/, porque: "corregir un service" },
   { metodo: "DELETE", ruta: /^\/api\/taller\/services\/\d+$/, porque: "borrar un service (devuelve los insumos al stock)" },

@@ -94,6 +94,8 @@ const LECTOR_NAV: NavGroup[] = [
       // 7/10/2026: Camiones en solo lectura: la lista y la ficha no le muestran ningún botón de edición y el servidor le
       // contesta 403 a cualquier escritura.
       { to: "/admin/camiones", label: "Camiones" },
+      // 4/12/2026: el Taller entero, sólo para mirar (ve los precios de las cubiertas; ni un botón que escriba).
+      { to: "/panel/taller", label: "Taller" },
     ],
   },
 ];

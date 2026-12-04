@@ -75,6 +75,15 @@ export function etiquetaDeService(tipos: readonly string[], fecha: string): stri
   return `${tipos.join("+") || "Service"} del ${dia}/${mes}`;
 }
 
+/**
+ * Cómo se dice el service en el recorrido de una cubierta («en el service A+R del 04/12»). Si el service no tiene tipos, sólo
+ * «del 04/12» (antes salía «en el service un service»).
+ */
+export function etiquetaParaElRecorrido(tipos: readonly string[], fecha: string): string {
+  const [, mes, dia] = fecha.split("-");
+  return tipos.length > 0 ? etiquetaDeService(tipos, fecha) : `del ${dia}/${mes}`;
+}
+
 export function posicionesDelanteras(d: Disposicion): number[] {
   return posiciones(d)
     .filter((p) => p.eje.id === "dir")

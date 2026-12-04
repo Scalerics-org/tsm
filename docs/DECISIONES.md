@@ -739,4 +739,11 @@ después y los de la oficina no lo ven».
   tampoco toca el «último precio» del modelo.
 - *En pantalla,* para quien no puede escribir no aparece el campo de precio (compra, cubierta, modelo, carga desde el service ni al
   poner una nueva); para quien no puede ver no aparece el precio ni el costo por km (recorrido, modelos).
-- *El lector todavía no entra al Taller* (sus rutas contestan 403): la regla ya lo deja ver los precios cuando se le abra esa pantalla.
+- *El lector ve el Taller solo para mirar (decisión de Gonzalo del 4/12/2026, tarjeta SCAL-229).* Aníbal es el único lector y es de los
+  tres que pueden ver el precio, así que se le abrió el Taller entero. Servidor: cada GET del Taller (cubiertas, modelos, recorrido,
+  services, insumos, asignaciones, mecánicos) acepta al lector y recibe `precio_usd`; TODAS las escrituras (POST, PUT, PATCH, DELETE)
+  siguen siendo de admin, encargado y mecánico, y al lector le contestan 403 (`ESCRIBEN_EN_EL_TALLER` y `VEN_EL_TALLER`, con
+  `puedeEscribirTaller`/`puedeVerTaller`, en `shared/taller/permisos.ts`; la lista blanca de `permisos-lector.ts` suma sólo los GET y
+  un test recorre todas las rutas del Taller para que una ruta nueva no se abra sola). Pantalla: «Taller» en su menú y, adentro, ningún
+  botón ni formulario que escriba (nuevo service, mover, poner o sacar una cubierta, compras, editar cubiertas y modelos, insumos de un
+  camión, matrículas de un modelo, mecánicos, pasar la maqueta al sistema). Lo que ya veía fuera del Taller no cambió.

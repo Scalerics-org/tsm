@@ -256,14 +256,11 @@ describe("la lista blanca del mecánico", () => {
     expect(mecanicoPuede("GET", "/api/taller/cubiertas/3/otra-cosa")).toBe(false);
   });
 
-  it("lo propio del mecánico, más allá del lector, es exactamente: los vencimientos, las cubiertas y los services del Taller", () => {
+  it("lo propio del mecánico, más allá del lector, es exactamente: los vencimientos y las ESCRITURAS de las cubiertas y los services del Taller (los GET del Taller los trae el lector)", () => {
     expect(LO_PROPIO_DEL_MECANICO.map((p) => `${p.metodo} ${p.ruta.source}`)).toEqual([
       "GET ^\\/api\\/reports\\/vencimientos$",
-      "GET ^\\/api\\/taller\\/modelos$",
       "POST ^\\/api\\/taller\\/modelos$",
       "PATCH ^\\/api\\/taller\\/modelos\\/\\d+$",
-      "GET ^\\/api\\/taller\\/cubiertas$",
-      "GET ^\\/api\\/taller\\/cubiertas\\/\\d+$",
       "POST ^\\/api\\/taller\\/cubiertas\\/compras$",
       "POST ^\\/api\\/taller\\/cubiertas\\/poner$",
       "POST ^\\/api\\/taller\\/cubiertas\\/mover$",
@@ -273,20 +270,13 @@ describe("la lista blanca del mecánico", () => {
       "POST ^\\/api\\/taller\\/cubiertas\\/\\d+\\/balanceos$",
       "PATCH ^\\/api\\/taller\\/cubiertas\\/\\d+$",
       "DELETE ^\\/api\\/taller\\/cubiertas\\/\\d+$",
-      "GET ^\\/api\\/taller\\/mecanicos$",
       "POST ^\\/api\\/taller\\/mecanicos$",
       "PATCH ^\\/api\\/taller\\/mecanicos\\/\\d+$",
-      "GET ^\\/api\\/taller\\/insumos$",
       "POST ^\\/api\\/taller\\/insumos$",
       "PATCH ^\\/api\\/taller\\/insumos\\/\\d+$",
-      "GET ^\\/api\\/taller\\/insumos\\/\\d+\\/movimientos$",
       "POST ^\\/api\\/taller\\/insumos\\/\\d+\\/movimientos$",
-      "GET ^\\/api\\/taller\\/asignaciones$",
-      "GET ^\\/api\\/taller\\/camiones\\/\\d+\\/insumos$",
       "PUT ^\\/api\\/taller\\/camiones\\/\\d+\\/insumos$",
       "PUT ^\\/api\\/taller\\/insumos\\/\\d+\\/camiones$",
-      "GET ^\\/api\\/taller\\/services$",
-      "GET ^\\/api\\/taller\\/services\\/\\d+$",
       "POST ^\\/api\\/taller\\/services$",
       "PATCH ^\\/api\\/taller\\/services\\/\\d+$",
       "DELETE ^\\/api\\/taller\\/services\\/\\d+$",

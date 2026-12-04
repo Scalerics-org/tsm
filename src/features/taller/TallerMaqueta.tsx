@@ -5,6 +5,7 @@ import { FlotaProvider, useFlota } from "./FlotaReal";
 import { buscarVehiculo } from "./flota-real";
 import { NOMBRE_MONTACARGAS } from "@shared/taller/disposicion";
 import { fmtDate } from "../../lib/format";
+import { usePuedeCargarTaller } from "../../lib/auth";
 import { NuevoService } from "./NuevoService";
 import { ServiceGuardado } from "./ServiceGuardado";
 import { TabHistorial } from "./TabHistorial";
@@ -27,6 +28,7 @@ import { fmtUso, type Vehiculo } from "@shared/taller/tipos";
  * sub-menú (Flota, Stock) y la banda que avisa que es de ejemplo.
  */
 export function TallerMaqueta() {
+  const puedeCargar = usePuedeCargarTaller();
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-ink/15">
@@ -60,7 +62,7 @@ export function TallerMaqueta() {
         <Route path="stock" element={<StockPage />} />
         <Route path="mecanicos" element={<MecanicosPage />} />
         <Route path=":patente" element={<FichaDelVehiculo />} />
-        <Route path=":patente/nuevo-service" element={<EnElVehiculo>{(v) => <NuevoService vehiculo={v} />}</EnElVehiculo>} />
+        {puedeCargar && <Route path=":patente/nuevo-service" element={<EnElVehiculo>{(v) => <NuevoService vehiculo={v} />}</EnElVehiculo>} />}
         <Route path=":patente/service/:id" element={<EnElVehiculo>{(v) => <ServiceGuardado vehiculo={v} />}</EnElVehiculo>} />
         <Route path="*" element={<Navigate to="/panel/taller" replace />} />
       </Routes>

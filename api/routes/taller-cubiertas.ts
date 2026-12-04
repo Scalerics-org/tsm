@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
 import { requireAuth, requireRole } from "../middleware/auth";
-import { ROLES } from "../../shared/domain";
+import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { puedeEditarPrecios, segunQuienMira } from "../../shared/taller/precios";
 import * as repo from "../repos/taller-cubiertas";
 import { ESTADO_CUBIERTA, esFechaDeDia, estaEnStock, normalizarCodigo } from "../../shared/taller/cubiertas-db";
@@ -23,7 +23,7 @@ import {
 } from "../../shared/taller/cubiertas-plan";
 
 /**
- * Las cubiertas del Taller. Las ven y las mueven el administrador, el encargado y el mecánico; el lector no entra al Taller.
+ * Las cubiertas del Taller. Las mueven el administrador, el encargado y el mecánico; el lector las ve (con precios) pero no escribe (decisión del 4/12).
  *
  * El celular manda la INTENCIÓN ("mover la cubierta 12, que vi en la versión 3, a la posición 5 de otro camión") y nunca el
  * resultado: el servidor valida contra la base (`shared/taller/cubiertas-plan.ts`) y lo escribe en UN solo batch con candado.
@@ -32,7 +32,10 @@ import {
 const taller = new Hono<{ Bindings: Env; Variables: Vars }>();
 taller.use("*", requireAuth);
 
-const PUEDEN = [ROLES.ADMIN, ROLES.ENCARGADO, ROLES.MECANICO] as const;
+/** Las ESCRITURAS (POST, PUT, PATCH, DELETE): sólo los que escriben en el Taller. Los GET usan `VER`. */
+const PUEDEN = ESCRIBEN_EN_EL_TALLER;
+/** Las LECTURAS (GET): también el lector, sólo para mirar. */
+const VER = VEN_EL_TALLER;
 
 type Ctx = Context<{ Bindings: Env; Variables: Vars }>;
 
@@ -98,7 +101,7 @@ async function ejecutar(c: Ctx, plan: Plan) {
 /** Quién pide: el precio sólo lo ve y lo escribe quien puede (`shared/taller/precios.ts`); para el resto no sale en el JSON ni se toma del pedido. */
 const rolDe = (c: Ctx): string => c.get("user").role;
 
-taller.get("/modelos", requireRole(...PUEDEN), async (c) => ok(c, segunQuienMira(rolDe(c), await repo.listModelos(c.env.DB))));
+taller.get("/modelos", requireRole(...VER), async (c) => ok(c, segunQuienMira(rolDe(c), await repo.listModelos(c.env.DB))));
 
 function datosDeModelo(b: Record<string, any> | null): { nombre: string; medida: string } | null {
   const nombre = typeof b?.nombre === "string" ? b.nombre.trim() : "";
@@ -138,7 +141,7 @@ taller.patch("/modelos/:id", requireRole(...PUEDEN), async (c) => {
 // ── Lectura ──
 
 // GET /api/taller/cubiertas?grupo=stock|en_uso|baja&truck_id=N&q=tsm1 — con recorrido, km recorridos y color. `q` busca por código, por clave.
-taller.get("/cubiertas", requireRole(...PUEDEN), async (c) => {
+taller.get("/cubiertas", requireRole(...VER), async (c) => {
   const grupo = c.req.query("grupo");
   if (grupo != null && grupo !== "stock" && grupo !== "en_uso" && grupo !== "baja") return fail(c, "El grupo tiene que ser stock, en_uso o baja.", 400);
   const truck = c.req.query("truck_id");
@@ -147,7 +150,7 @@ taller.get("/cubiertas", requireRole(...PUEDEN), async (c) => {
   return ok(c, segunQuienMira(rolDe(c), await repo.listarCubiertas(c.env.DB, { grupo: grupo ?? undefined, truck_id, q: c.req.query("q") ?? undefined })));
 });
 
-taller.get("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
+taller.get("/cubiertas/:id", requireRole(...VER), async (c) => {
   const id = Number(c.req.param("id"));
   const [una] = Number.isInteger(id) ? await repo.listarCubiertas(c.env.DB, { id }) : [];
   return una ? ok(c, segunQuienMira(rolDe(c), [una])[0]) : fail(c, "La cubierta no existe.", 404);

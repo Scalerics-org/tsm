@@ -55,6 +55,20 @@ export const LO_QUE_MIRA_EL_LECTOR: PedidoPermitido[] = [
   // le abre. Éste devuelve sólo km, litros y rendimiento por camión.
   { metodo: "GET", ruta: /^\/api\/reports\/consumo$/, porque: "el consumo por camión, sin kilos ni cobros" },
 
+  // El Taller, SÓLO PARA MIRAR (decisión de Gonzalo del 4/12/2026, para que Aníbal vea los precios de las cubiertas): cada GET
+  // de `api/routes/taller-cubiertas.ts` y `taller-services.ts`. Ninguna escritura del Taller está acá: POST, PUT, PATCH y DELETE
+  // siguen cerrados para el lector (un test recorre las dos listas y lo fija).
+  { metodo: "GET", ruta: /^\/api\/taller\/modelos$/, porque: "los modelos de cubierta (con el último precio)" },
+  { metodo: "GET", ruta: /^\/api\/taller\/cubiertas$/, porque: "las cubiertas, con su recorrido, sus km y su precio" },
+  { metodo: "GET", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "el recorrido de una cubierta" },
+  { metodo: "GET", ruta: /^\/api\/taller\/mecanicos$/, porque: "la lista de mecánicos" },
+  { metodo: "GET", ruta: /^\/api\/taller\/insumos$/, porque: "los modelos de filtro y los aceites, con lo que hay de cada uno" },
+  { metodo: "GET", ruta: /^\/api\/taller\/insumos\/\d+\/movimientos$/, porque: "las compras y los usos de un insumo" },
+  { metodo: "GET", ruta: /^\/api\/taller\/asignaciones$/, porque: "qué insumo usa cada camión" },
+  { metodo: "GET", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "qué insumo usa un camión" },
+  { metodo: "GET", ruta: /^\/api\/taller\/services$/, porque: "los services, con sus ítems" },
+  { metodo: "GET", ruta: /^\/api\/taller\/services\/\d+$/, porque: "un service" },
+
   // Los avisos en su celular. Escriben, pero sólo su propia suscripción.
   { metodo: "GET", ruta: /^\/api\/push\/clave$/, porque: "la clave VAPID para suscribir el celular" },
   { metodo: "GET", ruta: /^\/api\/push\/estado$/, porque: "si ya tiene los avisos prendidos" },

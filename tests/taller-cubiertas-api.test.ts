@@ -330,14 +330,12 @@ describe("modelos", () => {
 });
 
 describe("permisos", () => {
-  it("el administrador, el encargado y el mecánico leen y escriben; el lector no entra a ninguna", async () => {
-    for (const rol of ["admin", "encargado", "mecanico"] as Rol[]) {
+  it("el administrador, el encargado y el mecánico leen y escriben; el lector lee y no escribe (4/12)", async () => {
+    for (const rol of ["admin", "encargado", "mecanico", "lector"] as Rol[]) {
       expect((await api("GET", "/taller/cubiertas", rol)).status, rol).toBe(200);
       expect((await api("GET", "/taller/modelos", rol)).status, rol).toBe(200);
     }
     for (const [metodo, url] of [
-      ["GET", "/taller/cubiertas"],
-      ["GET", "/taller/modelos"],
       ["POST", "/taller/cubiertas/compras"],
       ["POST", "/taller/cubiertas/poner"],
       ["POST", "/taller/cubiertas/mover"],

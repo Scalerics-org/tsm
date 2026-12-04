@@ -10,7 +10,7 @@ import { posiciones } from "../shared/taller/disposicion";
 import type { Vehiculo } from "../shared/taller/tipos";
 
 // Estas pruebas miran las pantallas sin sesión: el precio de las cubiertas se ve y se escribe como Raúl.
-vi.mock("../src/lib/auth", async (importarOriginal) => ({ ...(await importarOriginal<typeof import("../src/lib/auth")>()), usePuedeVerPrecios: () => true, usePuedeEditarPrecios: () => true }));
+vi.mock("../src/lib/auth", async (importarOriginal) => ({ ...(await importarOriginal<typeof import("../src/lib/auth")>()), usePuedeVerPrecios: () => true, usePuedeEditarPrecios: () => true, usePuedeCargarTaller: () => true }));
 
 // Los modelos vienen de la base (la API los carga en `MODELOS`); acá se usan los de ejemplo, que son los de los vehículos de prueba.
 Object.assign(MODELOS_DE_LA_BASE, MODELOS_DE_EJEMPLO);

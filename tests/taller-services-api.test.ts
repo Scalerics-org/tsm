@@ -74,8 +74,8 @@ describe("los mecánicos", () => {
     expect((await api("PATCH", "/taller/mecanicos/9999", "mecanico", { activo: false })).status).toBe(404);
   });
 
-  it("el lector no entra: ni para mirar ni para escribir", async () => {
-    expect((await api("GET", "/taller/mecanicos", "lector")).status).toBe(403);
+  it("el lector mira la lista (200) pero no escribe (403)", async () => {
+    expect((await api("GET", "/taller/mecanicos", "lector")).status).toBe(200);
     expect((await api("POST", "/taller/mecanicos", "lector", { nombre: "X" })).status).toBe(403);
   });
 });
@@ -304,10 +304,10 @@ describe("editar y borrar un service", () => {
 });
 
 describe("quién puede qué", () => {
-  it("admin, encargado y mecánico escriben; el lector no entra a nada del Taller de services", async () => {
+  it("admin, encargado y mecánico escriben; el lector mira los services y los insumos pero no escribe nada (4/12)", async () => {
+    expect((await api("GET", "/taller/services", "lector")).status).toBe(200);
+    expect((await api("GET", "/taller/insumos", "lector")).status).toBe(200);
     const rutas: [string, string, object?][] = [
-      ["GET", "/taller/services"],
-      ["GET", "/taller/insumos"],
       ["POST", "/taller/services", { truck_id: ids.t1, fecha: "2026-11-30", km: 1, tipos: ["D"] }],
       ["POST", "/taller/insumos", { tipo: "cabina", modelo: "X" }],
       ["PUT", `/taller/camiones/${ids.t1}/insumos`, { asignaciones: [] }],

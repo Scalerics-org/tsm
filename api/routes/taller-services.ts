@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
 import { requireAuth, requireRole } from "../middleware/auth";
-import { ROLES } from "../../shared/domain";
+import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { hoyEnUruguay } from "../../shared/vencimientos";
 import * as repo from "../repos/taller-services";
 import { getTruck } from "../repos/trucks";
@@ -17,8 +17,8 @@ import { cantidadEscrita, tipoDeInsumo } from "../../shared/taller/insumos";
 import { planearService, tiposValidos } from "../../shared/taller/services-plan";
 
 /**
- * Los services, los insumos (filtros y aceites) y los mecánicos del Taller. Los ven y los escriben el administrador, el encargado y
- * el mecánico; el lector no entra al Taller (igual que las cubiertas).
+ * Los services, los insumos (filtros y aceites) y los mecánicos del Taller. Los escriben el administrador, el encargado y
+ * el mecánico; el lector los ve pero no escribe (igual que las cubiertas, decisión del 4/12).
  *
  * El celular manda la INTENCIÓN (tipos, ítems, fecha, km, quién lo hizo) y el servidor arma el resto
  * (`shared/taller/services-plan.ts`): el service, sus ítems y lo que sale del stock, en UN solo batch.
@@ -26,7 +26,10 @@ import { planearService, tiposValidos } from "../../shared/taller/services-plan"
 const taller = new Hono<{ Bindings: Env; Variables: Vars }>();
 taller.use("*", requireAuth);
 
-const PUEDEN = [ROLES.ADMIN, ROLES.ENCARGADO, ROLES.MECANICO] as const;
+/** Las ESCRITURAS (POST, PUT, PATCH, DELETE): sólo los que escriben en el Taller. Los GET usan `VER`. */
+const PUEDEN = ESCRIBEN_EN_EL_TALLER;
+/** Las LECTURAS (GET): también el lector, sólo para mirar. */
+const VER = VEN_EL_TALLER;
 
 type Ctx = Context<{ Bindings: Env; Variables: Vars }>;
 
@@ -80,7 +83,7 @@ const texto = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
 
 // ── Mecánicos ──
 
-taller.get("/mecanicos", requireRole(...PUEDEN), async (c) => ok(c, await repo.listMecanicos(c.env.DB)));
+taller.get("/mecanicos", requireRole(...VER), async (c) => ok(c, await repo.listMecanicos(c.env.DB)));
 
 taller.post("/mecanicos", requireRole(...PUEDEN), async (c) => {
   const nombre = texto((await cuerpo(c))?.nombre);
@@ -111,7 +114,7 @@ taller.patch("/mecanicos/:id", requireRole(...PUEDEN), async (c) => {
 
 // ── Insumos: modelos de filtro y tipos de aceite, con lo que hay ──
 
-taller.get("/insumos", requireRole(...PUEDEN), async (c) => ok(c, await repo.listInsumos(c.env.DB)));
+taller.get("/insumos", requireRole(...VER), async (c) => ok(c, await repo.listInsumos(c.env.DB)));
 
 taller.post("/insumos", requireRole(...PUEDEN), async (c) => {
   const b = await cuerpo(c);
@@ -137,7 +140,7 @@ taller.patch("/insumos/:id", requireRole(...PUEDEN), async (c) => {
   return ok(c, await repo.getInsumo(c.env.DB, id));
 });
 
-taller.get("/insumos/:id/movimientos", requireRole(...PUEDEN), async (c) => {
+taller.get("/insumos/:id/movimientos", requireRole(...VER), async (c) => {
   const id = idDeLaRuta(c);
   if (id == null || !(await repo.getInsumo(c.env.DB, id))) return fail(c, "El insumo no existe.", 404);
   return ok(c, await repo.movimientosDeInsumo(c.env.DB, id));
@@ -171,9 +174,9 @@ taller.post("/insumos/:id/movimientos", requireRole(...PUEDEN), async (c) => {
 // ── Qué insumo usa cada camión ──
 
 // Todas las asignaciones juntas: la pantalla de "Nuevo service" y la de Flota las leen de una vez.
-taller.get("/asignaciones", requireRole(...PUEDEN), async (c) => ok(c, await repo.listAsignaciones(c.env.DB)));
+taller.get("/asignaciones", requireRole(...VER), async (c) => ok(c, await repo.listAsignaciones(c.env.DB)));
 
-taller.get("/camiones/:id/insumos", requireRole(...PUEDEN), async (c) => {
+taller.get("/camiones/:id/insumos", requireRole(...VER), async (c) => {
   const id = idDeLaRuta(c);
   if (id == null || !(await getTruck(c.env.DB, id))) return fail(c, "Camión no encontrado.", 404);
   return ok(c, await repo.listAsignaciones(c.env.DB, id));
@@ -224,14 +227,14 @@ taller.put("/insumos/:id/camiones", requireRole(...PUEDEN), async (c) => {
 
 // ── Services ──
 
-taller.get("/services", requireRole(...PUEDEN), async (c) => {
+taller.get("/services", requireRole(...VER), async (c) => {
   const q = c.req.query("truck_id");
   const truckId = q == null ? undefined : Number(q);
   if (truckId !== undefined && (!Number.isInteger(truckId) || truckId <= 0)) return fail(c, "El camión no es válido.", 400);
   return ok(c, await repo.listServices(c.env.DB, truckId));
 });
 
-taller.get("/services/:id", requireRole(...PUEDEN), async (c) => {
+taller.get("/services/:id", requireRole(...VER), async (c) => {
   const id = idDeLaRuta(c);
   const s = id != null ? await repo.getService(c.env.DB, id) : null;
   return s ? ok(c, s) : fail(c, "El service no existe.", 404);

@@ -137,10 +137,18 @@ describe("lo que el mecánico y el admin sí reciben", () => {
   }
 });
 
-describe("el lector ve el precio pero no escribe (hoy ni siquiera entra al Taller)", () => {
-  it("las rutas del Taller le dicen 403, para leer y para escribir", async () => {
-    expect((await api("GET", "/taller/cubiertas", "lector")).status).toBe(403);
-    expect((await api("GET", "/taller/modelos", "lector")).status).toBe(403);
+describe("el lector ve el precio pero no escribe", () => {
+  it("recibe precio_usd en el listado, en una cubierta y en los modelos", async () => {
+    expect((await porCodigo("PUSO1", "lector")).precio_usd).toBe(350);
+    const una = await api("GET", `/taller/cubiertas/${(await porCodigo("PUSO1")).id}`, "lector");
+    expect(una.status).toBe(200);
+    expect(una.body.data.precio_usd).toBe(350);
+    const modelos = await api("GET", "/taller/modelos", "lector");
+    expect(modelos.status).toBe(200);
+    expect(modelos.body.data.find((m: any) => m.id === modeloConPrecio).precio_usd).toBe(300);
+  });
+
+  it("no escribe: 403 y el precio de la base no cambia (el recorrido completo de rutas está en taller-lector-solo-mirar-api.test.ts)", async () => {
     const puesta = await porCodigo("PUSO1");
     expect((await api("PATCH", `/taller/cubiertas/${puesta.id}`, "lector", { version: puesta.version, precio_usd: 1 })).status).toBe(403);
     expect((await api("POST", "/taller/modelos", "lector", { nombre: "X", precio_usd: 1 })).status).toBe(403);
