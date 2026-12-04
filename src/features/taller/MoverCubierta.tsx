@@ -1,3 +1,4 @@
+import { usePuedeEditarPrecios } from "../../lib/auth";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { comparable } from "./patentes";
@@ -455,6 +456,7 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
   const [modelo, setModelo] = useState(primerModeloActivo());
   const [codigo, setCodigo] = useState("");
   const [obs, setObs] = useState("");
+  const conPrecio = usePuedeEditarPrecios();
   const [precio, setPrecio] = useState(() => precioDeReferencia(primerModeloActivo()));
   // Precarga el último precio del modelo elegido (se puede cambiar).
   useEffect(() => setPrecio(precioDeReferencia(modelo)), [modelo]);
@@ -512,10 +514,12 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
         <ElegirReemplazo stock={stock} rem={rem} setRem={setRem} remUid={remUid} setRemUid={setRemUid} modelo={modelo} setModelo={setModelo} codigo={codigo} setCodigo={setCodigo} conVacia={false} />
         {rem === "manual" && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="label">Precio de compra (US$, opcional)</span>
-              <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
-            </label>
+            {conPrecio && (
+              <label className="block">
+                <span className="label">Precio de compra (US$, opcional)</span>
+                <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
+              </label>
+            )}
             <label className="block">
               <span className="label">Observaciones (opcional)</span>
               <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />

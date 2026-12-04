@@ -1,3 +1,4 @@
+import { usePuedeEditarPrecios } from "../../lib/auth";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import type { CubiertaEnStock } from "@shared/taller/tipos";
@@ -38,6 +39,7 @@ export function FormularioDeAltaDeCubiertas({
   onCancelar: () => void;
 }) {
   const modelos = useModelosActivos();
+  const conPrecio = usePuedeEditarPrecios();
   const [datos, setDatos] = useState<DatosDeCompraDeCubiertas>({ modeloId: primerModeloActivo(), estado: "nueva", fecha: hoyEnUruguay(), proveedor: "", obs: "" });
   const [como, setComo] = useState<ComoSeNumeran>("rango");
   const [prefijo, setPrefijo] = useState("");
@@ -120,9 +122,11 @@ export function FormularioDeAltaDeCubiertas({
         <Campo titulo="Proveedor (opcional)">
           <input className="input min-h-[44px]" value={datos.proveedor} onChange={(e) => cambiar({ proveedor: e.target.value })} />
         </Campo>
-        <Campo titulo="Precio por cubierta (US$, opcional)">
-          <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
-        </Campo>
+        {conPrecio && (
+          <Campo titulo="Precio por cubierta (US$, opcional)">
+            <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
+          </Campo>
+        )}
         <Campo titulo="Observaciones">
           <input className="input min-h-[44px]" value={datos.obs} onChange={(e) => cambiar({ obs: e.target.value })} />
         </Campo>
@@ -203,6 +207,7 @@ export function FormularioDeEdicionDeCubierta({
   onCancelar: () => void;
 }) {
   const modelos = useModelosActivos();
+  const conPrecio = usePuedeEditarPrecios();
   const [codigo, setCodigo] = useState(c.codigo);
   const [modeloId, setModeloId] = useState(c.modeloId);
   const [estado, setEstado] = useState<"nueva" | "usada">(c.estado);
@@ -260,9 +265,11 @@ export function FormularioDeEdicionDeCubierta({
         <Campo titulo="Proveedor (opcional)">
           <input className="input min-h-[44px]" value={proveedor} onChange={(e) => setProveedor(e.target.value)} />
         </Campo>
-        <Campo titulo="Precio (US$, opcional)">
-          <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} />
-        </Campo>
+        {conPrecio && (
+          <Campo titulo="Precio (US$, opcional)">
+            <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} />
+          </Campo>
+        )}
         <Campo titulo="Observaciones">
           <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />
         </Campo>

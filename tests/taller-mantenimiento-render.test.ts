@@ -1,13 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { VEHICULOS } from "../src/features/taller/datos";
 import { MODELOS as MODELOS_DE_LA_BASE } from "../src/features/taller/base";
 import { MODELOS as MODELOS_DE_EJEMPLO } from "../shared/taller/modelos";
 import { TabMantenimiento } from "../src/features/taller/TabMantenimiento";
 import { posiciones } from "../shared/taller/disposicion";
 import type { Vehiculo } from "../shared/taller/tipos";
+
+// Estas pruebas miran las pantallas sin sesión: el precio de las cubiertas se ve y se escribe como Raúl.
+vi.mock("../src/lib/auth", async (importarOriginal) => ({ ...(await importarOriginal<typeof import("../src/lib/auth")>()), usePuedeVerPrecios: () => true, usePuedeEditarPrecios: () => true }));
 
 // Los modelos vienen de la base (la API los carga en `MODELOS`); acá se usan los de ejemplo, que son los de los vehículos de prueba.
 Object.assign(MODELOS_DE_LA_BASE, MODELOS_DE_EJEMPLO);

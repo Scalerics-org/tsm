@@ -3,6 +3,7 @@ import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { ROLES } from "../../shared/domain";
+import { puedeEditarPrecios, segunQuienMira } from "../../shared/taller/precios";
 import * as repo from "../repos/taller-cubiertas";
 import { ESTADO_CUBIERTA, esFechaDeDia, estaEnStock, normalizarCodigo } from "../../shared/taller/cubiertas-db";
 import {
@@ -94,7 +95,10 @@ async function ejecutar(c: Ctx, plan: Plan) {
 
 // ── Modelos ──
 
-taller.get("/modelos", requireRole(...PUEDEN), async (c) => ok(c, await repo.listModelos(c.env.DB)));
+/** Quién pide: el precio sólo lo ve y lo escribe quien puede (`shared/taller/precios.ts`); para el resto no sale en el JSON ni se toma del pedido. */
+const rolDe = (c: Ctx): string => c.get("user").role;
+
+taller.get("/modelos", requireRole(...PUEDEN), async (c) => ok(c, segunQuienMira(rolDe(c), await repo.listModelos(c.env.DB))));
 
 function datosDeModelo(b: Record<string, any> | null): { nombre: string; medida: string } | null {
   const nombre = typeof b?.nombre === "string" ? b.nombre.trim() : "";
@@ -107,9 +111,9 @@ taller.post("/modelos", requireRole(...PUEDEN), async (c) => {
   const d = datosDeModelo(body);
   if (!d) return fail(c, "Falta el nombre del modelo.", 400);
   try {
-    const precio = precioValido(body?.precio_usd);
+    const precio = puedeEditarPrecios(rolDe(c)) ? precioValido(body?.precio_usd) : null;
     const id = await repo.crearModelo(c.env.DB, d.nombre, d.medida, precio);
-    return ok(c, await repo.getModelo(c.env.DB, id), 201);
+    return ok(c, segunQuienMira(rolDe(c), [(await repo.getModelo(c.env.DB, id))!])[0], 201);
   } catch (e) {
     return respuestaDeError(c, e);
   }
@@ -123,9 +127,9 @@ taller.patch("/modelos/:id", requireRole(...PUEDEN), async (c) => {
   const d = datosDeModelo({ nombre: actual.nombre, medida: actual.medida, ...b });
   if (!d) return fail(c, "Falta el nombre del modelo.", 400);
   try {
-    const precio = b && "precio_usd" in b ? precioValido(b.precio_usd) : actual.precio_usd;
+    const precio = b && "precio_usd" in b && puedeEditarPrecios(rolDe(c)) ? precioValido(b.precio_usd) : actual.precio_usd;
     await repo.editarModelo(c.env.DB, id, d.nombre, d.medida, b?.activo == null ? actual.activo === 1 : !!b.activo, precio);
-    return ok(c, await repo.getModelo(c.env.DB, id));
+    return ok(c, segunQuienMira(rolDe(c), [(await repo.getModelo(c.env.DB, id))!])[0]);
   } catch (e) {
     return respuestaDeError(c, e);
   }
@@ -140,13 +144,13 @@ taller.get("/cubiertas", requireRole(...PUEDEN), async (c) => {
   const truck = c.req.query("truck_id");
   const truck_id = truck == null ? undefined : Number(truck);
   if (truck != null && !Number.isInteger(truck_id)) return fail(c, "El camión tiene que ser un número.", 400);
-  return ok(c, await repo.listarCubiertas(c.env.DB, { grupo: grupo ?? undefined, truck_id, q: c.req.query("q") ?? undefined }));
+  return ok(c, segunQuienMira(rolDe(c), await repo.listarCubiertas(c.env.DB, { grupo: grupo ?? undefined, truck_id, q: c.req.query("q") ?? undefined })));
 });
 
 taller.get("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
   const id = Number(c.req.param("id"));
   const [una] = Number.isInteger(id) ? await repo.listarCubiertas(c.env.DB, { id }) : [];
-  return una ? ok(c, una) : fail(c, "La cubierta no existe.", 404);
+  return una ? ok(c, segunQuienMira(rolDe(c), [una])[0]) : fail(c, "La cubierta no existe.", 404);
 });
 
 // ── Escritura ──
@@ -163,7 +167,7 @@ taller.post("/cubiertas/compras", requireRole(...PUEDEN), async (c) => {
       estado: b.estado === "usada" ? "usada" : "nueva",
       obs: typeof b.obs === "string" ? b.obs : "",
       codigos: Array.isArray(b.codigos) ? b.codigos : [],
-      precio_usd: b.precio_usd,
+      precio_usd: puedeEditarPrecios(rolDe(c)) ? b.precio_usd : null,
     });
     if (!(await repo.getModelo(c.env.DB, compra[0].modelo_id))) throw new ErrorDePlan(400, "El modelo no existe.");
     const repetidos = await repo.codigosQueYaExisten(c.env.DB, compra.map((x) => x.codigo).filter((x): x is string => x != null));
@@ -185,7 +189,7 @@ taller.post("/cubiertas/poner", requireRole(...PUEDEN), async (c) => {
   try {
     const { estado } = await repo.estadoParaPlanear(c.env.DB);
     const truck_id = numero(b.truck_id);
-    const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs, precio_usd: b.nueva.precio_usd } : undefined;
+    const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs, precio_usd: puedeEditarPrecios(rolDe(c)) ? b.nueva.precio_usd : null } : undefined;
     if (nueva?.codigo != null && typeof nueva.codigo === "string") {
       const normal = normalizarCodigo(nueva.codigo);
       const [ocupado] = normal ? await repo.codigosQueYaExisten(c.env.DB, [normal]) : [];
@@ -309,7 +313,7 @@ taller.patch("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
       obs: typeof b.obs === "string" ? b.obs.trim() : actual.obs,
       proveedor: "proveedor" in b ? (typeof b.proveedor === "string" && b.proveedor.trim() ? b.proveedor.trim() : null) : actual.proveedor,
       comprada_el: "comprada_el" in b ? (b.comprada_el || null) : actual.comprada_el,
-      precio_usd: "precio_usd" in b ? precioValido(b.precio_usd) : (actual.precio_usd ?? null),
+      precio_usd: "precio_usd" in b && puedeEditarPrecios(rolDe(c)) ? precioValido(b.precio_usd) : (actual.precio_usd ?? null),
       estado: b.estado,
     });
     return ok(c, { id });

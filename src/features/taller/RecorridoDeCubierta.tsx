@@ -1,3 +1,4 @@
+import { usePuedeVerPrecios } from "../../lib/auth";
 import { fmtDate } from "../../lib/format";
 import { MODELOS } from "./base";
 import { Dialogo } from "./Dialogo";
@@ -21,6 +22,7 @@ export const recorridoDeBaja = (b: CubiertaBaja): RecorridoDeCubierta =>
  * vehículos y stock, tenga o no código. El total es la suma de los tramos.
  */
 export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { recorrido: RecorridoDeCubierta; precioUsd?: number | null; terminada?: boolean }) {
+  const veLosPrecios = usePuedeVerPrecios();
   const costo = costoPorKm(precioUsd, recorrido.totalKm);
   return (
     <div>
@@ -52,7 +54,7 @@ export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { 
         <span className="font-cond text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50">Total · suma de los tramos</span>
         <span className="whitespace-nowrap font-cond text-xl font-semibold tabular-nums">{fmtKm(recorrido.totalKm)}</span>
       </div>
-      {precioUsd != null && (
+      {veLosPrecios && precioUsd != null && (
         <div data-costo-por-km className="mt-2 space-y-1 border-t border-ink/10 pt-2">
           <div className="flex items-baseline justify-between gap-3">
             <span className="font-cond text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50">Precio de compra</span>

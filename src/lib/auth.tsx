@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { ROLES, type AuthUser } from "@shared/domain";
+import { puedeEditarPrecios, puedeVerPrecios } from "@shared/taller/precios";
 import {
   api,
   ApiError,
@@ -122,6 +123,16 @@ export function useSoloMirar(): boolean {
 export function usePuedeCargarTaller(): boolean {
   const rol = useAuth().user?.role;
   return rol !== ROLES.LECTOR && rol !== ROLES.CHOFER;
+}
+
+/** ¿Ve el precio de las cubiertas y el costo por km? Administrador, mecánico y lector; el encargado no (`shared/taller/precios.ts`). */
+export function usePuedeVerPrecios(): boolean {
+  return puedeVerPrecios(useAuth().user?.role);
+}
+
+/** ¿Carga y corrige esos precios? Administrador y mecánico; el lector sólo los mira. */
+export function usePuedeEditarPrecios(): boolean {
+  return puedeEditarPrecios(useAuth().user?.role);
 }
 
 export function useAuth(): AuthState {

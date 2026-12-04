@@ -1,3 +1,4 @@
+import { usePuedeEditarPrecios } from "../../lib/auth";
 import { useState } from "react";
 import { Corners } from "../../components/ui";
 import { MODELOS } from "./base";
@@ -226,6 +227,7 @@ function PanelDePosicion({
   const [cualDelStock, setCualDelStock] = useState("");
   const [modelo, setModelo] = useState(String(modelos[0]?.id ?? ""));
   const [codigo, setCodigo] = useState("");
+  const conPrecio = usePuedeEditarPrecios();
   const [precio, setPrecio] = useState(precioDeReferencia(modelos[0]?.id ?? ""));
   const [sale, setSale] = useState<Salida>("stock");
   const [motivo, setMotivo] = useState<MotivoDeBaja>("fin_de_vida");
@@ -389,10 +391,12 @@ function PanelDePosicion({
               <span className="label">Código (opcional)</span>
               <input className="input min-h-[48px]" value={codigo} onChange={(ev) => setCodigo(ev.target.value)} />
             </label>
-            <label className="block">
-              <span className="label">Precio US$ (opcional)</span>
-              <input inputMode="decimal" className="input min-h-[48px] tabular-nums" value={precio} onChange={(ev) => setPrecio(ev.target.value.replace(/[^\d.,]/g, ""))} />
-            </label>
+            {conPrecio && (
+              <label className="block">
+                <span className="label">Precio US$ (opcional)</span>
+                <input inputMode="decimal" className="input min-h-[48px] tabular-nums" value={precio} onChange={(ev) => setPrecio(ev.target.value.replace(/[^\d.,]/g, ""))} />
+              </label>
+            )}
           </div>
           {selectorDeSalida}
           <button

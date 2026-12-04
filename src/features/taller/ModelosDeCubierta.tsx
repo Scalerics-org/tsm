@@ -1,3 +1,4 @@
+import { usePuedeEditarPrecios, usePuedeVerPrecios } from "../../lib/auth";
 import { useState, type FormEvent } from "react";
 import { Corners } from "../../components/ui";
 import { mensajeDe } from "../../lib/api";
@@ -11,6 +12,7 @@ import { crearModelo, editarModelo, precioDeReferencia, useCubiertas, type Model
  */
 export function ModelosDeCubierta({ soloMirar }: { soloMirar: boolean }) {
   const { modelos, cubiertas } = useCubiertas();
+  const veLosPrecios = usePuedeVerPrecios();
   const costos = costoPorModelo(cubiertas);
   const [editando, setEditando] = useState<ModeloDeLaBase | "nuevo" | null>(null);
   const [error, setError] = useState("");
@@ -55,19 +57,23 @@ export function ModelosDeCubierta({ soloMirar }: { soloMirar: boolean }) {
                 {m.nombre} {m.activo !== 1 && <span className="font-normal">· dado de baja</span>}
               </div>
               <div className="text-xs text-ink/55">{m.medida || "Sin medida"}</div>
-              <div data-precio-del-modelo={m.id} className="mt-0.5 text-xs text-ink/70">
-                {m.precio_usd == null ? "Sin precio de referencia" : <>Último precio: <b className="font-cond text-sm tabular-nums">{fmtPrecioUsd(m.precio_usd)}</b></>}
-              </div>
-              <div data-costo-del-modelo={m.id} className="mt-0.5 text-xs text-ink/70">
-                {costos.get(m.id) ? (
-                  <>
-                    Costo por km: <b className="font-cond text-sm tabular-nums">{fmtCostoPorKm(costos.get(m.id)!.promedio)}</b> · promedio de{" "}
-                    {costos.get(m.id)!.cubiertas} {costos.get(m.id)!.cubiertas === 1 ? "cubierta terminada" : "cubiertas terminadas"}
-                  </>
-                ) : (
-                  "Costo por km: todavía sin cubiertas terminadas"
-                )}
-              </div>
+              {veLosPrecios && (
+                <>
+                  <div data-precio-del-modelo={m.id} className="mt-0.5 text-xs text-ink/70">
+                    {m.precio_usd == null ? "Sin precio de referencia" : <>Último precio: <b className="font-cond text-sm tabular-nums">{fmtPrecioUsd(m.precio_usd)}</b></>}
+                  </div>
+                  <div data-costo-del-modelo={m.id} className="mt-0.5 text-xs text-ink/70">
+                    {costos.get(m.id) ? (
+                      <>
+                        Costo por km: <b className="font-cond text-sm tabular-nums">{fmtCostoPorKm(costos.get(m.id)!.promedio)}</b> · promedio de{" "}
+                        {costos.get(m.id)!.cubiertas} {costos.get(m.id)!.cubiertas === 1 ? "cubierta terminada" : "cubiertas terminadas"}
+                      </>
+                    ) : (
+                      "Costo por km: todavía sin cubiertas terminadas"
+                    )}
+                  </div>
+                </>
+              )}
             </div>
             {!soloMirar && (
               <span className="flex gap-1">
@@ -89,6 +95,7 @@ export function ModelosDeCubierta({ soloMirar }: { soloMirar: boolean }) {
 function FormularioDeModelo({ modelo, onCancelar, onGuardado }: { modelo: ModeloDeLaBase | null; onCancelar: () => void; onGuardado: () => void }) {
   const [nombre, setNombre] = useState(modelo?.nombre ?? "");
   const [medida, setMedida] = useState(modelo?.medida ?? "");
+  const conPrecio = usePuedeEditarPrecios();
   const [precio, setPrecio] = useState(modelo ? precioDeReferencia(modelo.id, [modelo]) : "");
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
@@ -100,8 +107,8 @@ function FormularioDeModelo({ modelo, onCancelar, onGuardado }: { modelo: Modelo
     if (precioUsd === undefined) return setErrores(["El precio tiene que ser un monto en dólares (por ejemplo 300 o 300,50)."]);
     setEnviando(true);
     try {
-      if (modelo) await editarModelo(modelo.id, { nombre: nombre.trim(), medida: medida.trim(), precio_usd: precioUsd });
-      else await crearModelo(nombre.trim(), medida.trim(), precioUsd);
+      if (modelo) await editarModelo(modelo.id, { nombre: nombre.trim(), medida: medida.trim(), ...(conPrecio ? { precio_usd: precioUsd } : {}) });
+      else await crearModelo(nombre.trim(), medida.trim(), conPrecio ? precioUsd : null);
       onGuardado();
     } catch (err) {
       setErrores([mensajeDe(err, "No se pudo guardar el modelo.")]);
@@ -119,9 +126,11 @@ function FormularioDeModelo({ modelo, onCancelar, onGuardado }: { modelo: Modelo
         <Campo titulo="Medida">
           <input className="input min-h-[44px]" value={medida} onChange={(e) => setMedida(e.target.value)} placeholder="Ej.: 295/80 R22.5" />
         </Campo>
-        <Campo titulo="Último precio de compra (US$, opcional)">
-          <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
-        </Campo>
+        {conPrecio && (
+          <Campo titulo="Último precio de compra (US$, opcional)">
+            <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
+          </Campo>
+        )}
       </div>
       <Errores errores={errores} />
       <div className="flex flex-wrap gap-3">

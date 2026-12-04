@@ -718,3 +718,25 @@ balancear. «Todas revisadas» marca las que no tienen otra acción.
   movió nada y se borra como cualquier otro.
 - Un service sin cubiertas marcadas sigue exactamente igual que antes (mismo camino, mismo batch).
 
+
+## Precio de cubiertas solo para admin, mecánico y lector (4/12/2026)
+
+Pedido de Raúl: «el precio de las cubiertas, con la información de km y precio, los usuarios que podemos ver: Raúl, Rodrigo, Aníbal,
+solo nosotros 3. Si yo le tengo que pedir a los gurices que me carguen cubiertas y códigos no hay problema, pero el precio le agrego yo
+después y los de la oficina no lo ven».
+
+- *Quién ve:* administrador (Rodrigo), mecánico (Raúl) y lector (Aníbal). *Quién escribe:* administrador y mecánico. El encargado
+  (Matías, Diego, Rosario) ni lo ve ni lo escribe. Si un día hay otro lector, también va a ver los precios: la regla es por rol, no por
+  persona. Una sola definición: `puedeVerPrecios(rol)` y `puedeEditarPrecios(rol)` en `shared/taller/precios.ts`, que usan el servidor
+  y la pantalla.
+- *Se saca en el servidor, no sólo en la pantalla.* Para el encargado, `precio_usd` NO va en el JSON de ninguna ruta: listado de
+  cubiertas (todas, en uso, stock, por camión, por código), una cubierta con su recorrido, modelos (listar, crear y editar). El costo por
+  km se calcula en el navegador a partir de `precio_usd`, así que sin el precio tampoco hay US$/km. Los km sí los ve todo el que ve el
+  Taller: lo que se oculta es el dinero.
+- *Lo que mande el encargado se ignora, sin 403:* al crear o editar una cubierta o un modelo, al cargar una compra, al poner una
+  cubierta nueva y al agregar una desde el service (SCAL-75), se conserva el precio que había (o queda sin precio, si no había). Que no
+  sea un error es a propósito: «los gurices» cargan la cubierta y el código, y Raúl le agrega el precio después. La compra del encargado
+  tampoco toca el «último precio» del modelo.
+- *En pantalla,* para quien no puede escribir no aparece el campo de precio (compra, cubierta, modelo, carga desde el service ni al
+  poner una nueva); para quien no puede ver no aparece el precio ni el costo por km (recorrido, modelos).
+- *El lector todavía no entra al Taller* (sus rutas contestan 403): la regla ya lo deja ver los precios cuando se le abra esa pantalla.

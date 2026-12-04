@@ -6,7 +6,7 @@ import { StockPage } from "../src/features/taller/StockPage";
 
 // El rol del usuario: el lector ("solo mirar") no ve los botones de escribir. Se controla desde cada prueba.
 const rol = vi.hoisted(() => ({ soloMirar: false }));
-vi.mock("../src/lib/auth", () => ({ usePuedeCargarTaller: () => !rol.soloMirar }));
+vi.mock("../src/lib/auth", () => ({ usePuedeCargarTaller: () => !rol.soloMirar, usePuedeVerPrecios: () => true, usePuedeEditarPrecios: () => true }));
 
 // Los hooks del store usan useSyncExternalStore (y la base): acá se leen insumos de ejemplo fijos. Las cubiertas, un stock de ejemplo.
 vi.mock("../src/features/taller/services-api", async (importarOriginal) => {

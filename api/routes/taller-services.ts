@@ -10,6 +10,7 @@ import { ErrorDePlan, MENSAJE_DE_CONCURRENCIA } from "../../shared/taller/cubier
 import * as repoCubiertas from "../repos/taller-cubiertas";
 import { disposicionDeCamion } from "../../shared/taller/flota-real";
 import { normalizarCodigo } from "../../shared/taller/cubiertas-db";
+import { puedeEditarPrecios, sinPrecio } from "../../shared/taller/precios";
 import { SECCION_CUBIERTAS, etiquetaDeService, planearCubiertasDelService, posicionesDelanteras, type AccionDePosicion, type CubiertasDelServicePlaneadas } from "../../shared/taller/service-cubiertas";
 import { esFechaDeDia } from "../../shared/taller/cubiertas-db";
 import { cantidadEscrita, tipoDeInsumo } from "../../shared/taller/insumos";
@@ -53,7 +54,9 @@ export const MENSAJE_SERVICE_CON_CUBIERTAS = "Este service movió cubiertas; par
  * Lo que se marcó en el dibujo de cubiertas, validado contra la base: el plan de movimientos y los ítems que lo cuentan. Los códigos
  * de las cubiertas nuevas no pueden repetirse (ni entre sí ni con las que ya hay).
  */
-async function cubiertasDelService(c: Ctx, b: Record<string, any>, acciones: AccionDePosicion[]): Promise<CubiertasDelServicePlaneadas> {
+async function cubiertasDelService(c: Ctx, b: Record<string, any>, accionesPedidas: AccionDePosicion[]): Promise<CubiertasDelServicePlaneadas> {
+  // El precio de una cubierta que se agrega lo pone quien puede (`shared/taller/precios.ts`); si lo manda otro, se ignora y queda sin precio.
+  const acciones = puedeEditarPrecios(c.get("user").role) ? accionesPedidas : accionesPedidas.map((a) => (a?.nueva ? { ...a, nueva: sinPrecio(a.nueva) } : a));
   const truckId = typeof b.truck_id === "number" ? b.truck_id : null;
   const camion = truckId != null ? await getTruck(c.env.DB, truckId) : null;
   if (!camion || truckId == null) throw new ErrorDePlan(404, "El vehículo no existe.");

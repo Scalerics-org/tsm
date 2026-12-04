@@ -1,6 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+// Quién mira: Raúl (ve el precio y el costo por km) o el encargado (no ve nada de dinero). Se controla desde cada prueba.
+const quien = vi.hoisted(() => ({ vePrecios: true }));
+vi.mock("../src/lib/auth", () => ({ usePuedeVerPrecios: () => quien.vePrecios }));
 import { ListaDeRecorrido } from "../src/features/taller/RecorridoDeCubierta";
 import type { RecorridoDeCubierta } from "../shared/taller/movimientos";
 
@@ -22,5 +25,21 @@ describe("el recorrido de una cubierta con precio", () => {
     expect(renderToStaticMarkup(createElement(ListaDeRecorrido, { recorrido: recorrido(150_000), precioUsd: 300 }))).toContain("hasta ahora");
     expect(renderToStaticMarkup(createElement(ListaDeRecorrido, { recorrido: recorrido(0), precioUsd: 300 }))).toContain("Sin km todavía");
     expect(renderToStaticMarkup(createElement(ListaDeRecorrido, { recorrido: recorrido(150_000), precioUsd: null }))).not.toContain("data-costo-por-km");
+  });
+});
+
+describe("el encargado no ve el precio ni el costo por km", () => {
+  it("aunque llegue un precio, no dibuja el bloque; los km del recorrido sí se ven", () => {
+    quien.vePrecios = false;
+    try {
+      const html = renderToStaticMarkup(createElement(ListaDeRecorrido, { recorrido: recorrido(150_000), precioUsd: 300, terminada: true }));
+      expect(html).not.toContain("data-costo-por-km");
+      expect(html).not.toContain("US$");
+      expect(html).not.toContain("Precio de compra");
+      expect(html).toContain("GTP 4321 pos. 1");
+      expect(html).toContain("150.000");
+    } finally {
+      quien.vePrecios = true;
+    }
   });
 });
