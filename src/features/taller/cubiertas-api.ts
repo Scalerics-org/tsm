@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { ApiError, api } from "../../lib/api";
 import { MODELOS } from "./base";
+import { instantaneaDeServices } from "./services-api";
+import { etiquetaDeService } from "@shared/taller/service-cubiertas";
 import type { CubiertaConRecorrido, FilaDeTramo } from "@shared/taller/cubiertas-db";
 import { TEXTO_DE_BAJA, type CubiertaBaja, type MotivoDeBaja } from "@shared/taller/movimientos";
 import type { Cubierta, CubiertaEnStock, PuestaAnterior, Tramo, Vehiculo } from "@shared/taller/tipos";
@@ -89,8 +91,16 @@ export async function recargarCubiertas(): Promise<void> {
 
 const patenteDe = (e: EstadoDeCubiertas, truckId: number | null) => (truckId == null ? "" : (e.patentes.get(truckId) ?? `vehículo ${truckId}`));
 
+/** «A+R del 04/12» para el service con ese id (si la lista de services todavía no llegó, «un service»). */
+function nombreDelService(id: number | null | undefined): string | undefined {
+  if (id == null) return undefined;
+  const s = instantaneaDeServices().services.find((x) => x.id === id);
+  return s ? etiquetaDeService(s.tipos ? s.tipos.split(",") : [], s.fecha) : "un service";
+}
+
 function tramoDePantalla(e: EstadoDeCubiertas, t: FilaDeTramo): Tramo {
-  if (t.truck_id == null) return { tipo: "stock", desde: t.desde, hasta: t.hasta ?? "" };
+  const service = nombreDelService(t.service_cierra_id);
+  if (t.truck_id == null) return { tipo: "stock", desde: t.desde, hasta: t.hasta ?? "", service };
   return {
     tipo: "vehiculo",
     patente: patenteDe(e, t.truck_id),
@@ -99,6 +109,7 @@ function tramoDePantalla(e: EstadoDeCubiertas, t: FilaDeTramo): Tramo {
     kmDesde: t.km_desde ?? 0,
     hasta: t.hasta ?? "",
     kmHasta: t.km_hasta ?? 0,
+    service,
   };
 }
 
@@ -125,7 +136,7 @@ function puestasAnteriores(e: EstadoDeCubiertas, truckId: number, posicion: numb
   return lista.sort((a, b) => b.orden.localeCompare(a.orden)).map(({ orden: _o, ...resto }) => resto);
 }
 
-const balanceosDePantalla = (c: CubiertaConRecorrido) => c.balanceos.map((b) => ({ fecha: b.fecha, km: b.km ?? 0 }));
+const balanceosDePantalla = (c: CubiertaConRecorrido) => c.balanceos.map((b) => ({ fecha: b.fecha, km: b.km ?? 0, service: nombreDelService(b.service_id) }));
 
 /** El vehículo con las cubiertas que la base dice que tiene colocadas (y el historial de las posiciones vacías). */
 export function conLasCubiertasDeLaBase(v: Vehiculo, e: EstadoDeCubiertas = estado): Vehiculo {

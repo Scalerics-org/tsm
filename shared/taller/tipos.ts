@@ -35,13 +35,15 @@ export interface PuestaAnterior {
  * entrar y al salir) o en el stock. El tramo de hoy no se guarda: se deduce de dónde está.
  */
 export type Tramo =
-  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; hasta: string; kmHasta: number }
-  | { tipo: "stock"; desde?: string; hasta: string };
+  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; hasta: string; kmHasta: number; service?: string }
+  | { tipo: "stock"; desde?: string; hasta: string; service?: string };
 
 /** Un balanceo de una cubierta: cuándo, y a cuántos km del vehículo. */
 export interface Balanceo {
   fecha: string;
   km: number;
+  /** El service donde se hizo («A+R del 04/12»), si fue desde un service. */
+  service?: string;
 }
 
 export interface Cubierta {

@@ -311,6 +311,8 @@ export interface RecorridoDeCubierta {
   totalKm: number;
 }
 
+const enService = (service?: string) => (service ? ` · en el service ${service}` : "");
+
 /** Arma el recorrido: los tramos cerrados, en orden, y el tramo de hoy. El total es la suma de los tramos. */
 export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual, fmt: (dia: string) => string, balanceos: Balanceo[] = []): RecorridoDeCubierta {
   const lineas: LineaDeRecorrido[] = [];
@@ -319,9 +321,9 @@ export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual,
     if (t.tipo === "vehiculo") {
       const km = Math.max(0, Math.round(t.kmHasta - t.kmDesde));
       totalKm += km;
-      lineas.push({ donde: `${t.patente} pos. ${t.posicion}`, cuando: `del ${fmt(t.desde)} al ${fmt(t.hasta)}`, km });
+      lineas.push({ donde: `${t.patente} pos. ${t.posicion}`, cuando: `del ${fmt(t.desde)} al ${fmt(t.hasta)}${enService(t.service)}`, km });
     } else {
-      lineas.push({ donde: "Stock de usadas", cuando: t.desde ? `del ${fmt(t.desde)} al ${fmt(t.hasta)}` : `hasta el ${fmt(t.hasta)}` });
+      lineas.push({ donde: "Stock de usadas", cuando: `${t.desde ? `del ${fmt(t.desde)} al ${fmt(t.hasta)}` : `hasta el ${fmt(t.hasta)}`}${enService(t.service)}` });
     }
   }
   if (actual.tipo === "vehiculo") {

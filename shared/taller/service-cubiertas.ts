@@ -69,6 +69,12 @@ export interface CubiertasDelServicePlaneadas {
 }
 
 /** Las posiciones del eje delantero (el de dirección): son las únicas que se balancean; los demás ejes llevan ruedas dobles. */
+/** Cómo se nombra un service en el recorrido de una cubierta: «A+R del 04/12». */
+export function etiquetaDeService(tipos: readonly string[], fecha: string): string {
+  const [, mes, dia] = fecha.split("-");
+  return `${tipos.join("+") || "Service"} del ${dia}/${mes}`;
+}
+
 export function posicionesDelanteras(d: Disposicion): number[] {
   return posiciones(d)
     .filter((p) => p.eje.id === "dir")

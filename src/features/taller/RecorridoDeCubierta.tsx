@@ -42,7 +42,7 @@ export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { 
           <ul className="mt-1 space-y-0.5 text-sm">
             {recorrido.balanceos.map((b, i) => (
               <li key={i} data-balanceo>
-                Balanceada el {fmtDate(b.fecha)} <span className="text-ink/50">· a los {fmtKm(b.km)} del vehículo</span>
+                Balanceada el {fmtDate(b.fecha)} <span className="text-ink/50">· a los {fmtKm(b.km)} del vehículo{b.service ? ` · en el service ${b.service}` : ""}</span>
               </li>
             ))}
           </ul>

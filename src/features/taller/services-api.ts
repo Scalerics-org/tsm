@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ApiError, api } from "../../lib/api";
 import { insumoQueCorresponde, type AsignacionDelCamion, type Insumo } from "@shared/taller/insumos";
+import type { AccionDePosicion } from "@shared/taller/service-cubiertas";
 import type { AccionHecha, ItemHecho, Service, TipoService, Vehiculo } from "@shared/taller/tipos";
 import type { ItemDeServiceDb, ServiceDb } from "@shared/taller/services-db";
 
@@ -138,6 +139,8 @@ export interface EntradaDeServicePantalla {
   chofer_texto?: string;
   obs?: string;
   es_carga_inicial?: boolean;
+  /** Lo marcado en el dibujo de cubiertas: el servidor lo valida y lo escribe junto con el service. */
+  cubiertas?: AccionDePosicion[];
   items: {
     seccion: string;
     sujeto?: string;

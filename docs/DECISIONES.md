@@ -687,3 +687,34 @@ aditiva (`0064_taller_services.sql`): `trucks.intervalo_service_km` y las tablas
 
 **Todavía de ejemplo:** componentes y frenos y rodaje (con un aviso en pantalla). Las cubiertas dentro de un service siguen
 anotándose sin mover cubiertas (eso es SCAL-75, otra fase).
+
+## Service de cubiertas desde el dibujo (migración 0065, 4/12/2026, tarjeta SCAL-75)
+
+Une las cubiertas (0062/0063) con los services (0064): en «Nuevo service», paso «Qué se hizo», la sección Cubiertas es el dibujo del
+camión. Se toca una posición y se elige: revisada, rotar con otra, cambiar por una del stock (la que salía va a stock usada o a baja con
+motivo), agregar una cubierta nueva (se da de alta en el momento y se pone ahí), sacar o dar de baja dejando la posición vacía, y
+balancear. «Todas revisadas» marca las que no tienen otra acción.
+
+**Decisiones de diseño**
+
+- *Los tipos sólo sugieren.* Elegir R, N, RB o NB en el paso 1 abre la sección y propone (rotar, cambiar/agregar, balancear las
+  delanteras), pero lo que cuenta es lo marcado en el dibujo; no se mueve nada por haber elegido un tipo.
+- *Un solo batch.* Al guardar, el servidor arma el plan de cubiertas con los mismos planificadores de siempre
+  (`shared/taller/service-cubiertas.ts` → `planearMovimiento`/`planearPoner`/`planearRotacion`) y escribe, en UN `db.batch`: el candado
+  de las cubiertas (`taller_candado`), el service, sus ítems, lo que sale del stock, TODOS los movimientos y el candado vacío al final.
+  Lo que el celular manda por posición es la cubierta que VIO (id y versión): si alguna cambió, 409 «Otra persona movió una cubierta;
+  recargá y probá de nuevo» y no queda nada (ni el service). El mismo 409 sale si una nueva repite un código ya usado (por clave).
+- *Migración 0065, aditiva y sin FK a users.* No alcanza con un solo `service_id` en `cubierta_tramos`: un tramo se abre en un service y
+  se cierra en otro. Por eso son dos columnas (`service_abre_id`, `service_cierra_id`) más `cubierta_balanceos.service_id`, todas
+  enteros sueltos con un índice parcial.
+- *Los ítems de cubiertas los arma el servidor* desde lo marcado (uno por posición tocada: «revisada», «rotada con la 4», «nueva TSM 30»,
+  «Balanceo de la cubierta 2»); los que el celular mande sueltos en la sección Cubiertas se ignoran cuando hay acciones.
+- *Cada movimiento queda en el recorrido de la cubierta y ligado al service,* con la fecha y el km del service. La etiqueta del service
+  («A+R del 04/12») va como nota del movimiento, así el recorrido dice «en el service A+R del 04/12».
+- *Balancear sólo en el eje delantero* (el de id `dir` de la disposición); en las demás posiciones la opción no aparece y el servidor
+  contesta 400 si se la fuerza. Una posición que queda vacía no se balancea.
+- *Un service que movió cubiertas no se borra* («Este service movió cubiertas; para corregirlo, mové las cubiertas desde el dibujo»,
+  409). Se puede editar sólo en lo que no es de cubiertas: sus ítems de cubiertas se conservan. Un service que sólo marcó «revisada» no
+  movió nada y se borra como cualquier otro.
+- Un service sin cubiertas marcadas sigue exactamente igual que antes (mismo camino, mismo batch).
+

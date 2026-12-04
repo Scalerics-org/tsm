@@ -22,13 +22,15 @@ interface Props {
   onSeleccionar: (numero: number) => void;
   /** Si hay un modelo resaltado, el resto de las cubiertas se apaga. */
   modeloResaltado: string | null;
+  /** Una chapita sobre cada cubierta (lo que se marcó en un service), o `null` si no hay nada. */
+  marcaDe?: (numero: number) => string | null;
 }
 
 /**
  * El vehículo visto desde arriba, con cada cubierta como un botón numerado. El dibujo sale de la disposición
  * (ejes simples o duales): el cuerpo es sólo el fondo, las cubiertas se ubican solas.
  */
-export function VistaSuperior({ disposicion, posiciones, seleccionada, onSeleccionar, modeloResaltado }: Props) {
+export function VistaSuperior({ disposicion, posiciones, seleccionada, onSeleccionar, modeloResaltado, marcaDe }: Props) {
   const alto = altoDelDibujo(disposicion);
   const surcos = useId();
   return (
@@ -110,6 +112,14 @@ export function VistaSuperior({ disposicion, posiciones, seleccionada, onSelecci
             <text x={x + CUBIERTA_W / 2} y={y + 63} textAnchor="middle" className="pct-cubierta" pointerEvents="none">
               {cubierta ? `${pct}%` : "—"}
             </text>
+            {marcaDe?.(posicion.numero) && (
+              <g data-marca-cubierta={posicion.numero} pointerEvents="none">
+                <rect x={x - 3} y={y + CUBIERTA_H - 26} width={CUBIERTA_W + 6} height={26} rx={5} fill={NAVY} />
+                <text x={x + CUBIERTA_W / 2} y={y + CUBIERTA_H - 13} textAnchor="middle" dominantBaseline="central" fill="#fff" style={{ fontSize: 11, fontWeight: 700 }}>
+                  {marcaDe(posicion.numero)}
+                </text>
+              </g>
+            )}
           </g>
         );
       })}

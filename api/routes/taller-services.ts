@@ -10,7 +10,7 @@ import { ErrorDePlan, MENSAJE_DE_CONCURRENCIA } from "../../shared/taller/cubier
 import * as repoCubiertas from "../repos/taller-cubiertas";
 import { disposicionDeCamion } from "../../shared/taller/flota-real";
 import { normalizarCodigo } from "../../shared/taller/cubiertas-db";
-import { SECCION_CUBIERTAS, planearCubiertasDelService, posicionesDelanteras, type AccionDePosicion, type CubiertasDelServicePlaneadas } from "../../shared/taller/service-cubiertas";
+import { SECCION_CUBIERTAS, etiquetaDeService, planearCubiertasDelService, posicionesDelanteras, type AccionDePosicion, type CubiertasDelServicePlaneadas } from "../../shared/taller/service-cubiertas";
 import { esFechaDeDia } from "../../shared/taller/cubiertas-db";
 import { cantidadEscrita, tipoDeInsumo } from "../../shared/taller/insumos";
 import { planearService, tiposValidos } from "../../shared/taller/services-plan";
@@ -49,12 +49,6 @@ const idDeLaRuta = (c: Ctx): number | null => {
 
 export const MENSAJE_SERVICE_CON_CUBIERTAS = "Este service movió cubiertas; para corregirlo, mové las cubiertas desde el dibujo.";
 
-/** "A+R del 04/12": cómo se nombra el service en el recorrido de cada cubierta que movió. */
-function etiquetaDelService(tipos: readonly string[], fecha: string): string {
-  const [, mes, dia] = fecha.split("-");
-  return `${tipos.join("+") || "Service"} del ${dia}/${mes}`;
-}
-
 /**
  * Lo que se marcó en el dibujo de cubiertas, validado contra la base: el plan de movimientos y los ítems que lo cuentan. Los códigos
  * de las cubiertas nuevas no pueden repetirse (ni entre sí ni con las que ya hay).
@@ -75,7 +69,7 @@ async function cubiertasDelService(c: Ctx, b: Record<string, any>, acciones: Acc
   const [ocupado] = codigos.length > 0 ? await repoCubiertas.codigosQueYaExisten(c.env.DB, codigos) : [];
   if (ocupado) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${ocupado}.`);
   const { estado } = await repoCubiertas.estadoParaPlanear(c.env.DB);
-  const etiqueta = etiquetaDelService(tiposValidos(b.tipos), b.fecha);
+  const etiqueta = etiquetaDeService(tiposValidos(b.tipos), b.fecha);
   return planearCubiertasDelService(estado, { truck_id: truckId, fecha: b.fecha, km, etiqueta, acciones }, posicionesDelanteras(disposicionDeCamion(camion)));
 }
 

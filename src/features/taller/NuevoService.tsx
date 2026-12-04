@@ -8,7 +8,9 @@ import { useFlota } from "./FlotaReal";
 import { posiciones } from "@shared/taller/disposicion";
 import { TIPOS_DEL_EJEMPLO, marcasDeEjemplo } from "./servicio";
 import { crearMecanico, crearServiceEnLaBase, insumoDeLaPieza, useServices } from "./services-api";
-import { mensajeDe } from "../../lib/api";
+import { ApiError, mensajeDe } from "../../lib/api";
+import { CubiertasDelService, textoDeAccion, type AccionesDeCubiertas } from "./CubiertasDelService";
+import { recargarCubiertas, stockDePantalla, instantaneaDeCubiertas } from "./cubiertas-api";
 import { claveDeItem, itemsDeMarcas, marcaNueva, marcadosEn, marcaDeCubierta, marcasSegunTipos, seccionesDeService, type ItemCatalogo, type Marcas, type SeccionDeService } from "@shared/taller/servicio";
 import { Accion, TEXTO_ACCION } from "./TabHistorial";
 import { CodigoPill } from "./TabServices";
@@ -54,7 +56,11 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
     window.scrollTo({ top: 0 });
   };
 
-  const secciones = useMemo(() => seccionesDeService(vehiculo), [vehiculo]);
+  // Un vehículo de la base con ruedas elige las cubiertas desde el dibujo; el resto (la maqueta) sigue con la lista de ítems.
+  const usaDibujo = vehiculo.id != null && !!vehiculo.disposicion;
+  const secciones = useMemo(() => seccionesDeService(vehiculo).filter((s) => !(usaDibujo && s.nombre === SECCION.cubiertas)), [vehiculo, usaDibujo]);
+  const [cubiertas, setCubiertas] = useState<AccionesDeCubiertas>({});
+  const accionesDeCubiertas = Object.values(cubiertas).sort((a, b) => a.posicion - b.posicion);
   const contexto = useMemo<ContextoDeCubiertas>(
     () => ({
       posiciones: vehiculo.disposicion ? posiciones(vehiculo.disposicion).map((p) => ({ numero: p.numero, nombre: p.nombre })) : [],
@@ -98,8 +104,9 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
     setMarcas((m) => preasignar(marcasSegunTipos(secciones, tipos, nuevos, m), m));
     setTipos(nuevos);
     const f = flujoDeCubiertas(nuevos);
-    const cubiertas = secciones.find((s) => s.nombre === "Cubiertas");
-    if (cubiertas && (f.rotacion || f.nueva) && !flujoDeCubiertas(tipos).rotacion && !flujoDeCubiertas(tipos).nueva) setAbierta(cubiertas.id);
+    const antes = flujoDeCubiertas(tipos);
+    const seccionDeCubiertas = usaDibujo ? { id: "cubiertas" } : secciones.find((s) => s.nombre === "Cubiertas");
+    if (seccionDeCubiertas && (f.rotacion || f.nueva || (usaDibujo && f.balanceo)) && !antes.rotacion && !antes.nueva && !(usaDibujo && antes.balanceo)) setAbierta(seccionDeCubiertas.id);
   };
   const catalogo = useMemo(() => {
     const mapa = new Map<string, ItemCatalogo>();
@@ -112,7 +119,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
   const faltan = [!datos.fecha && "la fecha", !(kmNumero >= 0) || datos.km.trim() === "" ? (vehiculo.unidad === "h" ? "las horas" : "los km") : false].filter(Boolean) as string[];
 
   const items = useMemo(() => itemsDeMarcas(secciones, marcas), [secciones, marcas]);
-  const marcadas = items.length;
+  const marcadas = items.length + accionesDeCubiertas.length;
   // Lo que el service manda a la base: cada ítem marcado, con el insumo que se usó y cuánto (si es de filtros o líquidos).
   const paraLaBase = useMemo(() => {
     const salida: { item: ReturnType<typeof itemsDeMarcas>[number]; insumo_id: number | null; cantidad: number | null; fuera_del_tipo: boolean }[] = [];
@@ -176,6 +183,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
         driver_id: chofer?.id ?? null,
         chofer_texto: chofer ? "" : nombreChofer,
         es_carga_inicial: datos.cargaInicial,
+        cubiertas: accionesDeCubiertas,
         items: paraLaBase.map((x) => ({
           seccion: x.item.seccion,
           sujeto: x.item.sujeto,
@@ -188,9 +196,11 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
           fuera_del_tipo: x.fuera_del_tipo,
         })),
       });
+      void recargarCubiertas();
       navigate(`/panel/taller/${enLaDireccion(vehiculo.patente)}/service/db-${r.id}?guardado=1${r.avisos.length ? `&avisos=${encodeURIComponent(r.avisos.join(" | "))}` : ""}`);
     } catch (e) {
       setErrorAlGuardar(mensajeDe(e, "No se pudo guardar el service."));
+      if (e instanceof ApiError && e.status === 409) void recargarCubiertas();
       setGuardando(false);
     }
   }
@@ -251,6 +261,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
           onRevisar={() => irA(3)}
           onAtras={() => irA(1)}
           onOtroCambio={() => setAbierta(secciones.find((x) => x.nombre === SECCION.filtros)?.id ?? null)}
+          dibujo={usaDibujo ? { cantidad: accionesDeCubiertas.length, contenido: <CubiertasDelService vehiculo={vehiculo} tipos={tipos} acciones={cubiertas} onCambio={setCubiertas} /> } : undefined}
         />
       )}
 
@@ -279,6 +290,17 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
           <h3 className="font-cond text-xl">
             Lo que se va a guardar <span className="text-base text-ink/50">({marcadas})</span>
           </h3>
+          {accionesDeCubiertas.length > 0 && (
+            <ul data-cubiertas-a-guardar className="panel divide-y divide-ink/10">
+              {accionesDeCubiertas.map((a) => (
+                <li key={a.posicion} className="px-4 py-2.5 text-[15px]">
+                  <b>Cubiertas · Posición {a.posicion}</b>{" "}
+                  <span className="text-ink/60">· {textoDeAccion(a, (x) => stockDePantalla(instantaneaDeCubiertas()).find((s) => s.id === x?.id)?.codigo || "una del stock")}</span>
+                </li>
+              ))}
+              <li className="bg-surface/60 px-4 py-2 text-xs text-ink/60">Las cubiertas se mueven al guardar, en el mismo paso que el service.</li>
+            </ul>
+          )}
           {marcadas === 0 ? (
             <p className="border border-st-amberBd bg-st-amberBg px-4 py-3 text-sm text-st-amberTx">
               {tipos.length > 0 ? "No marcaste ítems: se guarda solo con el tipo de service." : "No marcaste nada todavía. Un service guarda sólo lo que se marca: volvé y marcá lo que se hizo."}
@@ -352,6 +374,20 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
           {errorAlGuardar && (
             <p role="alert" className="border-l-4 border-l-st-redDot bg-st-redBg px-3 py-3 text-sm text-st-redTx">
               {errorAlGuardar}
+              {/Otra persona movió/.test(errorAlGuardar) && (
+                <button
+                  type="button"
+                  data-volver-a-marcar
+                  onClick={() => {
+                    setCubiertas({});
+                    setErrorAlGuardar("");
+                    irA(2);
+                  }}
+                  className="btn btn-secondary mt-2 block min-h-[44px]"
+                >
+                  Volver a marcar las cubiertas con lo que hay ahora
+                </button>
+              )}
             </p>
           )}
         </section>
@@ -539,7 +575,9 @@ function PasoMarcar({
   onRevisar,
   onAtras,
   onOtroCambio,
+  dibujo,
 }: {
+  dibujo?: { cantidad: number; contenido: React.ReactNode };
   onOtroCambio: () => void;
   tipos: TipoService[];
   secciones: SeccionDeService[];
@@ -561,24 +599,41 @@ function PasoMarcar({
       <button type="button" data-otro-cambio onClick={onOtroCambio} className="btn btn-secondary min-h-[44px]">
         + Agregar otro cambio (un filtro o un aceite suelto)
       </button>
-      <p data-aviso-cubiertas className="border border-st-amberBd bg-st-amberBg px-4 py-2 text-sm text-st-amberTx">
+      {!dibujo && <p data-aviso-cubiertas className="border border-st-amberBd bg-st-amberBg px-4 py-2 text-sm text-st-amberTx">
         <b>El service no mueve las cubiertas.</b> Lo que marques en <b>Cubiertas</b> queda anotado en el service, pero sacar, cambiar,
         rotar o balancear una cubierta de verdad se hace desde la cubierta: <b>Mantenimiento → Cubiertas</b>, tocando la rueda.
-      </p>
-      {flujoDeCubiertas(tipos).rotacion && (
+      </p>}
+      {!dibujo && flujoDeCubiertas(tipos).rotacion && (
         <p data-ayuda-rotacion className="border border-ink/15 bg-surface/60 px-4 py-2 text-sm text-ink/70">
           Rotación: en <b>Cubiertas</b>, marcá cada cubierta que rotaste y anotá a qué posición pasó. Después hacé la rotación desde la cubierta.
         </p>
       )}
-      {flujoDeCubiertas(tipos).nueva && (
+      {!dibujo && flujoDeCubiertas(tipos).nueva && (
         <p data-ayuda-nueva className="border border-ink/15 bg-surface/60 px-4 py-2 text-sm text-ink/70">
           Cubiertas nuevas: en <b>Cubiertas</b>, marcá cada posición donde pusiste una nueva. La cubierta nueva se pone desde la cubierta.
         </p>
       )}
-      {flujoDeCubiertas(tipos).balanceo && (
+      {!dibujo && flujoDeCubiertas(tipos).balanceo && (
         <p data-ayuda-balanceo className="border border-ink/15 bg-surface/60 px-4 py-2 text-sm text-ink/70">
           Balanceo: lo que marques queda anotado en el service. El balanceo de la cubierta se registra desde la cubierta.
         </p>
+      )}
+      {dibujo && (
+        <div data-seccion-cubiertas className="panel">
+          <button
+            type="button"
+            aria-expanded={abierta === "cubiertas"}
+            onClick={() => onAbrir(abierta === "cubiertas" ? null : "cubiertas")}
+            className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-2 text-left"
+          >
+            <span className="font-cond text-lg font-semibold">Cubiertas</span>
+            <span className="flex items-center gap-3">
+              {dibujo.cantidad > 0 && <span className="bg-navy px-2 py-0.5 font-cond text-xs font-semibold tabular-nums text-bg">{dibujo.cantidad} {dibujo.cantidad === 1 ? "marcada" : "marcadas"}</span>}
+              <span aria-hidden className="font-cond text-xl text-ink/50">{abierta === "cubiertas" ? "−" : "+"}</span>
+            </span>
+          </button>
+          {abierta === "cubiertas" && <div className="border-t border-ink/10">{dibujo.contenido}</div>}
+        </div>
       )}
       {secciones.map((s) => {
         const n = marcadosEn(s, marcas);
