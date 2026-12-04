@@ -4,6 +4,7 @@ import { api, mensajeDe } from "../../lib/api";
 import { Spinner } from "../../components/ui";
 import { VEHICULOS } from "./datos";
 import { recargarCubiertas, registrarPatentes, useCubiertas } from "./cubiertas-api";
+import { recargarServices } from "./services-api";
 import { vehiculoDeCamion } from "./flota-real";
 import type { Vehiculo } from "@shared/taller/tipos";
 
@@ -17,6 +18,8 @@ interface EstadoDeLaFlota {
   flota: Vehiculo[];
   /** Los nombres de los choferes activos, para elegir al cargar un service. */
   choferes: string[];
+  /** Los mismos choferes con su id, para guardar el service con el chofer de la lista. */
+  choferesConId: { id: number; name: string }[];
 }
 
 const Contexto = createContext<EstadoDeLaFlota | null>(null);
@@ -41,6 +44,7 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
     api.get<Driver[]>("/drivers").then((d) => vigente && setChoferes(d)).catch(() => vigente && setChoferes([]));
     // Las cubiertas viven en la base: se traen junto con la flota (y se vuelven a traer al reintentar).
     void recargarCubiertas();
+    void recargarServices();
     api
       .get<Truck[]>("/trucks")
       .then((t) => vigente && setCamiones(t))
@@ -63,6 +67,7 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
     return {
       flota: [...reales, ...montacargas],
       choferes: choferes.filter((d) => d.status === "activo").map((d) => d.name),
+      choferesConId: choferes.filter((d) => d.status === "activo").map((d) => ({ id: d.id, name: d.name })),
     };
   }, [camiones, choferes]);
 

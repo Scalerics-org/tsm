@@ -45,7 +45,8 @@ export function vehiculoDeCamion(camion: Truck, choferAsignado = "", hoy: string
     choferAsignado,
     unidad: "km",
     km: camion.odometer_km ?? 0,
-    cadaService: disposicion.intervaloServiceKm,
+    // El de este camión si la oficina lo puso en Camiones; si no, el de su tipo de vehículo.
+    cadaService: disposicion.intervaloServiceKm == null ? null : (camion.intervalo_service_km ?? disposicion.intervaloServiceKm),
     kmPorDia: 0,
     cubiertas: [],
     services: [],

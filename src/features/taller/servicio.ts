@@ -6,6 +6,7 @@ import { marcaNueva, marcasSegunTipos, type Marca, type Marcas, type SeccionDeSe
 import { PIEZA, SECCION, flujoDeCubiertas, itemsDeLosTipos } from "@shared/taller/tipos-de-service";
 import type { AccionHecha, ItemHecho, Service, TipoService, Vehiculo } from "@shared/taller/tipos";
 import { conLasCubiertasDeLaBase, instantaneaDeCubiertas, suscribirCubiertas } from "./cubiertas-api";
+import { conLosServicesDeLaBase, instantaneaDeServices, suscribirServices } from "./services-api";
 
 /**
  * Todo lo del "Nuevo service": qué se puede marcar (el catálogo, por sección), cómo se busca una pieza en el
@@ -181,15 +182,21 @@ export function volverALosDatosDeEjemplo(): void {
 /** Cuántas cosas se cargaron (para saber si hay algo que borrar). */
 export const cuantoSeCargo = (g: Guardado) => Object.values(g.services).reduce((n, l) => n + l.length, 0) + g.movimientos;
 
+// Los camiones de la base traen sus services de la base. Los vehículos de ejemplo (el montacargas) siguen con los de la maqueta.
 const conServicios = (v: Vehiculo, g: Guardado): Vehiculo => {
+  if (v.id != null) return conLosServicesDeLaBase(v);
   const nuevos = g.services[v.patente];
   return nuevos ? { ...v, services: [...nuevos, ...v.services] } : v;
 };
+
+/** Los services que la maqueta guardó en ESTE navegador para una patente (para pasarlos al sistema). */
+export const servicesDeLaMaqueta = (patente: string): Service[] => guardado.services[patente] ?? [];
 
 /** El vehículo con lo que se cargó en este navegador (services) y las cubiertas que dice la base. */
 export function useConServicios(v: Vehiculo): Vehiculo {
   const g = useSyncExternalStore(suscribir, instantanea);
   useSyncExternalStore(suscribirCubiertas, instantaneaDeCubiertas);
+  useSyncExternalStore(suscribirServices, instantaneaDeServices);
   return conLasCubiertasDeLaBase(conServicios(v, g));
 }
 
@@ -197,6 +204,7 @@ export function useConServicios(v: Vehiculo): Vehiculo {
 export function useFlotaConLoCargado(flota: Vehiculo[]): Vehiculo[] {
   const g = useSyncExternalStore(suscribir, instantanea);
   useSyncExternalStore(suscribirCubiertas, instantaneaDeCubiertas);
+  useSyncExternalStore(suscribirServices, instantaneaDeServices);
   return flota.map((v) => conLasCubiertasDeLaBase(conServicios(v, g)));
 }
 

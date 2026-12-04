@@ -80,10 +80,20 @@ export interface ItemHecho {
   accion: AccionHecha;
   medida?: string;
   obs: string;
+  /** El insumo de la base que se usó (un modelo de filtro o un tipo de aceite) y cuánto. */
+  insumoId?: number;
+  cantidad?: number;
+  /** Se cargó suelto: no es de los que trae el tipo de service elegido (un filtro de cabina fuera de service). */
+  fueraDelTipo?: boolean;
 }
 
 export interface Service {
   id: string;
+  /** El id en la base y la versión que se vio (services guardados). Los de la maqueta no los tienen. */
+  dbId?: number;
+  version?: number;
+  /** Se cargó para dejar el último service que tenía el camión antes del sistema: no descontó stock. */
+  cargaInicial?: boolean;
   /** Uno o varios: "A + D + R". */
   tipos: TipoService[];
   fecha: string;
