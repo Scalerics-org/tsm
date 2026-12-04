@@ -60,6 +60,7 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "GET", ruta: /^\/api\/taller\/asignaciones$/, porque: "qué insumo usa cada camión" },
   { metodo: "GET", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "qué insumo usa un camión" },
   { metodo: "PUT", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "cambiar qué insumo usa un camión" },
+  { metodo: "PUT", ruta: /^\/api\/taller\/insumos\/\d+\/camiones$/, porque: "elegir qué matrículas usan un modelo de filtro o aceite" },
   { metodo: "GET", ruta: /^\/api\/taller\/services$/, porque: "los services, con sus ítems" },
   { metodo: "GET", ruta: /^\/api\/taller\/services\/\d+$/, porque: "un service" },
   { metodo: "POST", ruta: /^\/api\/taller\/services$/, porque: "cargar un service (descuenta los insumos del stock)" },

@@ -3,6 +3,7 @@ import { mensajeDe } from "../../lib/api";
 import { usePuedeCargarTaller } from "../../lib/auth";
 import { fmtDate } from "../../lib/format";
 import { hoyEnUruguay } from "@shared/vencimientos";
+import { MatriculasDelModelo, resumenDeMatriculas, usePatentesDelModelo } from "./MatriculasDelModelo";
 import { crearInsumo, editarInsumo, moverStockDeInsumo, movimientosDelInsumo, useServices } from "./services-api";
 import { fmtCantidad, nombreDeInsumo, tiposDeLaClase, type ClaseDeInsumo, type Insumo } from "@shared/taller/insumos";
 
@@ -15,6 +16,7 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
   const tipos = tiposDeLaClase(clase);
   const puede = usePuedeCargarTaller();
   const [agregando, setAgregando] = useState(false);
+  const [recienCreado, setRecienCreado] = useState<Insumo | null>(null);
   if (!listo) return <p className="text-sm text-ink/60">Cargando el stock…</p>;
   return (
     <div className="space-y-5">
@@ -30,7 +32,21 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
           </button>
         )}
       </div>
-      {agregando && <FormularioDeInsumo clase={clase} onListo={() => setAgregando(false)} />}
+      {agregando && (
+        <FormularioDeInsumo
+          clase={clase}
+          onListo={(nuevo) => {
+            setAgregando(false);
+            setRecienCreado(nuevo ?? null);
+          }}
+        />
+      )}
+      {recienCreado && (
+        <div className="panel">
+          <p className="px-4 pt-3 text-sm text-ink/70">Listo, se agregó {nombreDeInsumo(recienCreado)}. Si ya sabés qué matrículas lo usan, elegilas ahora (se puede hacer después).</p>
+          <MatriculasDelModelo insumo={recienCreado} onListo={() => setRecienCreado(null)} />
+        </div>
+      )}
       {tipos.map((t) => {
         const lista = insumos.filter((i) => i.clase === clase && i.tipo === t.id);
         return (
@@ -52,7 +68,7 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
   );
 }
 
-function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo: () => void }) {
+function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo: (nuevo?: Insumo) => void }) {
   const tipos = tiposDeLaClase(clase);
   const [tipo, setTipo] = useState(tipos[0]?.id ?? "");
   const [marca, setMarca] = useState("");
@@ -63,8 +79,8 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
     setGuardando(true);
     setError("");
     try {
-      await crearInsumo({ tipo, marca: marca.trim(), modelo: modelo.trim() });
-      onListo();
+      const nuevo = await crearInsumo({ tipo, marca: marca.trim(), modelo: modelo.trim() });
+      onListo(nuevo);
     } catch (e) {
       setError(mensajeDe(e, "No se pudo guardar."));
       setGuardando(false);
@@ -94,7 +110,7 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
         <button type="button" data-guardar-insumo disabled={!modelo.trim() || guardando} onClick={() => void guardar()} className="btn btn-primary min-h-[44px]">
           Guardar
         </button>
-        <button type="button" onClick={onListo} className="btn btn-secondary min-h-[44px]">
+        <button type="button" onClick={() => onListo()} className="btn btn-secondary min-h-[44px]">
           Cancelar
         </button>
         {error && <span role="alert" className="text-sm text-st-redTx">{error}</span>}
@@ -103,11 +119,12 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
   );
 }
 
-type Accion = "compra" | "ajuste" | "historial" | null;
+type Accion = "compra" | "ajuste" | "historial" | "matriculas" | null;
 
 function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
   const [accion, setAccion] = useState<Accion>(null);
   const negativo = insumo.existencia < 0;
+  const patentes = usePatentesDelModelo(insumo.id);
   return (
     <li data-insumo={insumo.id} className={insumo.activo ? "" : "opacity-60"}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
@@ -119,6 +136,9 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
           <div data-existencia className={`font-cond text-xl font-semibold tabular-nums ${negativo ? "text-st-redTx" : ""}`}>
             {fmtCantidad(insumo.existencia, insumo.unidad)}
           </div>
+          <div data-matriculas-que-lo-usan className="text-xs text-ink/60">
+            {patentes.length === 0 ? "Ninguna matrícula lo usa todavía." : `Lo ${patentes.length === 1 ? "usa" : "usan"} ${patentes.length}: ${resumenDeMatriculas(patentes)}`}
+          </div>
           {negativo && <div className="text-xs text-st-redTx">En negativo: se usó más de lo cargado. Se corrige con una compra o un ajuste.</div>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -127,6 +147,11 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
               {a}
             </button>
           ))}
+          {puede && insumo.activo && (
+            <button type="button" data-accion="matriculas" onClick={() => setAccion(accion === "matriculas" ? null : "matriculas")} className="btn btn-secondary min-h-[44px]">
+              Matrículas
+            </button>
+          )}
           {puede && (
             <button type="button" onClick={() => void editarInsumo(insumo.id, { activo: !insumo.activo })} className="btn btn-secondary min-h-[44px]">
               {insumo.activo ? "Dar de baja" : "Reactivar"}
@@ -136,6 +161,7 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
       </div>
       {(accion === "compra" || accion === "ajuste") && <FormularioDeMovimiento insumo={insumo} tipo={accion} onListo={() => setAccion(null)} />}
       {accion === "historial" && <Historial insumo={insumo} />}
+      {accion === "matriculas" && <MatriculasDelModelo insumo={insumo} onListo={() => setAccion(null)} />}
     </li>
   );
 }

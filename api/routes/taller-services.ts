@@ -199,6 +199,26 @@ taller.put("/camiones/:id/insumos", requireRole(...PUEDEN), async (c) => {
   return ok(c, await repo.listAsignaciones(c.env.DB, id));
 });
 
+// PUT /insumos/:id/camiones { truck_ids: [...] }: las matrículas que usan este modelo, la lista COMPLETA. Las que se agregan se asignan
+// (reemplazando el modelo que tuvieran de ese tipo), las que faltan quedan sin asignar. Contesta cuáles cambiaron de modelo.
+taller.put("/insumos/:id/camiones", requireRole(...PUEDEN), async (c) => {
+  const id = idDeLaRuta(c);
+  const insumo = id != null ? await repo.getInsumo(c.env.DB, id) : null;
+  if (!insumo || id == null) return fail(c, "El modelo no existe.", 404);
+  const b = await cuerpo(c);
+  if (!Array.isArray(b?.truck_ids)) return fail(c, "Falta la lista de matrículas.", 400);
+  const ids: number[] = [];
+  for (const t of b.truck_ids) {
+    if (!Number.isInteger(t) || t <= 0) return fail(c, "Hay una matrícula que no es válida.", 400);
+    if (!ids.includes(t)) ids.push(t);
+  }
+  const { results } = await c.env.DB.prepare(`SELECT id FROM trucks WHERE id IN (${ids.map(() => "?").join(",") || "NULL"})`).bind(...ids).all<{ id: number }>();
+  if ((results ?? []).length !== ids.length) return fail(c, "Hay una matrícula que no existe.", 400);
+  if (!insumo.activo && ids.length > 0) return fail(c, "El modelo está de baja: no se le pueden asignar matrículas.", 400);
+  const cambiaron = await repo.asignarCamionesAlInsumo(c.env.DB, id, insumo.tipo, ids);
+  return ok(c, { asignaciones: await repo.listAsignaciones(c.env.DB), cambiaron });
+});
+
 // ── Services ──
 
 taller.get("/services", requireRole(...PUEDEN), async (c) => {

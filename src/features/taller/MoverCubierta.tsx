@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { comparable } from "./patentes";
 import { fmtDate } from "../../lib/format";
 import { MODELOS } from "./base";
 import { enLaDireccion } from "./datos";
@@ -31,7 +32,6 @@ const OPCIONES: { op: Op; titulo: string; detalle: string }[] = [
   { op: "otro_vehiculo", titulo: "Cambio para colocarla en otro vehículo", detalle: "Se elige la matrícula y la posición de la rueda." },
 ];
 
-const comparable = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const MOTIVOS: MotivoDeBaja[] = ["fin_de_vida", "mala_maniobra", "objeto", "otro"];
 
 function Opcion({

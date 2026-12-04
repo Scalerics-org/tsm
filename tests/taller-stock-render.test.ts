@@ -19,6 +19,11 @@ vi.mock("../src/features/taller/services-api", async (importarOriginal) => {
   ];
   return { ...original, useServices: () => ({ listo: true, error: null, services: [], insumos, mecanicos: [], asignaciones: [] }) };
 });
+// La flota (las matrículas que usan cada modelo) llega de la base: acá, una flota de ejemplo.
+vi.mock("../src/features/taller/FlotaReal", async (importarOriginal) => {
+  const original = await importarOriginal<typeof import("../src/features/taller/FlotaReal")>();
+  return { ...original, useFlota: () => ({ flota: [], choferes: [], choferesConId: [] }) };
+});
 vi.mock("../src/features/taller/cubiertas-api", async (importarOriginal) => {
   const original = await importarOriginal<typeof import("../src/features/taller/cubiertas-api")>();
   const { CUBIERTAS_EN_STOCK } = await import("../src/features/taller/datos-extra");

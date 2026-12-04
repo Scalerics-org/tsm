@@ -1,3 +1,4 @@
+import { comparable } from "./patentes";
 import { Link, useSearchParams } from "react-router-dom";
 import { Corners } from "../../components/ui";
 import { ROLES } from "@shared/domain";
@@ -14,7 +15,6 @@ import { COLOR_ESTADO } from "./VistaSuperior";
 import { cubiertasPorPosicion, fmtUso, proximoService, ultimoService, type ProximoService } from "@shared/taller/tipos";
 
 /** Una matrícula sin espacios, guiones ni mayúsculas: "GTP 4325", "gtp-4325" y "4325" se comparan igual. */
-const comparable = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** El tablero del taller: los km de cada vehículo, su último service y cuántas cubiertas piden atención. */
 export function FlotaPage() {

@@ -158,6 +158,33 @@ export async function guardarAsignaciones(db: D1Database, truckId: number, cambi
   );
 }
 
+/**
+ * Deja las matrículas que usan un modelo EXACTAMENTE como la lista: las que se agregan se asignan (si tenían otro modelo de ese
+ * tipo, se reemplaza) y las que ya no están quedan sin asignar para ese tipo. Todo en un solo batch. Devuelve las que cambiaron de
+ * modelo, con el que usaban antes.
+ */
+export async function asignarCamionesAlInsumo(
+  db: D1Database,
+  insumoId: number,
+  tipo: string,
+  truckIds: number[],
+): Promise<{ truck_id: number; antes: number }[]> {
+  const actuales = (await listAsignaciones(db)).filter((a) => a.tipo === tipo);
+  const queda = new Set(truckIds);
+  const cambiaron = actuales.filter((a) => queda.has(a.truck_id) && a.insumo_id !== insumoId).map((a) => ({ truck_id: a.truck_id, antes: a.insumo_id }));
+  const sacar = actuales.filter((a) => a.insumo_id === insumoId && !queda.has(a.truck_id));
+  const sentencias = [
+    ...sacar.map((a) => db.prepare("DELETE FROM camion_insumos WHERE truck_id = ? AND tipo = ?").bind(a.truck_id, tipo)),
+    ...truckIds.map((t) =>
+      db
+        .prepare("INSERT INTO camion_insumos (truck_id, tipo, insumo_id) VALUES (?, ?, ?) ON CONFLICT (truck_id, tipo) DO UPDATE SET insumo_id = excluded.insumo_id")
+        .bind(t, tipo, insumoId),
+    ),
+  ];
+  if (sentencias.length > 0) await correr(db, sentencias);
+  return cambiaron;
+}
+
 // ── Services ──
 
 export type { ItemDeServiceDb, ServiceDb };
