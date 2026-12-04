@@ -87,6 +87,8 @@ export interface Plan {
   vacias: { truck_id: number; posicion: number }[];
   /** Cosas dudosas que NO frenan: el servidor las devuelve junto con el resultado. */
   avisos: string[];
+  /** Balanceos a anotar a la cubierta que queda en esa posición (los del service de cubiertas). */
+  balanceos?: { truck_id: number; posicion: number; fecha: string; km: number }[];
 }
 
 // ── Validaciones comunes ──
@@ -189,7 +191,7 @@ export type DestinoDeMovimiento =
 export type ReemplazoDeMovimiento =
   | { tipo: "vacia" }
   | { tipo: "stock"; cubierta: Visto }
-  | { tipo: "manual"; modelo_id: number; codigo?: string | null };
+  | { tipo: "manual"; modelo_id: number; codigo?: string | null; precio_usd?: number | string | null; obs?: string };
 
 export interface IntencionDeMovimiento {
   cubierta: Visto;
@@ -275,7 +277,7 @@ export function planearMovimiento(estado: EstadoParaPlanear, m: IntencionDeMovim
   }
 
   if (origenQuedaLibre && origenTruck != null && origenPos != null && m.reemplazo && m.reemplazo.tipo !== "vacia") {
-    cambios.push(cambioParaPoner(estado, m.reemplazo.tipo === "stock" ? { cubierta: m.reemplazo.cubierta } : { nueva: { modelo_id: m.reemplazo.modelo_id, codigo: m.reemplazo.codigo } }, origenTruck, origenPos, fecha, km));
+    cambios.push(cambioParaPoner(estado, m.reemplazo.tipo === "stock" ? { cubierta: m.reemplazo.cubierta } : { nueva: { modelo_id: m.reemplazo.modelo_id, codigo: m.reemplazo.codigo, precio_usd: m.reemplazo.precio_usd, obs: m.reemplazo.obs } }, origenTruck, origenPos, fecha, km));
   }
   return { cambios, vacias, avisos };
 }

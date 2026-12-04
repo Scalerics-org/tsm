@@ -6,10 +6,14 @@ import { ROLES } from "../../shared/domain";
 import { hoyEnUruguay } from "../../shared/vencimientos";
 import * as repo from "../repos/taller-services";
 import { getTruck } from "../repos/trucks";
-import { ErrorDePlan } from "../../shared/taller/cubiertas-plan";
+import { ErrorDePlan, MENSAJE_DE_CONCURRENCIA } from "../../shared/taller/cubiertas-plan";
+import * as repoCubiertas from "../repos/taller-cubiertas";
+import { disposicionDeCamion } from "../../shared/taller/flota-real";
+import { normalizarCodigo } from "../../shared/taller/cubiertas-db";
+import { SECCION_CUBIERTAS, planearCubiertasDelService, posicionesDelanteras, type AccionDePosicion, type CubiertasDelServicePlaneadas } from "../../shared/taller/service-cubiertas";
 import { esFechaDeDia } from "../../shared/taller/cubiertas-db";
 import { cantidadEscrita, tipoDeInsumo } from "../../shared/taller/insumos";
-import { planearService, type EntradaDeService } from "../../shared/taller/services-plan";
+import { planearService, tiposValidos } from "../../shared/taller/services-plan";
 
 /**
  * Los services, los insumos (filtros y aceites) y los mecánicos del Taller. Los ven y los escriben el administrador, el encargado y
@@ -32,6 +36,8 @@ async function cuerpo(c: Ctx): Promise<Record<string, any> | null> {
 
 /** Un error del planificador se le dice tal cual al usuario; cualquier otro es un 500. */
 function respuestaDeError(c: Ctx, e: unknown) {
+  // Al guardar un service que mueve cubiertas, "se movió una cubierta" es lo que se le dice a quien lo está cargando.
+  if (e instanceof ErrorDePlan && e.estado === 409 && e.message === MENSAJE_DE_CONCURRENCIA) return fail(c, "Otra persona movió una cubierta; recargá y probá de nuevo.", 409);
   if (e instanceof ErrorDePlan) return fail(c, e.message, e.estado);
   throw e;
 }
@@ -40,6 +46,38 @@ const idDeLaRuta = (c: Ctx): number | null => {
   const id = Number(c.req.param("id"));
   return Number.isInteger(id) && id > 0 ? id : null;
 };
+
+export const MENSAJE_SERVICE_CON_CUBIERTAS = "Este service movió cubiertas; para corregirlo, mové las cubiertas desde el dibujo.";
+
+/** "A+R del 04/12": cómo se nombra el service en el recorrido de cada cubierta que movió. */
+function etiquetaDelService(tipos: readonly string[], fecha: string): string {
+  const [, mes, dia] = fecha.split("-");
+  return `${tipos.join("+") || "Service"} del ${dia}/${mes}`;
+}
+
+/**
+ * Lo que se marcó en el dibujo de cubiertas, validado contra la base: el plan de movimientos y los ítems que lo cuentan. Los códigos
+ * de las cubiertas nuevas no pueden repetirse (ni entre sí ni con las que ya hay).
+ */
+async function cubiertasDelService(c: Ctx, b: Record<string, any>, acciones: AccionDePosicion[]): Promise<CubiertasDelServicePlaneadas> {
+  const truckId = typeof b.truck_id === "number" ? b.truck_id : null;
+  const camion = truckId != null ? await getTruck(c.env.DB, truckId) : null;
+  if (!camion || truckId == null) throw new ErrorDePlan(404, "El vehículo no existe.");
+  if (typeof b.fecha !== "string" || !esFechaDeDia(b.fecha)) throw new ErrorDePlan(400, "Falta la fecha del service.");
+  const km = Number(b.km);
+  if (!Number.isFinite(km)) throw new ErrorDePlan(400, "Falta el kilometraje del service.");
+  const nuevas = acciones.filter((a) => a?.nueva != null);
+  for (const a of nuevas) {
+    if (!(await repoCubiertas.getModelo(c.env.DB, Number(a.nueva?.modelo_id)))) throw new ErrorDePlan(400, "El modelo de la cubierta nueva no existe.");
+  }
+  const codigos = nuevas.map((a) => (typeof a.nueva?.codigo === "string" ? normalizarCodigo(a.nueva.codigo) : null)).filter((x): x is string => !!x);
+  if (new Set(codigos).size !== codigos.length) throw new ErrorDePlan(409, "Hay dos cubiertas nuevas con el mismo código.");
+  const [ocupado] = codigos.length > 0 ? await repoCubiertas.codigosQueYaExisten(c.env.DB, codigos) : [];
+  if (ocupado) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${ocupado}.`);
+  const { estado } = await repoCubiertas.estadoParaPlanear(c.env.DB);
+  const etiqueta = etiquetaDelService(tiposValidos(b.tipos), b.fecha);
+  return planearCubiertasDelService(estado, { truck_id: truckId, fecha: b.fecha, km, etiqueta, acciones }, posicionesDelanteras(disposicionDeCamion(camion)));
+}
 
 const texto = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
 
@@ -183,13 +221,17 @@ taller.get("/services/:id", requireRole(...PUEDEN), async (c) => {
 });
 
 taller.post("/services", requireRole(...PUEDEN), async (c) => {
-  const b = (await cuerpo(c)) as EntradaDeService | null;
+  const b = await cuerpo(c);
   if (!b) return fail(c, "No se entiende el service.", 400);
   try {
     const truckId = typeof b.truck_id === "number" ? b.truck_id : null;
-    const plan = planearService(b, await repo.contextoDeService(c.env.DB, truckId, null, hoyEnUruguay()));
-    const id = await repo.crearService(c.env.DB, plan, c.get("user").id);
-    return ok(c, { id, avisos: plan.avisos }, 201);
+    const acciones = Array.isArray(b.cubiertas) ? (b.cubiertas as AccionDePosicion[]) : [];
+    const cubiertas = acciones.length > 0 ? await cubiertasDelService(c, b, acciones) : null;
+    // Los ítems de cubiertas los arma el servidor desde lo marcado en el dibujo: los que vengan sueltos se ignoran.
+    const items = cubiertas ? [...(Array.isArray(b.items) ? b.items.filter((i: any) => i?.seccion !== SECCION_CUBIERTAS) : []), ...cubiertas.items] : b.items;
+    const plan = planearService({ ...b, items }, await repo.contextoDeService(c.env.DB, truckId, null, hoyEnUruguay()));
+    const id = cubiertas ? await repo.crearServiceConCubiertas(c.env.DB, plan, cubiertas.plan, c.get("user").id) : await repo.crearService(c.env.DB, plan, c.get("user").id);
+    return ok(c, { id, avisos: [...plan.avisos, ...(cubiertas?.plan.avisos ?? [])] }, 201);
   } catch (e) {
     return respuestaDeError(c, e);
   }
@@ -204,9 +246,13 @@ taller.patch("/services/:id", requireRole(...PUEDEN), async (c) => {
   if (!b || typeof b.version !== "number") return fail(c, "Falta la versión del service que se vio.", 400);
   if (b.version !== actual.version) return fail(c, repo.MENSAJE_SERVICE_CAMBIO, 409);
   try {
+    if (Array.isArray(b.cubiertas) && b.cubiertas.length > 0) throw new ErrorDePlan(400, "Las cubiertas se mueven al cargar un service nuevo, no al editar uno.");
     const truckId = typeof b.truck_id === "number" ? b.truck_id : actual.truck_id;
-    const plan = planearService({ ...b, truck_id: truckId }, await repo.contextoDeService(c.env.DB, truckId, id, hoyEnUruguay()));
-    await repo.editarService(c.env.DB, id, b.version, plan, c.get("user").id);
+    const movio = await repo.movioCubiertas(c.env.DB, id);
+    if (movio && truckId !== actual.truck_id) throw new ErrorDePlan(409, MENSAJE_SERVICE_CON_CUBIERTAS);
+    const items = movio && Array.isArray(b.items) ? b.items.filter((i: any) => i?.seccion !== SECCION_CUBIERTAS) : b.items;
+    const plan = planearService({ ...b, truck_id: truckId, items }, await repo.contextoDeService(c.env.DB, truckId, id, hoyEnUruguay()));
+    await repo.editarService(c.env.DB, id, b.version, plan, c.get("user").id, movio);
     return ok(c, { id, avisos: plan.avisos });
   } catch (e) {
     return respuestaDeError(c, e);
@@ -221,6 +267,7 @@ taller.delete("/services/:id", requireRole(...PUEDEN), async (c) => {
   const version = Number(c.req.query("version"));
   if (!Number.isInteger(version)) return fail(c, "Falta la versión del service que se vio.", 400);
   try {
+    if (await repo.movioCubiertas(c.env.DB, id)) throw new ErrorDePlan(409, MENSAJE_SERVICE_CON_CUBIERTAS);
     await repo.borrarService(c.env.DB, id, version);
     return ok(c, { id });
   } catch (e) {

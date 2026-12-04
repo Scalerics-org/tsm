@@ -119,7 +119,7 @@ export async function estadoParaPlanear(db: D1Database): Promise<{ estado: Estad
 // ── Escritura ──
 
 /** Los errores de la base que quieren decir "otra persona se adelantó" y no "algo se rompió". */
-function comoConflicto(e: unknown): ErrorDePlan | null {
+export function comoConflicto(e: unknown): ErrorDePlan | null {
   const texto = e instanceof Error ? `${e.message} ${(e as { cause?: { message?: string } }).cause?.message ?? ""}` : String(e);
   if (/idx_cubiertas_codigo|cubiertas\.codigo/i.test(texto)) return new ErrorDePlan(409, "Ya hay una cubierta con ese código.");
   if (/CHECK constraint failed|UNIQUE constraint failed|idx_cubiertas_posicion|idx_cubierta_tramos_abierto/i.test(texto)) {
@@ -136,10 +136,10 @@ async function correr(db: D1Database, sentencias: D1PreparedStatement[]): Promis
   }
 }
 
-const CANDADO_VACIO = "DELETE FROM taller_candado";
+export const CANDADO_VACIO = "DELETE FROM taller_candado";
 
 /** La primera sentencia del batch: si lo que el usuario vio ya no está igual, da error y el batch entero se deshace. */
-function candado(db: D1Database, plan: Pick<Plan, "cambios" | "vacias">): D1PreparedStatement | null {
+export function candado(db: D1Database, plan: Pick<Plan, "cambios" | "vacias">): D1PreparedStatement | null {
   const condiciones: string[] = [];
   const valores: unknown[] = [];
   for (const c of plan.cambios) {
@@ -155,12 +155,14 @@ function candado(db: D1Database, plan: Pick<Plan, "cambios" | "vacias">): D1Prep
   return db.prepare(`INSERT INTO taller_candado (ok) SELECT CASE WHEN ${condiciones.join(" AND ")} THEN 1 ELSE 0 END`).bind(...valores);
 }
 
-/** Ejecuta el plan de un movimiento, una puesta o una rotación en un solo batch. */
-export async function ejecutarPlan(db: D1Database, plan: Plan, usuarioId: number | null): Promise<void> {
+/**
+ * Las sentencias que escriben un plan (sin el candado ni el batch). `servicio`: el SQL que da el id del service que hace el movimiento
+ * (por ejemplo `(SELECT MAX(id) FROM taller_services)` si se acaba de insertar en el mismo batch); con él los tramos y los balanceos
+ * quedan ligados al service. `null`: el movimiento no es de un service.
+ */
+export function sentenciasDePlan(db: D1Database, plan: Plan, usuarioId: number | null, servicio: string | null = null): D1PreparedStatement[] {
   const sentencias: D1PreparedStatement[] = [];
-  const guarda = candado(db, plan);
-  if (guarda) sentencias.push(guarda);
-
+  const svc = servicio ?? "NULL";
   const existentes = plan.cambios.filter((c) => c.id != null);
   // 1. Se liberan las posiciones (sin cambiar de camión ni de estado) para que un intercambio no choque con el índice único.
   for (const c of existentes) sentencias.push(db.prepare("UPDATE cubiertas SET posicion = NULL WHERE id = ? AND estado = 'en_uso'").bind(c.id));
@@ -169,7 +171,7 @@ export async function ejecutarPlan(db: D1Database, plan: Plan, usuarioId: number
     if (!c.cerrar) continue;
     sentencias.push(
       db
-        .prepare("UPDATE cubierta_tramos SET hasta = ?, km_hasta = ?, motivo = ? WHERE cubierta_id = ? AND hasta IS NULL")
+        .prepare(`UPDATE cubierta_tramos SET hasta = ?, km_hasta = ?, motivo = ?, service_cierra_id = ${svc} WHERE cubierta_id = ? AND hasta IS NULL`)
         .bind(c.cerrar.hasta, c.cerrar.km_hasta, c.cerrar.motivo, c.id),
     );
   }
@@ -191,7 +193,7 @@ export async function ejecutarPlan(db: D1Database, plan: Plan, usuarioId: number
     if (!c.abrir) continue;
     sentencias.push(
       db
-        .prepare("INSERT INTO cubierta_tramos (cubierta_id, truck_id, posicion, desde, km_desde) VALUES (?, ?, ?, ?, ?)")
+        .prepare(`INSERT INTO cubierta_tramos (cubierta_id, truck_id, posicion, desde, km_desde, service_abre_id) VALUES (?, ?, ?, ?, ?, ${svc})`)
         .bind(c.id, c.abrir.truck_id, c.abrir.posicion, c.abrir.desde, c.abrir.km_desde),
     );
   }
@@ -209,11 +211,29 @@ export async function ejecutarPlan(db: D1Database, plan: Plan, usuarioId: number
       // `last_insert_rowid()` es la cubierta recién insertada: la sentencia va pegada a su INSERT.
       sentencias.push(
         db
-          .prepare("INSERT INTO cubierta_tramos (cubierta_id, truck_id, posicion, desde, km_desde) VALUES (last_insert_rowid(), ?, ?, ?, ?)")
+          .prepare(`INSERT INTO cubierta_tramos (cubierta_id, truck_id, posicion, desde, km_desde, service_abre_id) VALUES (last_insert_rowid(), ?, ?, ?, ?, ${svc})`)
           .bind(c.abrir.truck_id, c.abrir.posicion, c.abrir.desde, c.abrir.km_desde),
       );
     }
   }
+  // 5. Los balanceos, a la cubierta que quedó en cada posición (ya con todos los movimientos aplicados).
+  for (const b of plan.balanceos ?? []) {
+    sentencias.push(
+      db
+        .prepare(
+          `INSERT INTO cubierta_balanceos (cubierta_id, fecha, km, service_id)
+           SELECT id, ?, ?, ${svc} FROM cubiertas WHERE estado = 'en_uso' AND truck_id = ? AND posicion = ?`,
+        )
+        .bind(b.fecha, b.km, b.truck_id, b.posicion),
+    );
+  }
+  return sentencias;
+}
+
+/** Ejecuta el plan de un movimiento, una puesta o una rotación en un solo batch. */
+export async function ejecutarPlan(db: D1Database, plan: Plan, usuarioId: number | null): Promise<void> {
+  const guarda = candado(db, plan);
+  const sentencias = [...(guarda ? [guarda] : []), ...sentenciasDePlan(db, plan, usuarioId)];
   if (guarda) sentencias.push(db.prepare(CANDADO_VACIO));
   await correr(db, sentencias);
 }

@@ -1,4 +1,5 @@
-import { ErrorDePlan } from "../../shared/taller/cubiertas-plan";
+import { ErrorDePlan, type Plan } from "../../shared/taller/cubiertas-plan";
+import { CANDADO_VACIO, candado, comoConflicto as conflictoDeCubiertas, sentenciasDePlan } from "./taller-cubiertas";
 import type { ItemDeServiceDb, ServiceDb } from "../../shared/taller/services-db";
 import type { ClaseDeInsumo, Insumo, UnidadDeInsumo } from "../../shared/taller/insumos";
 import type { ContextoDeService, ServicioPlaneado } from "../../shared/taller/services-plan";
@@ -276,13 +277,53 @@ export async function crearService(db: D1Database, plan: ServicioPlaneado, usuar
   return resultados[0].meta.last_row_id as number;
 }
 
+/**
+ * Crea un service que además mueve cubiertas (SCAL-75): el service, sus ítems, lo que sale del stock y TODOS los movimientos de
+ * cubiertas, en un solo batch. Arranca con el candado de las cubiertas: si alguna cambió desde que se abrió el formulario, el batch
+ * entero se deshace y no queda nada (ni el service). Los tramos y balanceos quedan ligados al service (0065).
+ */
+export async function crearServiceConCubiertas(db: D1Database, plan: ServicioPlaneado, cubiertas: Plan, usuarioId: number | null): Promise<number> {
+  const f = plan.fila;
+  const guarda = candado(db, cubiertas);
+  const sentencias: D1PreparedStatement[] = [
+    ...(guarda ? [guarda] : []),
+    db
+      .prepare(
+        `INSERT INTO taller_services (truck_id, fecha, km, tipos, mecanico_id, mecanico_texto, driver_id, chofer_texto, obs, es_carga_inicial, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(f.truck_id, f.fecha, f.km, f.tipos, f.mecanico_id, f.mecanico_texto, f.driver_id, f.chofer_texto, f.obs, f.es_carga_inicial, usuarioId),
+    ...sentenciasDeHijos(db, plan, null, usuarioId),
+    ...sentenciasDePlan(db, cubiertas, usuarioId, idSql(null)),
+  ];
+  if (guarda) sentencias.push(db.prepare(CANDADO_VACIO));
+  try {
+    const resultados = await db.batch(sentencias);
+    return resultados[guarda ? 1 : 0].meta.last_row_id as number;
+  } catch (e) {
+    throw conflictoDeCubiertas(e) ?? e;
+  }
+}
+
+/** ¿Este service movió cubiertas (rotó, cambió, sacó, dio de baja o balanceó)? Si sí, no se borra ni se le tocan los ítems de cubiertas. */
+export async function movioCubiertas(db: D1Database, id: number): Promise<boolean> {
+  const r = await db
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM cubierta_tramos WHERE service_abre_id = ?1 OR service_cierra_id = ?1)
+           OR EXISTS (SELECT 1 FROM cubierta_balanceos WHERE service_id = ?1) AS si`,
+    )
+    .bind(id)
+    .first<{ si: number }>();
+  return r?.si === 1;
+}
+
 const CANDADO_DE_SERVICE = "INSERT INTO taller_candado (ok) SELECT CASE WHEN EXISTS (SELECT 1 FROM taller_services WHERE id = ? AND version = ?) THEN 1 ELSE 0 END";
 
 /**
  * Cambia un service que el usuario vio en la versión `version`: se reemplazan sus datos, sus ítems y sus usos de stock (los
  * viejos se devuelven al stock y se anotan los nuevos). Si otra persona lo cambió o lo borró mientras tanto, 409.
  */
-export async function editarService(db: D1Database, id: number, version: number, plan: ServicioPlaneado, usuarioId: number | null): Promise<void> {
+export async function editarService(db: D1Database, id: number, version: number, plan: ServicioPlaneado, usuarioId: number | null, conservarCubiertas = false): Promise<void> {
   const f = plan.fila;
   await correr(db, [
     db.prepare(CANDADO_DE_SERVICE).bind(id, version),
@@ -292,7 +333,8 @@ export async function editarService(db: D1Database, id: number, version: number,
                 obs = ?, es_carga_inicial = ?, version = version + 1, updated_at = datetime('now') WHERE id = ?`,
       )
       .bind(f.truck_id, f.fecha, f.km, f.tipos, f.mecanico_id, f.mecanico_texto, f.driver_id, f.chofer_texto, f.obs, f.es_carga_inicial, id),
-    db.prepare("DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
+    // Si el service movió cubiertas, sus ítems de cubiertas son el registro de lo que pasó: no se tocan.
+    db.prepare(conservarCubiertas ? "DELETE FROM taller_service_items WHERE service_id = ? AND seccion <> 'Cubiertas'" : "DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM insumo_movimientos WHERE service_id = ?").bind(id),
     ...sentenciasDeHijos(db, plan, id, usuarioId),
   ]);

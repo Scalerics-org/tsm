@@ -57,6 +57,9 @@ export interface FilaDeTramo {
   km_hasta: number | null;
   /** Por qué terminó el tramo (sólo los cerrados). */
   motivo: string | null;
+  /** El service donde se abrió y donde se cerró este tramo (si fue desde un service; migración 0065). */
+  service_abre_id?: number | null;
+  service_cierra_id?: number | null;
 }
 
 export interface FilaDeBalanceo {
@@ -64,6 +67,7 @@ export interface FilaDeBalanceo {
   cubierta_id: number;
   fecha: string;
   km: number | null;
+  service_id?: number | null;
 }
 
 /** Lo que la API devuelve de cada cubierta: la fila, su recorrido, y lo que el servidor ya calculó (km y color). */
