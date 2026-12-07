@@ -48,7 +48,7 @@ async function cubierta(codigo: string, truckId: number, posicion: number, desde
   await base.db.prepare("INSERT INTO cubierta_tramos (cubierta_id, truck_id, posicion, desde, km_desde) VALUES (?, ?, ?, ?, ?)").bind(c.meta.last_row_id, truckId, posicion, desde, kmDesde).run();
 }
 
-const ids = { t: 0, r: 0, t2: 0, r2: 0 };
+const ids = { t: 0, r: 0, t2: 0, r2: 0, t3: 0, r3: 0, t4: 0, r4: 0 };
 
 beforeAll(async () => {
   base = await baseReal();
@@ -69,6 +69,19 @@ beforeAll(async () => {
   // El GBA 5926: su cubierta es de enero y el GTP 4326 no tiene ninguna lectura anterior (la primera es de marzo).
   await cubierta("TSM 90", ids.r2, 1, "2026-01-05", 100_000);
   await base.db.prepare("INSERT INTO fuel_logs (truck_id, odometer_km, liters, logged_at) VALUES (?, 120000, 200, '2026-03-01 10:00:00')").bind(ids.t2).run();
+  // El GBA 6633: solo tiene una cubierta cargada con km 0, así que no hay km de entrada que sirva y se usa la lectura posterior.
+  ids.t3 = await camion("GTP 4384", "camion", 140_000);
+  ids.r3 = await camion("GBA 6633", "remolque", 0);
+  await cubierta("TSM 95", ids.r3, 1, "2026-01-05", 0);
+  await base.db.prepare("INSERT INTO fuel_logs (truck_id, odometer_km, liters, logged_at) VALUES (?, 130000, 200, '2026-03-01 10:00:00')").bind(ids.t3).run();
+  // El caso real del GBA 8757: cubiertas de setiembre de 2025 con km 223.000 y la primera lectura del GTP 4383 es MESES después.
+  ids.t4 = await camion("GTP 4383", "camion", 400_000);
+  ids.r4 = await camion("GBA 8757", "remolque", 0);
+  await cubierta("TSM 101", ids.r4, 1, "2025-09-17", 223_000);
+  await cubierta("TSM 102", ids.r4, 2, "2025-09-17", 223_000);
+  await cubierta("TSM 103", ids.r4, 3, "2025-09-17", 223_000);
+  await cubierta("TSM 104", ids.r4, 4, "2025-09-17", 223_000);
+  await base.db.prepare("INSERT INTO fuel_logs (truck_id, odometer_km, liters, logged_at) VALUES (?, 330323, 200, '2026-03-01 10:00:00')").bind(ids.t4).run();
 }, 180_000);
 afterAll(async () => {
   await base?.cerrar();
@@ -83,20 +96,37 @@ describe("scripts/equipos-carga-inicial.sql", () => {
     const e = enganches.find((x) => x.remolque_id === ids.r)!;
     expect(e).toMatchObject({ tractor_id: ids.t, desde: "2026-03-10", km_tractor_desde: 250_000, km_equipo_desde: 250_000, hasta: null });
     // Con las dos cubiertas en km 0 el contador igual arranca en 250.000, no en cero.
-    const dos = enganches.find((x) => x.remolque_id === ids.r2)!;
-    expect(dos).toMatchObject({ tractor_id: ids.t2, desde: "2026-01-05", km_tractor_desde: 120_000 });
   });
 
-  it("avisa cuando no había una lectura tan vieja y se usó la más cercana posterior", () => {
+  it("sin lecturas a 15 días o menos usa el km de entrada más chico de las cubiertas (>0 y <= odómetro de hoy), no la lectura de meses después", async () => {
+    const enganches = await listarEnganches(base.db);
+    // GBA 5926: la lectura del GTP 4326 es 55 días después; la cubierta entró a 100.000.
+    expect(enganches.find((x) => x.remolque_id === ids.r2)).toMatchObject({ tractor_id: ids.t2, desde: "2026-01-05", km_tractor_desde: 100_000, km_equipo_desde: 100_000 });
+    // GBA 8757: el contador arranca en 223.000 (no en 330.323).
+    expect(enganches.find((x) => x.remolque_id === ids.r4)).toMatchObject({ tractor_id: ids.t4, desde: "2025-09-17", km_tractor_desde: 223_000 });
+  });
+
+  it("si ninguna cubierta sirve de base (solo km 0), cae a la lectura posterior y lo avisa", async () => {
+    const enganches = await listarEnganches(base.db);
+    expect(enganches.find((x) => x.remolque_id === ids.r3)).toMatchObject({ tractor_id: ids.t3, km_tractor_desde: 130_000 });
     const cargados = informe["EQUIPOS CARGADOS"];
-    expect(cargados).toHaveLength(2);
+    expect(cargados).toHaveLength(4);
     expect(cargados.find((f) => f.remolque === "GBA 5708")?.fuente).toMatch(/^ok/);
-    expect(cargados.find((f) => f.remolque === "gba 5926")?.fuente).toMatch(/AVISO.*POSTERIOR/);
+    expect(cargados.find((f) => f.remolque === "gba 5926")?.fuente).toMatch(/AVISO.*km de entrada más chico/);
+    expect(cargados.find((f) => f.remolque === "GBA 6633")?.fuente).toMatch(/AVISO.*POSTERIOR/);
   });
 
-  it("lista los equipos que no se pudieron cargar y por qué (los otros cuatro de la lista no existen en esta base)", () => {
+  it("la regla de 'a más de 5.000 km' no marca cuando no hay lectura del tractor a 15 días o menos (GBA 8757 y GBA 5926)", () => {
+    const lista = informe["PARA REVISAR CON RAÚL"];
+    expect(lista.filter((f) => f.matricula === "GBA 8757")).toEqual([]);
+    expect(lista.filter((f) => f.matricula === "gba 5926")).toEqual([]);
+    // la de km 0 sigue marcándose aunque no haya lectura cerca
+    expect(lista.filter((f) => f.matricula === "GBA 6633").map((f) => f.codigo)).toEqual(["TSM 95"]);
+  });
+
+  it("lista los equipos que no se pudieron cargar y por qué (los otros dos de la lista no existen en esta base)", () => {
     const no = informe["EQUIPOS QUE NO SE CARGARON"];
-    expect(no.map((f) => f.remolque).sort()).toEqual(["GBA4668", "GBA5365", "GBA6633", "GBA8757"]);
+    expect(no.map((f) => f.remolque).sort()).toEqual(["GBA4668", "GBA5365"]);
     expect(no.every((f) => /no existe/.test(f.motivo))).toBe(true);
   });
 
