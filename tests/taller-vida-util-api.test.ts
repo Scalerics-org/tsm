@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../api/app";
 import { signToken } from "../api/lib/crypto";
 import { baseReal } from "./helpers/d1-real";
+import { engancharConIdentidad } from "./helpers/equipo-identidad";
 
 /**
  * El color por eje (pedido de Raúl del 5/12), contra una D1 de verdad: el servidor mide cada cubierta con los límites del eje de su
@@ -17,7 +18,9 @@ async function vehiculo(plate: string, km: number, tipo: string, clase: string, 
     .prepare("INSERT INTO trucks (plate, brand, model, year, type, capacity_kg, odometer_km, avg_km_litro, status, clase, disposicion_taller) VALUES (?, '', '', 0, ?, 0, ?, 0, 'disponible', ?, ?)")
     .bind(plate, tipo, km, clase, disposicion)
     .run();
-  return r.meta.last_row_id as number;
+  const id = r.meta.last_row_id as number;
+  if (clase === "remolque") await engancharConIdentidad(base.db, id, km);
+  return id;
 }
 
 beforeAll(async () => {

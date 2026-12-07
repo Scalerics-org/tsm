@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../api/app";
 import { signToken } from "../api/lib/crypto";
 import { baseReal } from "./helpers/d1-real";
+import { engancharConIdentidad } from "./helpers/equipo-identidad";
 
 /**
  * "Varias a la vez" (pedido de Raúl del 5/12), contra una D1 de verdad: sacar 4 y poner 4 nuevas iguales en UN batch, y un 409 a
@@ -25,6 +26,7 @@ beforeAll(async () => {
       .prepare("INSERT INTO trucks (plate, brand, model, year, type, capacity_kg, odometer_km, avg_km_litro, status, clase) VALUES ('VAR 0001', '', '', 0, 'SEMIREMOLQUE 3 EJES', 0, 120000, 0, 'disponible', 'remolque')")
       .run()
   ).meta.last_row_id as number;
+  await engancharConIdentidad(base.db, ids.camion, 120000);
   ids.mecanico = await usuario("m@var.test", "mecanico");
   ids.encargado = await usuario("e@var.test", "encargado");
   ids.lector = await usuario("l@var.test", "lector");

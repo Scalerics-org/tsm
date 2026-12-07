@@ -1,31 +1,12 @@
-import { planearEquipo, type CamionParaEquipo, type Enganche, type EstadoDeEquipos, type IntencionDeEquipo, type PlanDeEquipo } from "../../shared/taller/equipos";
+import { planearEquipo, type CamionParaEquipo, type EstadoDeEquipos, type IntencionDeEquipo, type PlanDeEquipo } from "../../shared/taller/equipos";
 import { ErrorDePlan, MENSAJE_DE_CONCURRENCIA } from "../../shared/taller/cubiertas-plan";
+import { listarEnganches, porRemolque } from "./enganches";
 import { CANDADO_VACIO, comoConflicto } from "./taller-cubiertas";
 
 /**
  * Equipos (migración 0067): qué tractor lleva a qué remolque. Igual que las cubiertas, toda escritura es UN solo `db.batch` que arranca
  * con un candado: si el enganche que el usuario vio ya no es el abierto, el batch entero se deshace con un 409.
  */
-
-export async function listarEnganches(db: D1Database): Promise<Enganche[]> {
-  const { results } = await db
-    .prepare("SELECT id, remolque_id, tractor_id, desde, km_tractor_desde, km_equipo_desde, hasta, km_tractor_hasta FROM enganches ORDER BY desde, id")
-    .all<Enganche>();
-  return results ?? [];
-}
-
-/** Los enganches agrupados por remolque, para las cuentas de km. */
-export const porRemolque = (enganches: readonly Enganche[]): Map<number, Enganche[]> => {
-  const m = new Map<number, Enganche[]>();
-  for (const e of enganches) m.set(e.remolque_id, [...(m.get(e.remolque_id) ?? []), e]);
-  return m;
-};
-
-/** El km del tacógrafo de hoy de cada camión (los remolques figuran en 0: no tienen). */
-export async function odometrosDeHoy(db: D1Database): Promise<Map<number, number>> {
-  const { results } = await db.prepare("SELECT id, odometer_km FROM trucks").all<{ id: number; odometer_km: number | null }>();
-  return new Map((results ?? []).map((t) => [t.id, t.odometer_km ?? 0]));
-}
 
 async function estadoDeEquipos(db: D1Database): Promise<EstadoDeEquipos> {
   const [{ results: camiones }, enganches] = await Promise.all([
@@ -76,8 +57,36 @@ export async function aplicarEquipo(db: D1Database, intencion: IntencionDeEquipo
   try {
     await db.batch(sentencias);
   } catch (e) {
-    const conflicto = comoConflicto(e) ?? (/uq_enganche_abierto/i.test(String((e as Error)?.message ?? e)) ? new ErrorDePlan(409, MENSAJE_DE_CONCURRENCIA) : null);
-    throw conflicto ?? e;
+    throw comoConflicto(e) ?? (/uq_enganche_abierto/i.test(String((e as Error)?.message ?? e)) ? new ErrorDePlan(409, MENSAJE_DE_CONCURRENCIA) : e);
   }
   return plan;
+}
+
+export interface OdometroConocido {
+  km: number;
+  /** El día de esa lectura (puede no ser el pedido). */
+  fecha: string;
+  fuente: "surtida" | "lectura" | "hoy";
+}
+
+/**
+ * El tacógrafo conocido de un tractor en una fecha, para precargar el diálogo de equipos: la última surtida o lectura de ese día o
+ * anterior; si no hay, la más cercana posterior; y si no hay nada, el odómetro de hoy del camión.
+ */
+export async function odometroConocido(db: D1Database, truckId: number, fecha: string): Promise<OdometroConocido | null> {
+  const fila = async (cuando: "<=" | ">", orden: "DESC" | "ASC") =>
+    await db
+      .prepare(
+        `SELECT km, dia, fuente FROM (
+           SELECT odometer_km AS km, date(logged_at) AS dia, 'surtida' AS fuente FROM fuel_logs WHERE truck_id = ? AND odometer_km > 0
+           UNION ALL
+           SELECT kilometraje AS km, date(tomada_at) AS dia, 'lectura' AS fuente FROM lecturas_odometro WHERE truck_id = ? AND kilometraje > 0
+         ) WHERE dia ${cuando} ? ORDER BY dia ${orden}, km ${orden} LIMIT 1`,
+      )
+      .bind(truckId, truckId, fecha)
+      .first<{ km: number; dia: string; fuente: "surtida" | "lectura" }>();
+  const f = (await fila("<=", "DESC")) ?? (await fila(">", "ASC"));
+  if (f) return { km: f.km, fecha: f.dia, fuente: f.fuente };
+  const hoy = await db.prepare("SELECT odometer_km AS km, odometer_at AS dia FROM trucks WHERE id = ?").bind(truckId).first<{ km: number | null; dia: string | null }>();
+  return hoy?.km ? { km: hoy.km, fecha: (hoy.dia ?? "").slice(0, 10), fuente: "hoy" } : null;
 }

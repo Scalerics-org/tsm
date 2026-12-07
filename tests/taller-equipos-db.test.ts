@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { aplicarEquipo, listarEnganches } from "../api/repos/taller-equipos";
+import { listarEnganches } from "../api/repos/enganches";
+import { aplicarEquipo } from "../api/repos/taller-equipos";
 import { baseReal } from "./helpers/d1-real";
 
 /** Enganchar, cambiar de tractor y desenganchar contra una D1 de verdad: un solo batch, con candado, y los índices únicos. */

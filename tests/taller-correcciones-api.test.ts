@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../api/app";
 import { signToken } from "../api/lib/crypto";
 import { baseReal } from "./helpers/d1-real";
+import { engancharConIdentidad } from "./helpers/equipo-identidad";
 import { kmRecorridosDeCubierta } from "../shared/taller/cubiertas-db";
 import { recorridoDeCubierta } from "../shared/taller/movimientos";
 import { kmPreviosValido } from "../shared/taller/cubiertas-plan";
@@ -21,7 +22,9 @@ async function vehiculo(plate: string, km: number) {
     .prepare("INSERT INTO trucks (plate, brand, model, year, type, capacity_kg, odometer_km, avg_km_litro, status, clase) VALUES (?, '', '', 0, 'SEMIREMOLQUE 3 EJES', 0, ?, 0, 'disponible', 'remolque')")
     .bind(plate, km)
     .run();
-  return r.meta.last_row_id as number;
+  const id = r.meta.last_row_id as number;
+  await engancharConIdentidad(base.db, id, km);
+  return id;
 }
 async function usuario(email: string, role: string) {
   const r = await base.db.prepare("INSERT INTO users (email, password_hash, name, role) VALUES (?, 'x', ?, ?)").bind(email, role, role).run();

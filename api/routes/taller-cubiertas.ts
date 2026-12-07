@@ -17,13 +17,13 @@ import {
   planearPoner,
   planearRotacion,
   type DestinoDeMovimiento,
-  type EstadoParaPlanear,
   type Plan,
   type QueHacerConLaOcupante,
   type ReemplazoDeMovimiento,
   type Visto,
 } from "../../shared/taller/cubiertas-plan";
 import { planearVarias } from "../../shared/taller/varias";
+import { kmDeCargaEnRemolque } from "../../shared/taller/equipos";
 
 /**
  * Las cubiertas del Taller. Las mueven el administrador, el encargado y el mecánico; el lector las ve (con precios) pero no escribe (decisión del 4/12).
@@ -83,12 +83,24 @@ function ocupadaDe(x: any): QueHacerConLaOcupante | undefined {
   throw new ErrorDePlan(400, "No se entiende qué pasa con la cubierta que estaba en esa posición.");
 }
 
-/** El km con el que sale una cubierta del camión donde está: el que escribió el usuario, o el odómetro de hoy. */
-function kmDe(b: Record<string, any>, estado: EstadoParaPlanear, cubiertaId: number | undefined, camionDirecto?: number): number {
-  const km = numero(b.km);
-  if (km != null) return km;
-  if (b.km != null && b.km !== "") throw new ErrorDePlan(400, "El km tiene que ser un número.");
+type Contexto = Awaited<ReturnType<typeof repo.estadoParaPlanear>>;
+
+/**
+ * El km con el que sale una cubierta del camión donde está: el que escribió el usuario, o el odómetro de hoy. En un remolque el
+ * usuario escribe el km del tacógrafo de SU TRACTOR ese día y acá se pasa al contador de equipo (`shared/taller/equipos.ts`);
+ * si el remolque no tenía tractor esa fecha, 400. El odómetro de hoy de un remolque ya es su contador.
+ */
+function kmDe(b: Record<string, any>, { estado, camiones, enganches }: Contexto, cubiertaId: number | undefined, camionDirecto?: number): number {
   const camionId = camionDirecto ?? (cubiertaId != null ? (estado.cubierta(cubiertaId)?.truck_id ?? undefined) : undefined);
+  const km = numero(b.km);
+  if (km != null) {
+    const camion = camionId != null ? camiones.get(camionId) : undefined;
+    if (camion && camion.clase === "remolque" && esFechaDeDia(b.fecha)) {
+      return kmDeCargaEnRemolque(enganches.filter((e) => e.remolque_id === camion.id), camion.plate, b.fecha, km);
+    }
+    return km;
+  }
+  if (b.km != null && b.km !== "") throw new ErrorDePlan(400, "El km tiene que ser un número.");
   const odometro = camionId != null ? estado.camion(camionId)?.odometro : undefined;
   return odometro ?? 0;
 }
@@ -194,7 +206,8 @@ taller.post("/cubiertas/poner", requireRole(...PUEDEN), async (c) => {
   const b = await cuerpo(c);
   if (!b) return fail(c, "El pedido vino mal armado.", 400);
   try {
-    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const ctx = await repo.estadoParaPlanear(c.env.DB);
+    const { estado } = ctx;
     const truck_id = numero(b.truck_id);
     const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs, precio_usd: puedeEditarPrecios(rolDe(c)) ? b.nueva.precio_usd : null, km_previos: b.nueva.km_previos } : undefined;
     if (nueva?.codigo != null && typeof nueva.codigo === "string") {
@@ -206,7 +219,7 @@ taller.post("/cubiertas/poner", requireRole(...PUEDEN), async (c) => {
       truck_id: truck_id as number,
       posicion: numero(b.posicion) as number,
       fecha: b.fecha,
-      km: kmDe(b, estado, undefined, truck_id),
+      km: kmDe(b, ctx, undefined, truck_id),
       cubierta: visto(b.cubierta),
       nueva,
     });
@@ -231,12 +244,13 @@ async function movimiento(c: Ctx, destinoFijo?: (b: Record<string, any>) => Dest
   const b = await cuerpo(c);
   if (!b) return fail(c, "El pedido vino mal armado.", 400);
   try {
-    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const ctx = await repo.estadoParaPlanear(c.env.DB);
+    const { estado } = ctx;
     const cubierta = visto(b.cubierta);
     if (!cubierta) throw new ErrorDePlan(400, "Falta decir cuál es la cubierta.");
     const plan = planearMovimiento(estado, {
       cubierta,
-      km: kmDe(b, estado, cubierta.id),
+      km: kmDe(b, ctx, cubierta.id),
       fecha: b.fecha,
       obs: typeof b.obs === "string" ? b.obs : "",
       destino: destinoFijo ? destinoFijo(b) : destinoDe(b.destino),
@@ -253,7 +267,8 @@ taller.post("/cubiertas/varias", requireRole(...PUEDEN), async (c) => {
   const b = await cuerpo(c);
   if (!b) return fail(c, "El pedido vino mal armado.", 400);
   try {
-    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const ctx = await repo.estadoParaPlanear(c.env.DB);
+    const { estado } = ctx;
     const truck_id = numero(b.truck_id);
     if (truck_id == null) throw new ErrorDePlan(400, "Falta decir el vehículo.");
     let sacar: Parameters<typeof planearVarias>[1]["sacar"];
@@ -277,7 +292,7 @@ taller.post("/cubiertas/varias", requireRole(...PUEDEN), async (c) => {
       const [ocupado] = await repo.codigosQueYaExisten(c.env.DB, codigosNuevos);
       if (ocupado) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${ocupado}.`);
     }
-    const plan = planearVarias(estado, { truck_id, fecha: b.fecha, km: kmDe(b, estado, undefined, truck_id), obs: typeof b.obs === "string" ? b.obs : "", sacar, poner });
+    const plan = planearVarias(estado, { truck_id, fecha: b.fecha, km: kmDe(b, ctx, undefined, truck_id), obs: typeof b.obs === "string" ? b.obs : "", sacar, poner });
     return await ejecutar(c, plan);
   } catch (e) {
     return respuestaDeError(c, e);
@@ -298,12 +313,13 @@ taller.post("/cubiertas/rotar", requireRole(...PUEDEN), async (c) => {
   const b = await cuerpo(c);
   if (!b) return fail(c, "El pedido vino mal armado.", 400);
   try {
-    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const ctx = await repo.estadoParaPlanear(c.env.DB);
+    const { estado } = ctx;
     const truck_id = numero(b.truck_id);
     const a = visto(b.a);
     const otra = visto(b.b);
     if (!a || !otra) throw new ErrorDePlan(400, "Faltan las dos cubiertas a rotar.");
-    const plan = planearRotacion(estado, { truck_id: truck_id as number, a, b: otra, fecha: b.fecha, km: kmDe(b, estado, undefined, truck_id), obs: typeof b.obs === "string" ? b.obs : "" });
+    const plan = planearRotacion(estado, { truck_id: truck_id as number, a, b: otra, fecha: b.fecha, km: kmDe(b, ctx, undefined, truck_id), obs: typeof b.obs === "string" ? b.obs : "" });
     return await ejecutar(c, plan);
   } catch (e) {
     return respuestaDeError(c, e);
@@ -315,12 +331,13 @@ taller.post("/cubiertas/:id/balanceos", requireRole(...PUEDEN), async (c) => {
   const id = Number(c.req.param("id"));
   const b = (await cuerpo(c)) ?? {};
   try {
-    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const ctx = await repo.estadoParaPlanear(c.env.DB);
+    const { estado } = ctx;
     const cubierta = Number.isInteger(id) ? estado.cubierta(id) : undefined;
     if (!cubierta) throw new ErrorDePlan(404, "La cubierta no existe.");
     if (cubierta.estado === ESTADO_CUBIERTA.baja) throw new ErrorDePlan(409, "Esta cubierta está dada de baja.");
     if (!esFechaDeDia(b.fecha)) throw new ErrorDePlan(400, "La fecha tiene que ser un día válido (AAAA-MM-DD).");
-    const km = cubierta.estado === ESTADO_CUBIERTA.enUso ? kmDe(b, estado, id) : null;
+    const km = cubierta.estado === ESTADO_CUBIERTA.enUso ? kmDe(b, ctx, id) : null;
     if (km != null && km < 0) throw new ErrorDePlan(400, "El km tiene que ser un número, cero o más.");
     await repo.registrarBalanceo(c.env.DB, id, b.fecha, km);
     return ok(c, { id }, 201);

@@ -51,6 +51,10 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "PATCH", ruta: /^\/api\/taller\/cubiertas\/\d+\/tramos\/\d+$/, porque: "corregir la fecha y el km de un tramo del recorrido" },
   { metodo: "DELETE", ruta: /^\/api\/taller\/cubiertas\/\d+\/carga$/, porque: "deshacer una carga que no tuvo más historia que su puesta" },
 
+  // ── Los equipos del Taller (`api/routes/taller-equipos.ts`): qué tractor lleva a qué remolque ──
+  { metodo: "POST", ruta: /^\/api\/taller\/equipos\/enganchar$/, porque: "enganchar un remolque a un tractor (o cambiarlo de tractor)" },
+  { metodo: "POST", ruta: /^\/api\/taller\/equipos\/desenganchar$/, porque: "soltar un remolque de su tractor" },
+
   // ── Los services, los insumos y los mecánicos del Taller (`api/routes/taller-services.ts`) ──
   { metodo: "POST", ruta: /^\/api\/taller\/mecanicos$/, porque: "agregar un mecánico a la lista" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/mecanicos\/\d+$/, porque: "corregir o dar de baja un mecánico" },

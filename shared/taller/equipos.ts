@@ -61,6 +61,16 @@ export function kmDeEquipoDesdeTractor(enganches: readonly Enganche[], fecha: st
   return e ? { km: kmEquipoCon(e, kmTractor), tractor_id: e.tractor_id } : null;
 }
 
+/**
+ * El km que se carga en un remolque (el del tacógrafo de su tractor ese día) pasado al contador de equipo, o un 400 claro si ese día
+ * no tenía tractor: sin tractor no hay de dónde sacar los km.
+ */
+export function kmDeCargaEnRemolque(enganches: readonly Enganche[], patente: string, fecha: string, kmTractor: number): number {
+  const r = kmDeEquipoDesdeTractor(enganches, fecha, kmTractor);
+  if (!r) throw new ErrorDePlan(400, `${patente} no tenía tractor enganchado el ${fecha}: enganchalo primero en Equipos para cargar km.`);
+  return r.km;
+}
+
 /** El camino de vuelta: de un km de equipo al km del tractor que lo dio (para mostrarlo en pantalla con el nombre del tractor). */
 export function kmDeTractorDesdeEquipo(enganches: readonly Enganche[], fecha: string, kmEquipo: number): { km: number; tractor_id: number } | null {
   const e = engancheEnFecha(enganches, fecha);

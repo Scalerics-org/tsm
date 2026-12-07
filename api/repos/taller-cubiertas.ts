@@ -20,6 +20,8 @@ import {
 import { disposicionDeCamion } from "../../shared/taller/flota-real";
 import { posiciones, type ClaseDeEje } from "../../shared/taller/disposicion";
 import type { Truck } from "../../shared/domain";
+import { conKmDeEquipo, listarEnganches } from "./enganches";
+import type { Enganche } from "../../shared/taller/equipos";
 
 /**
  * La base de las cubiertas del Taller (migración 0062). Toda escritura compuesta es UN solo `db.batch`: D1 lo ejecuta como una
@@ -100,7 +102,8 @@ export interface FiltroDeCubiertas {
 
 /** Las cubiertas con su recorrido, sus km y su color. */
 export async function listarCubiertas(db: D1Database, filtro: FiltroDeCubiertas = {}): Promise<CubiertaConRecorrido[]> {
-  const [filas, flota] = await Promise.all([todasLasFilas(db), camiones(db)]);
+  const [filas, flotaCruda, enganches] = await Promise.all([todasLasFilas(db), camiones(db), listarEnganches(db)]);
+  const flota = conKmDeEquipo(flotaCruda, enganches);
   const odometros = new Map(flota.map((t) => [t.id, t.odometer_km ?? 0]));
   const queda = (c: FilaDeCubierta) =>
     (filtro.id == null || c.id === filtro.id) &&
@@ -114,9 +117,11 @@ export async function listarCubiertas(db: D1Database, filtro: FiltroDeCubiertas 
 }
 
 /** Lo que el planificador necesita saber: todas las cubiertas y los camiones con su odómetro. */
-export async function estadoParaPlanear(db: D1Database): Promise<{ estado: EstadoParaPlanear; camiones: Map<number, FilaDeCamion> }> {
-  const [filas, flota] = await Promise.all([todasLasFilas(db), camiones(db)]);
-  return { estado: estadoDesdeFilas(filas.cubiertas, flota.map(paraPlanear)), camiones: new Map(flota.map((t) => [t.id, t])) };
+export async function estadoParaPlanear(db: D1Database): Promise<{ estado: EstadoParaPlanear; camiones: Map<number, FilaDeCamion>; enganches: Enganche[] }> {
+  const [filas, flotaCruda, enganches] = await Promise.all([todasLasFilas(db), camiones(db), listarEnganches(db)]);
+  // El "odómetro de hoy" de un remolque es su contador de equipo (el del tractor que lo lleva), no su `odometer_km`.
+  const flota = conKmDeEquipo(flotaCruda, enganches);
+  return { estado: estadoDesdeFilas(filas.cubiertas, flota.map(paraPlanear)), camiones: new Map(flota.map((t) => [t.id, t])), enganches };
 }
 
 // ── Escritura ──

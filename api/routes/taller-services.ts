@@ -13,6 +13,7 @@ import { normalizarCodigo } from "../../shared/taller/cubiertas-db";
 import { puedeEditarPrecios, sinPrecio } from "../../shared/taller/precios";
 import { SECCION_CUBIERTAS, etiquetaDeService, planearCubiertasDelService, posicionesDelanteras, type AccionDePosicion, type CubiertasDelServicePlaneadas } from "../../shared/taller/service-cubiertas";
 import { esFechaDeDia } from "../../shared/taller/cubiertas-db";
+import { kmDeCargaEnRemolque } from "../../shared/taller/equipos";
 import { cantidadEscrita, tipoDeInsumo } from "../../shared/taller/insumos";
 import { planearService, tiposValidos } from "../../shared/taller/services-plan";
 
@@ -74,9 +75,11 @@ async function cubiertasDelService(c: Ctx, b: Record<string, any>, accionesPedid
   if (new Set(codigos).size !== codigos.length) throw new ErrorDePlan(409, "Hay dos cubiertas nuevas con el mismo código.");
   const [ocupado] = codigos.length > 0 ? await repoCubiertas.codigosQueYaExisten(c.env.DB, codigos) : [];
   if (ocupado) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${ocupado}.`);
-  const { estado } = await repoCubiertas.estadoParaPlanear(c.env.DB);
+  const { estado, enganches } = await repoCubiertas.estadoParaPlanear(c.env.DB);
+  // El km del service es el del vehículo; el de sus cubiertas, en un remolque, es el contador de equipo (el del tacógrafo de su tractor).
+  const kmDeCubiertas = camion.clase === "remolque" && acciones.length > 0 ? kmDeCargaEnRemolque(enganches.filter((e) => e.remolque_id === truckId), camion.plate, b.fecha, km) : km;
   const etiqueta = etiquetaDeService(tiposValidos(b.tipos), b.fecha);
-  return planearCubiertasDelService(estado, { truck_id: truckId, fecha: b.fecha, km, etiqueta, acciones }, posicionesDelanteras(disposicionDeCamion(camion)));
+  return planearCubiertasDelService(estado, { truck_id: truckId, fecha: b.fecha, km: kmDeCubiertas, etiqueta, acciones }, posicionesDelanteras(disposicionDeCamion(camion)));
 }
 
 const texto = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
