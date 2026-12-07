@@ -7,12 +7,20 @@
 export type TipoEje = "simple" | "dual";
 export type Carroceria = "rigido" | "tractor" | "semirremolque" | "acoplado";
 
+/**
+ * Qué clase de desgaste tiene un eje (de ahí salen los límites de color de sus cubiertas, ver `vida-util.ts`):
+ * `traccion` es el eje que empuja; `resto` es todo lo demás (dirección, levante, semirremolques y acoplados).
+ */
+export type ClaseDeEje = "traccion" | "resto";
+
 export interface EjeDef {
   id: string;
   nombre: string;
   tipo: TipoEje;
   /** Dónde cae el eje en el dibujo (unidades del viewBox, de arriba hacia abajo). */
   y: number;
+  /** Es el eje de tracción. Se marca en UN solo lugar: `ejesDe`. */
+  traccion: boolean;
 }
 
 /**
@@ -65,15 +73,32 @@ export interface Posicion {
   lugar: Lugar;
   /** "Eje trasero 1 · izquierda exterior" */
   nombre: string;
+  /** La clase de su eje: con ella se eligen los límites de color de la cubierta que lleva. */
+  clase: ClaseDeEje;
 }
 
-type Plano = { simples?: number; duales: number; nombres?: string[]; ys?: number[] };
+type Plano = {
+  simples?: number;
+  duales: number;
+  nombres?: string[];
+  ys?: number[];
+  /**
+   * Cuáles de los ejes (sin contar la dirección, de adelante hacia atrás, desde 0) son de tracción. Por defecto, en los camiones con
+   * dirección (tractores y rígidos) sólo el PRIMER eje trasero: el segundo de los dobles es el levante y no tracciona. Si Raúl dice que
+   * algún camión es distinto, se anota acá en su tipo.
+   */
+  traccion?: number[];
+};
+
+/** Los ejes (de los que no son la dirección) que tracciona un tipo con dirección, si el plano no dice otra cosa. */
+const EJES_DE_TRACCION_POR_DEFECTO = [0];
 
 /** Los ejes de una configuración: la dirección (si la lleva) y los demás, de adelante hacia atrás. */
 function ejesDe(c: Carroceria, plano: Plano): EjeDef[] {
   const ejes: EjeDef[] = [];
   const conDireccion = c === "rigido" || c === "tractor";
-  if (conDireccion) ejes.push({ id: "dir", nombre: "Dirección", tipo: "simple", y: 112 });
+  if (conDireccion) ejes.push({ id: "dir", nombre: "Dirección", tipo: "simple", y: 112, traccion: false });
+  const traccionan = conDireccion ? (plano.traccion ?? EJES_DE_TRACCION_POR_DEFECTO) : (plano.traccion ?? []);
   const resto: TipoEje[] = [
     ...Array<TipoEje>(plano.simples ?? 0).fill("simple"),
     ...Array<TipoEje>(plano.duales).fill("dual"),
@@ -82,7 +107,7 @@ function ejesDe(c: Carroceria, plano: Plano): EjeDef[] {
   const paso = c === "acoplado" ? 92 : conDireccion ? 90 : 84;
   resto.forEach((tipo, i) => {
     const n = plano.nombres?.[i] ?? (conDireccion ? (resto.length > 1 ? `Eje trasero ${i + 1}` : "Eje trasero") : `Eje ${i + 1}`);
-    ejes.push({ id: `e${i + 1}`, nombre: n, tipo, y: plano.ys?.[i] ?? primero + i * paso });
+    ejes.push({ id: `e${i + 1}`, nombre: n, tipo, y: plano.ys?.[i] ?? primero + i * paso, traccion: traccionan.includes(i) });
   });
   return ejes;
 }
@@ -122,6 +147,8 @@ export const TIPOS_DE_VEHICULO: Disposicion[] = [
   ),
 ];
 
+export const claseDeEje = (eje: Pick<EjeDef, "traccion">): ClaseDeEje => (eje.traccion ? "traccion" : "resto");
+
 export const tipoDeVehiculo = (id: string): Disposicion => TIPOS_DE_VEHICULO.find((t) => t.id === id) ?? TIPOS_DE_VEHICULO[0];
 
 /**
@@ -129,7 +156,7 @@ export const tipoDeVehiculo = (id: string): Disposicion => TIPOS_DE_VEHICULO.fin
  * izquierda exterior, izquierda interior, derecha interior, derecha exterior (como el dibujo de Rodrigo).
  */
 export function posiciones(d: Disposicion): Posicion[] {
-  const lista: Omit<Posicion, "numero">[] = [];
+  const lista: Omit<Posicion, "numero" | "clase">[] = [];
   for (const eje of d.ejes) {
     if (eje.tipo === "simple") {
       lista.push({ eje, lado: "izquierda", lugar: "unica", nombre: `${eje.nombre} · izquierda` });
@@ -141,7 +168,7 @@ export function posiciones(d: Disposicion): Posicion[] {
       lista.push({ eje, lado: "derecha", lugar: "exterior", nombre: `${eje.nombre} · derecha exterior` });
     }
   }
-  return lista.map((p, i) => ({ ...p, numero: i + 1 }));
+  return lista.map((p, i) => ({ ...p, numero: i + 1, clase: claseDeEje(p.eje) }));
 }
 
 /**

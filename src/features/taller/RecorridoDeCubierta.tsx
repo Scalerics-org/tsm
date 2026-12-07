@@ -4,18 +4,23 @@ import { MODELOS } from "./base";
 import { Dialogo } from "./Dialogo";
 import { recorridoDeCubierta, type CubiertaBaja, type RecorridoDeCubierta } from "@shared/taller/movimientos";
 import type { CubiertaEnStock } from "@shared/taller/tipos";
-import { fmtKm, type Cubierta, type Vehiculo } from "@shared/taller/tipos";
+import { cubiertasPorPosicion, fmtKm, type Cubierta, type Vehiculo } from "@shared/taller/tipos";
+import { COLOR_ESTADO } from "./VistaSuperior";
 import { costoPorKm, fmtCostoPorKm, fmtPrecioUsd } from "@shared/taller/costo-por-km";
 
 /** El recorrido de una cubierta que está en un vehículo: sus tramos cerrados y el de hoy, contra el tacógrafo de cada uno. */
-export const recorridoEnVehiculo = (v: Vehiculo, c: Cubierta): RecorridoDeCubierta =>
-  recorridoDeCubierta(c.historial ?? [], { tipo: "vehiculo", patente: v.patente, posicion: c.numero, desde: c.fecha, kmDesde: c.kmInicial, kmActual: v.km }, fmtDate, c.balanceos, c.kmPrevios);
+export const recorridoEnVehiculo = (v: Vehiculo, c: Cubierta): RecorridoDeCubierta => {
+  const color = cubiertasPorPosicion(v).find((i) => i.cubierta === c)?.estado ?? undefined;
+  return recorridoDeCubierta(c.historial ?? [], { tipo: "vehiculo", patente: v.patente, posicion: c.numero, desde: c.fecha, kmDesde: c.kmInicial, kmActual: v.km, color }, fmtDate, c.balanceos, c.kmPrevios);
+};
 
 export const recorridoEnStock = (s: CubiertaEnStock): RecorridoDeCubierta =>
-  recorridoDeCubierta(s.historial ?? [], { tipo: "stock", desde: s.desde, nueva: s.estado === "nueva" }, fmtDate, s.balanceos, s.kmPrevios);
+  recorridoDeCubierta(s.historial ?? [], { tipo: "stock", desde: s.desde, nueva: s.estado === "nueva", color: s.color }, fmtDate, s.balanceos, s.kmPrevios);
 
 export const recorridoDeBaja = (b: CubiertaBaja): RecorridoDeCubierta =>
   recorridoDeCubierta(b.historial, { tipo: "baja", fecha: b.fecha, motivo: b.motivo }, fmtDate, b.balanceos, b.kmPrevios);
+
+const TEXTO_DEL_COLOR = { verde: "Verde", ambar: "Amarillo", rojo: "Rojo" } as const;
 
 /**
  * Dónde estuvo la cubierta y cuántos km hizo en cada lado. Los tramos siguen a la cubierta (por su id interno) entre
@@ -31,7 +36,10 @@ export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { 
           <li key={i} className="relative pb-3 last:pb-0">
             <i className={`absolute -left-[22px] top-[5px] block h-3 w-3 border-2 ${l.actual ? "border-navy bg-navy" : "border-ink/35 bg-white"}`} />
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className="text-[15px] font-semibold text-ink">{l.donde}</span>
+              <span className="text-[15px] font-semibold text-ink">
+                {l.color && <i data-color-del-tramo={l.color} title={TEXTO_DEL_COLOR[l.color]} aria-label={TEXTO_DEL_COLOR[l.color]} className="mr-2 inline-block h-2.5 w-2.5 align-baseline" style={{ background: COLOR_ESTADO[l.color] }} />}
+                {l.donde}
+              </span>
               {l.km != null && <span className="font-cond text-sm font-semibold tabular-nums text-ink/70">{fmtKm(l.km)}</span>}
             </div>
             {l.cuando && <div className="text-xs text-ink/55">{l.cuando}</div>}

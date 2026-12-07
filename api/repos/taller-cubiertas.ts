@@ -18,7 +18,7 @@ import {
   type Plan,
 } from "../../shared/taller/cubiertas-plan";
 import { disposicionDeCamion } from "../../shared/taller/flota-real";
-import { posiciones } from "../../shared/taller/disposicion";
+import { posiciones, type ClaseDeEje } from "../../shared/taller/disposicion";
 import type { Truck } from "../../shared/domain";
 
 /**
@@ -108,7 +108,9 @@ export async function listarCubiertas(db: D1Database, filtro: FiltroDeCubiertas 
     (filtro.q == null || codigoCoincideConLaBusqueda(c.codigo, filtro.q)) &&
     (filtro.grupo == null ||
       (filtro.grupo === "stock" ? c.estado === "stock_nueva" || c.estado === "stock_usada" : c.estado === filtro.grupo));
-  return filas.cubiertas.filter(queda).map((c) => conRecorrido(c, filas.tramos, filas.balanceos, (id) => odometros.get(id)));
+  const clases = new Map(flota.map((t) => [t.id, posiciones(disposicionDeCamion(t))]));
+  const claseDe = (truckId: number, posicion: number): ClaseDeEje => clases.get(truckId)?.find((p) => p.numero === posicion)?.clase ?? "resto";
+  return filas.cubiertas.filter(queda).map((c) => conRecorrido(c, filas.tramos, filas.balanceos, (id) => odometros.get(id), claseDe));
 }
 
 /** Lo que el planificador necesita saber: todas las cubiertas y los camiones con su odómetro. */

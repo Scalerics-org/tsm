@@ -63,7 +63,7 @@ export function VistaSuperior({ disposicion, posiciones, seleccionada, onSelecci
         const apagada = modeloResaltado != null && cubierta?.modeloId !== modeloResaltado;
         const elegida = seleccionada === posicion.numero;
         const color = estado ? COLOR_ESTADO[estado] : SIN_DATO;
-        const pct = pctDeUso(km);
+        const pct = pctDeUso(km, posicion.clase);
         const alActivar = (e: KeyboardEvent) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();

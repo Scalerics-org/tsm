@@ -1,5 +1,7 @@
 import { formaDelCodigo } from "./codigo-cubierta";
-import { estadoDe, type Estado } from "./tipos";
+import type { ClaseDeEje } from "./disposicion";
+import type { Estado } from "./tipos";
+import { colorAlSalirDelUltimo, coloresAlSalir, estadoPorKm } from "./vida-util";
 
 /**
  * Las cubiertas como se guardan en la base (migración 0062) y las cuentas que no necesitan saber de pantallas ni de D1.
@@ -62,6 +64,9 @@ export interface FilaDeTramo {
   /** El service donde se abrió y donde se cerró este tramo (si fue desde un service; migración 0065). */
   service_abre_id?: number | null;
   service_cierra_id?: number | null;
+  /** Lo calcula el servidor (no se guarda): la clase del eje de la posición, y el color con el que salió (sólo tramos cerrados en un vehículo). */
+  clase?: ClaseDeEje;
+  color_al_salir?: Estado | null;
 }
 
 export interface FilaDeBalanceo {
@@ -78,8 +83,13 @@ export interface CubiertaConRecorrido extends FilaDeCubierta {
   balanceos: FilaDeBalanceo[];
   /** Los km que lleva en total (todos los tramos en camiones). */
   km_recorridos: number;
-  /** El color de su vida útil. `null` si no está colocada en un camión. */
-  color: Estado | null;
+  /**
+   * El color de su vida útil: colocada, el de sus km totales con los límites de su posición de hoy; en el stock o de baja, el que
+   * tenía al salir de su último tramo.
+   */
+  color: Estado;
+  /** La clase del eje donde está (o donde estuvo por última vez); `null` si nunca estuvo en un vehículo. */
+  clase: ClaseDeEje | null;
 }
 
 const kmDeTramo = (t: Pick<FilaDeTramo, "km_desde" | "km_hasta">) =>
@@ -110,17 +120,31 @@ export function conRecorrido(
   tramos: FilaDeTramo[],
   balanceos: FilaDeBalanceo[],
   odometro: (truckId: number) => number | undefined,
+  claseDe: (truckId: number, posicion: number) => ClaseDeEje = () => "resto",
 ): CubiertaConRecorrido {
   const propios = tramos
     .filter((t) => t.cubierta_id === fila.id)
     .sort((a, b) => a.desde.localeCompare(b.desde) || a.id - b.id);
   const km = kmRecorridosDeCubierta(propios, odometro, fila.km_previos ?? 0);
+  const claseDelTramo = (t: FilaDeTramo): ClaseDeEje => claseDe(t.truck_id as number, t.posicion ?? 0);
+  const cerradosEnVehiculo = propios.filter((t) => t.truck_id != null && t.hasta != null);
+  const salidas = coloresAlSalir(cerradosEnVehiculo.map((t) => ({ km: kmDeTramo(t), clase: claseDelTramo(t) })), fila.km_previos ?? 0);
+  const alSalir = new Map(cerradosEnVehiculo.map((t, i) => [t.id, salidas[i].color]));
+  const abierto = propios.find((t) => t.truck_id != null && t.hasta == null);
+  const conClases = propios.map((t) =>
+    t.truck_id == null ? t : { ...t, clase: claseDelTramo(t), color_al_salir: t.hasta != null ? (alSalir.get(t.id) ?? null) : null },
+  );
+  const ultimoCerrado = cerradosEnVehiculo.at(-1);
+  const colocada = fila.estado === ESTADO_CUBIERTA.enUso && abierto != null;
   return {
     ...fila,
-    tramos: propios,
+    tramos: conClases,
     balanceos: balanceos.filter((b) => b.cubierta_id === fila.id).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id),
     km_recorridos: km,
-    color: fila.estado === ESTADO_CUBIERTA.enUso ? estadoDe(km) : null,
+    color: colocada
+      ? estadoPorKm(km, claseDelTramo(abierto))
+      : colorAlSalirDelUltimo(cerradosEnVehiculo.map((t) => ({ km: kmDeTramo(t), clase: claseDelTramo(t) })), fila.km_previos ?? 0),
+    clase: colocada ? claseDelTramo(abierto) : ultimoCerrado ? claseDelTramo(ultimoCerrado) : null,
   };
 }
 

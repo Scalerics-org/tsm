@@ -84,7 +84,7 @@ describe("kmRecorridosDeCubierta", () => {
     const t = [tramo({ cubierta_id: 10, km_desde: 40_000 })];
     expect(conRecorrido(A, t, [], () => 50_000).km_recorridos).toBe(10_000);
     expect(conRecorrido(A, t, [], () => 50_000).color).toBe("verde");
-    expect(conRecorrido(S, [], [], () => 0).color).toBeNull();
+    expect(conRecorrido(S, [], [], () => 0).color).toBe("verde");
   });
 });
 

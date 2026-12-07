@@ -3,7 +3,10 @@ import { Corners } from "../../components/ui";
 import { usePuedeCargarTaller } from "../../lib/auth";
 import { fmtDate } from "../../lib/format";
 import { MODELOS } from "./base";
-import type { CubiertaEnStock } from "@shared/taller/tipos";
+import type { CubiertaEnStock, Estado } from "@shared/taller/tipos";
+import { COLOR_ESTADO } from "./VistaSuperior";
+
+const TEXTO_DEL_COLOR = { verde: "verde", ambar: "amarillo", rojo: "rojo" } as const;
 import { codigoCoincideConLaBusqueda } from "@shared/taller/codigo-cubierta";
 import { nombreDelModelo } from "./datos-extra";
 import { FormularioDeAltaDeCubiertas, FormularioDeEdicionDeCubierta } from "./FormularioDeCubiertas";
@@ -175,7 +178,7 @@ export function StockCubiertas() {
                   <td className="px-4 py-2.5">{nombreDelModelo(c.modeloId)}</td>
                   <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink/60">{MODELOS[c.modeloId]?.medida}</td>
                   <td className="px-4 py-2.5">
-                    <EstadoStock estado={c.estado} />
+                    <EstadoStock estado={c.estado} color={c.color} />
                   </td>
                   <td className="px-4 py-2.5 text-xs text-ink/60">
                     {c.desde ? fmtDate(c.desde) : "—"}
@@ -201,7 +204,7 @@ export function StockCubiertas() {
             <li key={uidDeStock(c)} className="px-4 py-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-cond text-lg font-semibold">{c.codigo || <span className="font-normal text-ink/40">Sin código</span>}</span>
-                <EstadoStock estado={c.estado} />
+                <EstadoStock estado={c.estado} color={c.color} />
               </div>
               <div className="text-sm text-ink/75">
                 {nombreDelModelo(c.modeloId)} <span className="text-ink/50">· {MODELOS[c.modeloId]?.medida}</span>
@@ -319,13 +322,17 @@ function ModelosEnStock({ stock }: { stock: CubiertaEnStock[] }) {
   );
 }
 
-function EstadoStock({ estado }: { estado: "nueva" | "usada" }) {
+/** La usada muestra, con un cuadradito, el color con el que salió de su último tramo (verde / amarillo / rojo). */
+function EstadoStock({ estado, color }: { estado: "nueva" | "usada"; color?: Estado }) {
   return (
     <span
       className={`border px-2 py-0.5 font-cond text-[11px] font-semibold uppercase tracking-[0.1em] ${
         estado === "nueva" ? "border-st-greenBd bg-st-greenBg text-st-greenTx" : "border-ink/25 bg-white text-ink/65"
       }`}
     >
+      {estado === "usada" && color && (
+        <i data-color-del-stock={color} title={`Salió ${TEXTO_DEL_COLOR[color]}`} aria-label={`Salió ${TEXTO_DEL_COLOR[color]}`} className="mr-1.5 inline-block h-2.5 w-2.5 align-baseline" style={{ background: COLOR_ESTADO[color] }} />
+      )}
       {estado === "nueva" ? "Nueva" : "Usada"}
     </span>
   );

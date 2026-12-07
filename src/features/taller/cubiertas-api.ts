@@ -114,6 +114,7 @@ function tramoDePantalla(e: EstadoDeCubiertas, t: FilaDeTramo): Tramo {
     hasta: t.hasta ?? "",
     kmHasta: t.km_hasta ?? 0,
     service,
+    colorAlSalir: t.color_al_salir ?? undefined,
   };
 }
 
@@ -186,6 +187,7 @@ export function stockDePantalla(e: EstadoDeCubiertas): CubiertaEnStock[] {
       codigo: c.codigo ?? "",
       precioUsd: c.precio_usd ?? undefined,
       kmPrevios: c.km_previos ?? 0,
+      color: c.color,
       modeloId: String(c.modelo_id),
       estado: c.estado === "stock_nueva" ? ("nueva" as const) : ("usada" as const),
       obs: c.obs,

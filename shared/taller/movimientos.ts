@@ -1,4 +1,4 @@
-import { kmEnTramos, type Balanceo, type Cubierta, type CubiertaEnStock, type PuestaAnterior, type Tramo } from "./tipos";
+import { kmEnTramos, type Balanceo, type Estado, type Cubierta, type CubiertaEnStock, type PuestaAnterior, type Tramo } from "./tipos";
 
 /**
  * Qué pasa con una cubierta que se saca o se mueve, como cuentas puras (sin pantalla ni almacenamiento):
@@ -297,12 +297,14 @@ export interface LineaDeRecorrido {
   km?: number;
   /** El tramo en el que está hoy. */
   actual?: boolean;
+  /** El color de su vida útil: con el que salió (tramo cerrado) o el de hoy (tramo actual, o el stock: el que tenía al salir). */
+  color?: Estado;
 }
 
 /** Dónde está hoy una cubierta (el tramo abierto): en un vehículo, en el stock o de baja. */
 export type UbicacionActual =
-  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; kmActual: number }
-  | { tipo: "stock"; desde?: string; nueva: boolean }
+  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; kmActual: number; color?: Estado }
+  | { tipo: "stock"; desde?: string; nueva: boolean; color?: Estado }
   | { tipo: "baja"; fecha: string; motivo: string };
 
 export interface RecorridoDeCubierta {
@@ -327,7 +329,7 @@ export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual,
     if (t.tipo === "vehiculo") {
       const km = Math.max(0, Math.round(t.kmHasta - t.kmDesde));
       totalKm += km;
-      lineas.push({ donde: `${t.patente} pos. ${t.posicion}`, cuando: `del ${fmt(t.desde)} al ${fmt(t.hasta)}${enService(t.service)}`, km });
+      lineas.push({ donde: `${t.patente} pos. ${t.posicion}`, cuando: `del ${fmt(t.desde)} al ${fmt(t.hasta)}${enService(t.service)}`, km, color: t.colorAlSalir });
     } else {
       lineas.push({ donde: "Stock de usadas", cuando: `${t.desde ? `del ${fmt(t.desde)} al ${fmt(t.hasta)}` : `hasta el ${fmt(t.hasta)}`}${enService(t.service)}` });
     }
@@ -335,12 +337,13 @@ export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual,
   if (actual.tipo === "vehiculo") {
     const km = Math.max(0, Math.round(actual.kmActual - actual.kmDesde));
     totalKm += km;
-    lineas.push({ donde: `${actual.patente} pos. ${actual.posicion}`, cuando: `desde el ${fmt(actual.desde)}`, km, actual: true });
+    lineas.push({ donde: `${actual.patente} pos. ${actual.posicion}`, cuando: `desde el ${fmt(actual.desde)}`, km, actual: true, color: actual.color });
   } else if (actual.tipo === "stock") {
     lineas.push({
       donde: actual.nueva ? "Stock de nuevas" : "Stock de usadas",
       cuando: actual.desde ? `desde el ${fmt(actual.desde)}` : actual.nueva ? "sin uso" : "",
       actual: true,
+      color: actual.nueva ? undefined : actual.color,
     });
   } else {
     lineas.push({ donde: "De baja", cuando: `el ${fmt(actual.fecha)}: ${actual.motivo}`, actual: true });

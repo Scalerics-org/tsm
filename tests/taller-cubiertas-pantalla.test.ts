@@ -108,7 +108,7 @@ describe("las cubiertas de un vehículo, desde la base", () => {
 
   it("el historial son los tramos que ya terminaron, con la patente de cada lugar", () => {
     expect(v.cubiertas[0].historial).toEqual([
-      { tipo: "vehiculo", patente: "TAL 2", posicion: 4, desde: "2026-02-01", kmDesde: 20_000, hasta: "2026-03-01", kmHasta: 25_000 },
+      { tipo: "vehiculo", patente: "TAL 2", posicion: 4, desde: "2026-02-01", kmDesde: 20_000, hasta: "2026-03-01", kmHasta: 25_000, colorAlSalir: "verde" },
       { tipo: "stock", desde: "2026-03-01", hasta: "2026-04-01" },
     ]);
   });

@@ -4,21 +4,14 @@ import { MODELOS } from "./datos";
 import type { Disposicion } from "@shared/taller/disposicion";
 import { PanelCubierta, type VistaDeRueda } from "./PanelCubierta";
 import { COLOR_ESTADO, VistaSuperior } from "./VistaSuperior";
-import {
-  UMBRAL_AMBAR,
-  UMBRAL_ROJO,
-  VIDA_UTIL_KM,
-  cubiertasPorPosicion,
-  fmtKm,
-  pctDeUso,
-  type Estado,
-  type Vehiculo,
-} from "@shared/taller/tipos";
+import { cubiertasPorPosicion, fmtKm, pctDeUso, type Estado, type Vehiculo } from "@shared/taller/tipos";
+import { LIMITES_DE_VIDA_KM, NOMBRE_DE_CLASE } from "@shared/taller/vida-util";
 
-const LEYENDA: { estado: Estado; titulo: string; rango: string }[] = [
-  { estado: "verde", titulo: "En buen estado", rango: `hasta ${fmtKm(VIDA_UTIL_KM * UMBRAL_AMBAR)}` },
-  { estado: "ambar", titulo: "Para ir mirando", rango: `de ${fmtKm(VIDA_UTIL_KM * UMBRAL_AMBAR)} a ${fmtKm(VIDA_UTIL_KM * UMBRAL_ROJO)}` },
-  { estado: "rojo", titulo: "Para cambiar", rango: `desde ${fmtKm(VIDA_UTIL_KM * UMBRAL_ROJO)}` },
+/** La leyenda: un renglón por color, con el rango de cada clase de eje. */
+const LEYENDA: { estado: Estado; titulo: string; rango: (clase: "traccion" | "resto") => string }[] = [
+  { estado: "verde", titulo: "En buen estado", rango: (c) => `hasta ${fmtKm(LIMITES_DE_VIDA_KM[c].verdeHasta)}` },
+  { estado: "ambar", titulo: "Para ir mirando", rango: (c) => `de ${fmtKm(LIMITES_DE_VIDA_KM[c].verdeHasta)} a ${fmtKm(LIMITES_DE_VIDA_KM[c].rojoDesde)}` },
+  { estado: "rojo", titulo: "Para cambiar", rango: (c) => `más de ${fmtKm(LIMITES_DE_VIDA_KM[c].rojoDesde)}` },
 ];
 
 export function TabCubiertas({ vehiculo }: { vehiculo: Vehiculo }) {
@@ -101,15 +94,19 @@ function CubiertasDe({ vehiculo, disposicion }: { vehiculo: Vehiculo; disposicio
                   <i className="mt-1 block h-4 w-4 flex-none" style={{ background: COLOR_ESTADO[l.estado] }} />
                   <span className="text-sm leading-tight">
                     <span className="block font-semibold text-ink">{l.titulo}</span>
-                    <span className="block text-xs tabular-nums text-ink/55">{l.rango}</span>
+                    {(["traccion", "resto"] as const).map((clase) => (
+                      <span key={clase} className="block text-xs tabular-nums text-ink/55">
+                        {NOMBRE_DE_CLASE[clase]}: {l.rango(clase)}
+                      </span>
+                    ))}
                   </span>
                 </li>
               ))}
             </ul>
             <p className="mt-3 text-xs leading-relaxed text-ink/55">
-              Cada cubierta muestra sus km recorridos, enteros, y el % de uso (los km del tacógrafo menos los que tenía el vehículo al colocarla). El
-              color sale de comparar esos km con una vida útil de ejemplo de {fmtKm(VIDA_UTIL_KM)}, igual para todas. La real se
-              define con Rodrigo.
+              Cada cubierta muestra sus km totales (todos los lugares donde anduvo, más los que ya traía) y el % de uso contra el límite rojo de
+              su posición. El color sale de esos km con los límites del eje donde está hoy: tracción es sólo el primer eje trasero de los
+              tractores y camiones; el levante, la dirección y los remolques van con los otros límites.
             </p>
           </div>
 
@@ -174,7 +171,7 @@ function CubiertasDe({ vehiculo, disposicion }: { vehiculo: Vehiculo; disposicio
                       <span className="block text-base font-semibold">{i.cubierta ? fmtKm(i.km) : "—"}</span>
                       {i.cubierta && (
                         <span className="block text-xs text-ink/60">
-                          {pctDeUso(i.km)}% de {fmtKm(VIDA_UTIL_KM)}
+                          {pctDeUso(i.km, i.posicion.clase)}% de {fmtKm(LIMITES_DE_VIDA_KM[i.posicion.clase].rojoDesde)}
                         </span>
                       )}
                     </span>

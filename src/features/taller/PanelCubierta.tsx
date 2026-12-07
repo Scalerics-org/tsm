@@ -12,18 +12,8 @@ import { mensajeDe } from "../../lib/api";
 import { registrarBalanceo } from "./cubiertas-api";
 import { ListaDeRecorrido, recorridoEnVehiculo } from "./RecorridoDeCubierta";
 import { COLOR_ESTADO } from "./VistaSuperior";
-import {
-  ESTADO_TEXTO,
-  UMBRAL_AMBAR,
-  UMBRAL_ROJO,
-  VIDA_UTIL_KM,
-  fmtKm,
-  kmEnTramos,
-  pctDeUso,
-  porcentajeDeVida,
-  type PosicionConCubierta,
-  type Vehiculo,
-} from "@shared/taller/tipos";
+import { ESTADO_TEXTO, fmtKm, kmEnTramos, pctDeUso, type PosicionConCubierta, type Vehiculo } from "@shared/taller/tipos";
+import { LIMITES_DE_VIDA_KM, NOMBRE_DE_CLASE } from "@shared/taller/vida-util";
 
 /** La ficha de una cubierta: en el escritorio queda al lado del dibujo; en el celular sube desde abajo. */
 export type VistaDeRueda = "cubierta" | "frenos";
@@ -43,7 +33,8 @@ export function PanelCubierta({
 }) {
   const { posicion, cubierta, km, estado } = item;
   const modelo = cubierta ? MODELOS[cubierta.modeloId] : undefined;
-  const pct = porcentajeDeVida(km);
+  const limites = LIMITES_DE_VIDA_KM[posicion.clase];
+  const pct = km / limites.rojoDesde;
   const puede = usePuedeCargarTaller();
   const [dialogo, setDialogo] = useState<null | "mover" | "poner" | "corregir">(null);
   const [balanceando, setBalanceando] = useState(false);
@@ -156,10 +147,13 @@ export function PanelCubierta({
                   {estado ? ESTADO_TEXTO[estado] : ""}
                 </span>
                 <span className="font-cond text-sm font-semibold tabular-nums text-ink/70">
-                  {pctDeUso(km)}% de {fmtKm(VIDA_UTIL_KM)}
+                  {pctDeUso(km, posicion.clase)}% de {fmtKm(limites.rojoDesde)}
                 </span>
               </div>
-              <BarraDeVida pct={pct} color={estado ? COLOR_ESTADO[estado] : "#8d9296"} />
+              <BarraDeVida pct={pct} color={estado ? COLOR_ESTADO[estado] : "#8d9296"} marcas={[limites.verdeHasta / limites.rojoDesde, 1]} />
+              <p data-clase-del-eje={posicion.clase} className="mt-1 text-xs text-ink/55">
+                {NOMBRE_DE_CLASE[posicion.clase]}: verde hasta {fmtKm(limites.verdeHasta)}, rojo pasados {fmtKm(limites.rojoDesde)}.
+              </p>
             </div>
 
             {puede && (
@@ -244,13 +238,13 @@ export function PanelCubierta({
 /** Sólo la primera letra en minúscula: el resto puede llevar una patente ("GTP 4321") que no se toca. */
 const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-function BarraDeVida({ pct, color }: { pct: number; color: string }) {
+function BarraDeVida({ pct, color, marcas }: { pct: number; color: string; marcas: number[] }) {
   const lleno = Math.min(1, pct) * 100;
   return (
     <div className="relative mt-2 h-3 bg-surface" role="img" aria-label={`${Math.round(pct * 100)}% de la vida útil`}>
       <div className="h-full" style={{ width: `${lleno}%`, background: color }} />
-      {[UMBRAL_AMBAR, UMBRAL_ROJO].map((u) => (
-        <i key={u} className="absolute top-[-3px] h-[18px] w-px bg-ink/55" style={{ left: `${u * 100}%` }} />
+      {marcas.map((u) => (
+        <i key={u} className="absolute top-[-3px] h-[18px] w-px bg-ink/55" style={{ left: `${Math.min(u, 0.995) * 100}%` }} />
       ))}
     </div>
   );

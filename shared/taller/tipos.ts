@@ -5,9 +5,11 @@ import {
   UMBRAL_ROJO_SERVICE_HORAS,
   UMBRAL_ROJO_SERVICE_KM,
   posiciones,
+  type ClaseDeEje,
   type Disposicion,
   type Posicion,
 } from "./disposicion";
+import { estadoPorKm, pctDeUsoPorKm, type ColorDeVida } from "./vida-util";
 
 /** Los códigos de los tipos de service reales (qué incluye cada uno está en `tipos-de-service.ts`). */
 export type CodigoDeService = "A" | "B" | "C" | "D" | "V" | "BC" | "R" | "N" | "RB" | "NB";
@@ -35,7 +37,7 @@ export interface PuestaAnterior {
  * entrar y al salir) o en el stock. El tramo de hoy no se guarda: se deduce de dónde está.
  */
 export type Tramo =
-  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; hasta: string; kmHasta: number; service?: string }
+  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; hasta: string; kmHasta: number; service?: string; colorAlSalir?: Estado }
   | { tipo: "stock"; desde?: string; hasta: string; service?: string };
 
 /** Un balanceo de una cubierta: cuándo, y a cuántos km del vehículo. */
@@ -154,12 +156,7 @@ export interface Vehiculo {
   componentes: Componente[];
 }
 
-/** Datos de ejemplo: la vida útil con la que se pintan las cubiertas. La real la define Rodrigo. */
-export const VIDA_UTIL_KM = 100_000;
-export const UMBRAL_AMBAR = 0.7;
-export const UMBRAL_ROJO = 0.9;
-
-export type Estado = "verde" | "ambar" | "rojo";
+export type Estado = ColorDeVida;
 
 /** Los km que hizo una cubierta en los vehículos donde ya estuvo (tramos cerrados, cada uno contra su tacógrafo). */
 export const kmEnTramos = (historial?: Tramo[]) =>
@@ -170,13 +167,13 @@ export const kmEnTramos = (historial?: Tramo[]) =>
  * anteriores en otros vehículos o posiciones. Una cubierta que se mueve no vuelve a cero: el desgaste la sigue.
  */
 export const kmRecorridos = (v: Vehiculo, c: Cubierta) => Math.max(0, v.km - c.kmInicial) + kmEnTramos(c.historial) + (c.kmPrevios ?? 0);
-export const porcentajeDeVida = (km: number) => km / VIDA_UTIL_KM;
-/** El % de uso (km recorridos sobre la vida útil), entero. Es EL número: el dibujo, la lista y el panel lo usan. */
-export const pctDeUso = (km: number) => Math.round(porcentajeDeVida(km) * 100);
-export function estadoDe(km: number): Estado {
-  const p = porcentajeDeVida(km);
-  return p >= UMBRAL_ROJO ? "rojo" : p >= UMBRAL_AMBAR ? "ambar" : "verde";
-}
+/**
+ * El % de uso: los km totales sobre el límite rojo de la posición (170.000 en tracción, 140.000 en el resto). Es EL número: el
+ * dibujo, la lista y el panel lo usan. El color y los límites están en `vida-util.ts`.
+ */
+export const pctDeUso = (km: number, clase: ClaseDeEje) => pctDeUsoPorKm(km, clase);
+/** El color de una cubierta con `km` totales en una posición de esa clase. */
+export const estadoDe = (km: number, clase: ClaseDeEje): Estado => estadoPorKm(km, clase);
 
 export const ESTADO_TEXTO: Record<Estado, string> = {
   verde: "En buen estado",
@@ -185,6 +182,7 @@ export const ESTADO_TEXTO: Record<Estado, string> = {
 };
 
 export interface PosicionConCubierta {
+  /** Su `clase` dice con qué límites se pinta la cubierta que lleva. */
   posicion: Posicion;
   cubierta: Cubierta | undefined;
   km: number;
@@ -196,7 +194,7 @@ export function cubiertasPorPosicion(v: Vehiculo): PosicionConCubierta[] {
   return posiciones(v.disposicion).map((posicion) => {
     const cubierta = v.cubiertas.find((c) => c.numero === posicion.numero);
     const km = cubierta ? kmRecorridos(v, cubierta) : 0;
-    return { posicion, cubierta, km, estado: cubierta ? estadoDe(km) : null };
+    return { posicion, cubierta, km, estado: cubierta ? estadoDe(km, posicion.clase) : null };
   });
 }
 
@@ -299,6 +297,8 @@ export interface CubiertaEnStock {
   precioUsd?: number;
   /** Los km que ya traía al entrar al sistema (una usada). */
   kmPrevios?: number;
+  /** El color con el que salió de su último tramo en un vehículo (sin tramos, verde). */
+  color?: Estado;
   /** Dónde estuvo antes. */
   historial?: Tramo[];
   /** Los balanceos que se le hicieron. */
