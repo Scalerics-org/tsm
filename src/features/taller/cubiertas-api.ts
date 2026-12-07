@@ -155,6 +155,7 @@ export function conLasCubiertasDeLaBase(v: Vehiculo, e: EstadoDeCubiertas = esta
       numero: c.posicion as number,
       codigo: c.codigo ?? undefined,
       precioUsd: c.precio_usd ?? undefined,
+      kmPrevios: c.km_previos ?? 0,
       modeloId: String(c.modelo_id),
       fecha: c.fecha_colocacion ?? "",
       kmInicial: c.km_inicial ?? 0,
@@ -184,6 +185,7 @@ export function stockDePantalla(e: EstadoDeCubiertas): CubiertaEnStock[] {
       uid: String(c.id),
       codigo: c.codigo ?? "",
       precioUsd: c.precio_usd ?? undefined,
+      kmPrevios: c.km_previos ?? 0,
       modeloId: String(c.modelo_id),
       estado: c.estado === "stock_nueva" ? ("nueva" as const) : ("usada" as const),
       obs: c.obs,
@@ -209,6 +211,7 @@ export function bajasDePantalla(e: EstadoDeCubiertas): CubiertaBaja[] {
         uid: String(c.id),
         codigo: c.codigo ?? undefined,
         precioUsd: c.precio_usd ?? undefined,
+        kmPrevios: c.km_previos ?? 0,
         modeloId: String(c.modelo_id),
         fecha: c.fecha_baja ?? "",
         patente: patenteDe(e, ultimaEnVehiculo?.truck_id ?? null) || "—",
@@ -271,18 +274,25 @@ export const moverCubierta = (p: { cubierta: Visto; fecha: string; km: number; o
     return api.post("/taller/cubiertas/mover", { ...resto, destino });
   });
 
-export const ponerCubierta = (p: { truck_id: number; posicion: number; fecha: string; km: number; cubierta?: Visto; nueva?: { modelo_id: number; codigo?: string; obs?: string; precio_usd?: number | null } }) =>
+export const ponerCubierta = (p: { truck_id: number; posicion: number; fecha: string; km: number; cubierta?: Visto; nueva?: { modelo_id: number; codigo?: string; obs?: string; precio_usd?: number | null; km_previos?: number } }) =>
   escribir(() => api.post("/taller/cubiertas/poner", p));
 
 export const rotarCubiertas = (p: { truck_id: number; a: Visto; b: Visto; fecha: string; km: number }) => escribir(() => api.post("/taller/cubiertas/rotar", p));
 
 export const registrarBalanceo = (cubiertaId: number, fecha: string) => escribir(() => api.post(`/taller/cubiertas/${cubiertaId}/balanceos`, { fecha }));
 
-export const comprarCubiertas = (p: { modelo_id: number; fecha: string; proveedor: string; estado: "nueva" | "usada"; obs: string; codigos: (string | null)[]; precio_usd?: number | null }) =>
+export const comprarCubiertas = (p: { modelo_id: number; fecha: string; proveedor: string; estado: "nueva" | "usada"; obs: string; codigos: (string | null)[]; precio_usd?: number | null; km_previos?: number }) =>
   escribir(() => api.post("/taller/cubiertas/compras", p));
 
-export const editarCubierta = (id: number, cambios: { version: number; codigo?: string; modelo_id?: number; obs?: string; proveedor?: string; comprada_el?: string; precio_usd?: number | null; estado?: "stock_nueva" | "stock_usada" }) =>
+export const editarCubierta = (id: number, cambios: { version: number; codigo?: string; modelo_id?: number; obs?: string; proveedor?: string; comprada_el?: string; precio_usd?: number | null; km_previos?: number; estado?: "stock_nueva" | "stock_usada" }) =>
   escribir(() => api.patch(`/taller/cubiertas/${id}`, cambios));
+
+/** Corrige la fecha y el km de un tramo del recorrido. Devuelve los avisos del servidor (cosas dudosas que no frenaron nada). */
+export const corregirTramo = (cubiertaId: number, tramoId: number, cambios: { version: number; desde: string; km_desde?: number; hasta?: string; km_hasta?: number }) =>
+  escribir(() => api.patch(`/taller/cubiertas/${cubiertaId}/tramos/${tramoId}`, cambios));
+
+/** Deshace una carga que no tuvo más historia que su puesta: la cubierta se borra, o vuelve al stock. */
+export const deshacerCarga = (v: Visto) => escribir(() => api.del(`/taller/cubiertas/${v.id}/carga?version=${v.version}`));
 
 export const eliminarCubiertaDeStock = (v: Visto) => escribir(() => api.del(`/taller/cubiertas/${v.id}?version=${v.version}`));
 

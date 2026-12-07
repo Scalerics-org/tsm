@@ -47,6 +47,8 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/\d+\/balanceos$/, porque: "registrar un balanceo" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "corregir los datos de una cubierta (código, modelo, observaciones)" },
   { metodo: "DELETE", ruta: /^\/api\/taller\/cubiertas\/\d+$/, porque: "sacar del stock una cubierta que nunca se usó" },
+  { metodo: "PATCH", ruta: /^\/api\/taller\/cubiertas\/\d+\/tramos\/\d+$/, porque: "corregir la fecha y el km de un tramo del recorrido" },
+  { metodo: "DELETE", ruta: /^\/api\/taller\/cubiertas\/\d+\/carga$/, porque: "deshacer una carga que no tuvo más historia que su puesta" },
 
   // ── Los services, los insumos y los mecánicos del Taller (`api/routes/taller-services.ts`) ──
   { metodo: "POST", ruta: /^\/api\/taller\/mecanicos$/, porque: "agregar un mecánico a la lista" },

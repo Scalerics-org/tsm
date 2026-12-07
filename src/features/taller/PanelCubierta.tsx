@@ -7,6 +7,7 @@ import { piezasDeRueda } from "./datos-extra";
 import { FrenosYRodaje } from "./FrenosYRodaje";
 import { usePuedeCargarTaller } from "../../lib/auth";
 import { MoverCubierta, PonerCubierta } from "./MoverCubierta";
+import { CorregirCubierta } from "./CorregirCubierta";
 import { mensajeDe } from "../../lib/api";
 import { registrarBalanceo } from "./cubiertas-api";
 import { ListaDeRecorrido, recorridoEnVehiculo } from "./RecorridoDeCubierta";
@@ -44,7 +45,7 @@ export function PanelCubierta({
   const modelo = cubierta ? MODELOS[cubierta.modeloId] : undefined;
   const pct = porcentajeDeVida(km);
   const puede = usePuedeCargarTaller();
-  const [dialogo, setDialogo] = useState<null | "mover" | "poner">(null);
+  const [dialogo, setDialogo] = useState<null | "mover" | "poner" | "corregir">(null);
   const [balanceando, setBalanceando] = useState(false);
   const [errorDeBalanceo, setErrorDeBalanceo] = useState("");
 
@@ -169,6 +170,11 @@ export function PanelCubierta({
                 <button type="button" data-balancear-cubierta onClick={() => void balancear()} disabled={balanceando} className="btn btn-secondary min-h-[44px] w-full">
                   {balanceando ? "Anotando…" : "Anotar un balanceo (hoy)"}
                 </button>
+                {cubierta.id != null && (
+                  <button type="button" data-corregir-cubierta onClick={() => setDialogo("corregir")} className="btn btn-secondary min-h-[44px] w-full">
+                    Corregir esta cubierta
+                  </button>
+                )}
               </>
             )}
             {errorDeBalanceo && (
@@ -187,7 +193,7 @@ export function PanelCubierta({
                 valor={fmtKm(km)}
                 sub={`km del tacógrafo ${vehiculo.km.toLocaleString("es-UY")} − ${cubierta.kmInicial.toLocaleString("es-UY")} al colocarla${
                   kmEnTramos(cubierta.historial) > 0 ? ` + ${kmEnTramos(cubierta.historial).toLocaleString("es-UY")} km de antes, en otros lugares` : ""
-                }`}
+                }${(cubierta.kmPrevios ?? 0) > 0 ? ` + ${(cubierta.kmPrevios ?? 0).toLocaleString("es-UY")} km que ya traía` : ""}`}
                 grande
                 ancho
               />
@@ -229,6 +235,7 @@ export function PanelCubierta({
         )}
       </div>
       {dialogo === "mover" && <MoverCubierta vehiculo={vehiculo} item={item} onCerrar={() => setDialogo(null)} />}
+      {dialogo === "corregir" && cubierta?.id != null && <CorregirCubierta cubiertaId={cubierta.id} onCerrar={() => setDialogo(null)} />}
       {dialogo === "poner" && <PonerCubierta vehiculo={vehiculo} numero={posicion.numero} nombre={posicion.nombre} onCerrar={() => setDialogo(null)} />}
     </section>
   );

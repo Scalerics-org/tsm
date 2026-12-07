@@ -68,12 +68,19 @@ export interface FinalDeCubierta {
   fecha_baja: string | null;
 }
 
+/** Los km que ya traía una cubierta: vacío o ausente es 0; si hay algo, un entero de cero o más. */
+export function kmPreviosValido(x: unknown): number {
+  if (x == null || x === "") return 0;
+  if (typeof x !== "number" || !Number.isInteger(x) || x < 0) throw new ErrorDePlan(400, "Los km que ya traía tienen que ser un número entero, cero o más.");
+  return x;
+}
+
 export interface CambioDeCubierta {
   /** `null`: una cubierta nueva que se crea con este cambio (carga a mano). */
   id: number | null;
   /** La versión que se espera encontrar (la que vio el usuario). `null` si la cubierta es nueva. */
   version: number | null;
-  nueva?: { modelo_id: number; codigo: string | null; obs: string; precio_usd: number | null };
+  nueva?: { modelo_id: number; codigo: string | null; obs: string; precio_usd: number | null; km_previos?: number };
   final: FinalDeCubierta;
   /** Cierra el tramo abierto de la cubierta (donde estaba). */
   cerrar: { hasta: string; km_hasta: number | null; motivo: string } | null;
@@ -301,6 +308,8 @@ export interface NuevaParaPoner {
   codigo?: string | null;
   obs?: string;
   precio_usd?: number | string | null;
+  /** Los km que ya traía (una usada que se carga puesta). */
+  km_previos?: number | null;
 }
 
 /** El precio listo para guardar (`null` si no hay); si lo escrito no es un monto, 400. */
@@ -334,7 +343,7 @@ function cambioParaPoner(
   return {
     id: null,
     version: null,
-    nueva: { modelo_id: que.nueva.modelo_id, codigo: normalizarCodigo(que.nueva.codigo), obs: (que.nueva.obs ?? "").trim(), precio_usd: precioValido(que.nueva.precio_usd) },
+    nueva: { modelo_id: que.nueva.modelo_id, codigo: normalizarCodigo(que.nueva.codigo), obs: (que.nueva.obs ?? "").trim(), precio_usd: precioValido(que.nueva.precio_usd), km_previos: kmPreviosValido(que.nueva.km_previos) },
     final: enUso(truckId, posicion, fecha, km),
     cerrar: null,
     abrir,
@@ -394,6 +403,8 @@ export interface IntencionDeCompra {
   codigos: (string | null | undefined)[];
   /** Lo que costó CADA cubierta de esta compra, en dólares (opcional). */
   precio_usd?: number | string | null;
+  /** Los km que ya traía CADA cubierta (sólo si es usada; en las nuevas se ignora). */
+  km_previos?: number | null;
 }
 
 export const MAXIMO_POR_COMPRA = 200;
@@ -406,6 +417,7 @@ export interface CubiertaDeCompra {
   proveedor: string | null;
   comprada_el: string;
   precio_usd: number | null;
+  km_previos: number;
 }
 
 /** Valida una compra y devuelve las cubiertas a crear. Los códigos repetidos adentro de la compra se rechazan acá. */
@@ -424,6 +436,7 @@ export function planearCompra(c: IntencionDeCompra): CubiertaDeCompra[] {
   }
   const proveedor = (c.proveedor ?? "").trim();
   const precio_usd = precioValido(c.precio_usd);
+  const km_previos = c.estado === "usada" ? kmPreviosValido(c.km_previos) : 0;
   return codigos.map((codigo) => ({
     codigo,
     modelo_id: c.modelo_id,
@@ -432,5 +445,6 @@ export function planearCompra(c: IntencionDeCompra): CubiertaDeCompra[] {
     proveedor: proveedor || null,
     comprada_el: fecha,
     precio_usd,
+    km_previos,
   }));
 }

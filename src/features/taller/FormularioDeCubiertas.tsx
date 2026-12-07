@@ -11,6 +11,9 @@ import { Campo, Errores } from "./CamposDeStock";
 
 type ComoSeNumeran = "sin" | "rango" | "lista";
 
+const MENSAJE_KM_PREVIOS = "Los km que ya traía tienen que ser un número entero, cero o más.";
+const esKmPrevios = (s: string) => /^\d+$/.test(s.trim());
+
 const COMO: { id: ComoSeNumeran; titulo: string; detalle: string }[] = [
   { id: "rango", titulo: "Un rango", detalle: "Correlativas: «desde 1001 hasta 1040»." },
   { id: "lista", titulo: "Una lista", detalle: "Pegá los códigos, uno por línea." },
@@ -35,7 +38,7 @@ export function FormularioDeAltaDeCubiertas({
   onCancelar,
 }: {
   existentes: string[];
-  onGuardar: (compra: DatosDeCompraDeCubiertas & { codigos: string[]; precioUsd: number | null }) => Promise<void>;
+  onGuardar: (compra: DatosDeCompraDeCubiertas & { codigos: string[]; precioUsd: number | null; kmPrevios: number }) => Promise<void>;
   onCancelar: () => void;
 }) {
   const modelos = useModelosActivos();
@@ -48,6 +51,7 @@ export function FormularioDeAltaDeCubiertas({
   const [lista, setLista] = useState("");
   const [cantidad, setCantidad] = useState("1");
   const [precio, setPrecio] = useState("");
+  const [kmPrevios, setKmPrevios] = useState("");
   // El precio arranca con el último que se pagó por el modelo elegido; se puede cambiar. Si se cambia el modelo (o llega su precio), se recarga.
   const referencia = precioDeReferencia(datos.modeloId, modelos);
   useEffect(() => setPrecio(referencia), [datos.modeloId, referencia]);
@@ -74,6 +78,7 @@ export function FormularioDeAltaDeCubiertas({
     const precioUsd = precioEscrito(precio);
     const hallados = [
       ...(armado.error ? [armado.error] : []),
+      ...(datos.estado === "usada" && kmPrevios !== "" && !esKmPrevios(kmPrevios) ? [MENSAJE_KM_PREVIOS] : []),
       ...(precioUsd === undefined ? ["El precio tiene que ser un monto en dólares (por ejemplo 300 o 300,50)."] : []),
       ...erroresDeCubiertas(datos, armado.codigos, existentes, modelos.map((m) => String(m.id))),
     ];
@@ -81,7 +86,7 @@ export function FormularioDeAltaDeCubiertas({
     if (hallados.length > 0) return;
     setEnviando(true);
     try {
-      await onGuardar({ ...datos, codigos: armado.codigos, precioUsd: precioUsd ?? null });
+      await onGuardar({ ...datos, codigos: armado.codigos, precioUsd: precioUsd ?? null, kmPrevios: datos.estado === "usada" ? Number(kmPrevios || 0) : 0 });
     } catch (err) {
       setErrores([mensajeDe(err, "No se pudo guardar la compra.")]);
     } finally {
@@ -116,6 +121,12 @@ export function FormularioDeAltaDeCubiertas({
             <option value="usada">Usada</option>
           </select>
         </Campo>
+        {datos.estado === "usada" && (
+          <Campo titulo="Km que ya traía (opcional)">
+            <input inputMode="numeric" data-km-previos className="input min-h-[44px] tabular-nums" value={kmPrevios} onChange={(e) => setKmPrevios(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" />
+            <span className="mt-1 block text-xs text-ink/55">Lo que ya había rodado antes de entrar al sistema. Es para cada una de estas cubiertas.</span>
+          </Campo>
+        )}
         <Campo titulo="Fecha de compra">
           <input type="date" className="input min-h-[44px]" value={datos.fecha} onChange={(e) => cambiar({ fecha: e.target.value })} />
         </Campo>
@@ -203,7 +214,7 @@ export function FormularioDeEdicionDeCubierta({
 }: {
   c: CubiertaEnStock;
   existentes: string[];
-  onGuardar: (cambios: Partial<Pick<CubiertaEnStock, "codigo" | "modeloId" | "estado" | "desde" | "proveedor" | "obs">> & { precioUsd: number | null }) => Promise<void>;
+  onGuardar: (cambios: Partial<Pick<CubiertaEnStock, "codigo" | "modeloId" | "estado" | "desde" | "proveedor" | "obs">> & { precioUsd: number | null; kmPrevios: number }) => Promise<void>;
   onCancelar: () => void;
 }) {
   const modelos = useModelosActivos();
@@ -215,6 +226,7 @@ export function FormularioDeEdicionDeCubierta({
   const [proveedor, setProveedor] = useState(c.proveedor ?? "");
   const [obs, setObs] = useState(c.obs);
   const [precio, setPrecio] = useState(c.precioUsd == null ? "" : String(c.precioUsd).replace(".", ","));
+  const [kmPrevios, setKmPrevios] = useState(c.kmPrevios ? String(c.kmPrevios) : "");
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
 
@@ -224,11 +236,12 @@ export function FormularioDeEdicionDeCubierta({
     const hallados = erroresDeCubiertas(datosDelForm, [codigo], existentes, [...modelos.map((m) => String(m.id)), c.modeloId]);
     const precioUsd = precioEscrito(precio);
     if (precioUsd === undefined) hallados.push("El precio tiene que ser un monto en dólares (por ejemplo 300 o 300,50).");
+    if (kmPrevios !== "" && !esKmPrevios(kmPrevios)) hallados.push(MENSAJE_KM_PREVIOS);
     setErrores(hallados);
     if (hallados.length > 0) return;
     setEnviando(true);
     try {
-      await onGuardar({ codigo, modeloId, estado, desde: fecha, proveedor: proveedor.trim() || undefined, obs, precioUsd: precioUsd ?? null });
+      await onGuardar({ codigo, modeloId, estado, desde: fecha, proveedor: proveedor.trim() || undefined, obs, precioUsd: precioUsd ?? null, kmPrevios: Number(kmPrevios || 0) });
     } catch (err) {
       setErrores([mensajeDe(err, "No se pudo guardar.")]);
     } finally {
@@ -270,6 +283,9 @@ export function FormularioDeEdicionDeCubierta({
             <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} />
           </Campo>
         )}
+        <Campo titulo="Km que ya traía (opcional)">
+          <input inputMode="numeric" data-km-previos className="input min-h-[44px] tabular-nums" value={kmPrevios} onChange={(e) => setKmPrevios(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" />
+        </Campo>
         <Campo titulo="Observaciones">
           <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />
         </Campo>

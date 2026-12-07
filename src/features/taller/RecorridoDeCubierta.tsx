@@ -9,13 +9,13 @@ import { costoPorKm, fmtCostoPorKm, fmtPrecioUsd } from "@shared/taller/costo-po
 
 /** El recorrido de una cubierta que está en un vehículo: sus tramos cerrados y el de hoy, contra el tacógrafo de cada uno. */
 export const recorridoEnVehiculo = (v: Vehiculo, c: Cubierta): RecorridoDeCubierta =>
-  recorridoDeCubierta(c.historial ?? [], { tipo: "vehiculo", patente: v.patente, posicion: c.numero, desde: c.fecha, kmDesde: c.kmInicial, kmActual: v.km }, fmtDate, c.balanceos);
+  recorridoDeCubierta(c.historial ?? [], { tipo: "vehiculo", patente: v.patente, posicion: c.numero, desde: c.fecha, kmDesde: c.kmInicial, kmActual: v.km }, fmtDate, c.balanceos, c.kmPrevios);
 
 export const recorridoEnStock = (s: CubiertaEnStock): RecorridoDeCubierta =>
-  recorridoDeCubierta(s.historial ?? [], { tipo: "stock", desde: s.desde, nueva: s.estado === "nueva" }, fmtDate, s.balanceos);
+  recorridoDeCubierta(s.historial ?? [], { tipo: "stock", desde: s.desde, nueva: s.estado === "nueva" }, fmtDate, s.balanceos, s.kmPrevios);
 
 export const recorridoDeBaja = (b: CubiertaBaja): RecorridoDeCubierta =>
-  recorridoDeCubierta(b.historial, { tipo: "baja", fecha: b.fecha, motivo: b.motivo }, fmtDate, b.balanceos);
+  recorridoDeCubierta(b.historial, { tipo: "baja", fecha: b.fecha, motivo: b.motivo }, fmtDate, b.balanceos, b.kmPrevios);
 
 /**
  * Dónde estuvo la cubierta y cuántos km hizo en cada lado. Los tramos siguen a la cubierta (por su id interno) entre

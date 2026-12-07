@@ -14,6 +14,7 @@ import { uidDeStock } from "@shared/taller/movimientos";
 import { mensajeDe } from "../../lib/api";
 import { comprarCubiertas, editarCubierta, eliminarCubiertaDeStock, useBajas, useCubiertas, useModelosActivos, useStock, vistoDe } from "./cubiertas-api";
 import { ModelosDeCubierta } from "./ModelosDeCubierta";
+import { CorregirCubierta } from "./CorregirCubierta";
 
 type Filtro = "todas" | "nueva" | "usada";
 
@@ -29,6 +30,7 @@ export function StockCubiertas() {
   const [alta, setAlta] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [corrigiendo, setCorrigiendo] = useState<number | null>(null);
   const [errorDeLaLista, setErrorDeLaLista] = useState("");
   const { error: errorDeCarga } = useCubiertas();
   const bajas = useBajas();
@@ -98,6 +100,7 @@ export function StockCubiertas() {
                   obs: compra.obs,
                   codigos: compra.codigos.map((c) => c.trim() || null),
                   precio_usd: compra.precioUsd,
+                  km_previos: compra.kmPrevios,
                 });
                 setAlta(false);
               }}
@@ -121,6 +124,7 @@ export function StockCubiertas() {
                   proveedor: cambios.proveedor ?? "",
                   comprada_el: cambios.desde ?? "",
                   precio_usd: cambios.precioUsd,
+                  km_previos: cambios.kmPrevios,
                   estado: cambios.estado === "usada" ? "stock_usada" : "stock_nueva",
                 });
                 setEditando(null);
@@ -183,6 +187,7 @@ export function StockCubiertas() {
                       soloMirar={soloMirar}
                       onRecorrido={() => setViendo({ titulo: "Recorrido de la cubierta", codigo: c.codigo, modeloId: c.modeloId, recorrido: recorridoEnStock(c), precioUsd: c.precioUsd })}
                       onEditar={() => setEditando(uidDeStock(c))}
+                      onCorregir={c.id != null && (c.historial ?? []).some((t) => t.tipo === "vehiculo") ? () => setCorrigiendo(c.id as number) : undefined}
                       onEliminar={() => setConfirmando(uidDeStock(c))}
                     />
                   </td>
@@ -213,6 +218,7 @@ export function StockCubiertas() {
                   soloMirar={soloMirar}
                   onRecorrido={() => setViendo({ titulo: "Recorrido de la cubierta", codigo: c.codigo, modeloId: c.modeloId, recorrido: recorridoEnStock(c), precioUsd: c.precioUsd })}
                   onEditar={() => setEditando(uidDeStock(c))}
+                  onCorregir={c.id != null && (c.historial ?? []).some((t) => t.tipo === "vehiculo") ? () => setCorrigiendo(c.id as number) : undefined}
                   onEliminar={() => setConfirmando(uidDeStock(c))}
                 />
               </div>
@@ -250,6 +256,7 @@ export function StockCubiertas() {
 
       <ModelosDeCubierta soloMirar={soloMirar} />
 
+      {corrigiendo != null && <CorregirCubierta cubiertaId={corrigiendo} onCerrar={() => setCorrigiendo(null)} />}
       {viendo && <DialogoDeRecorrido {...viendo} onCerrar={() => setViendo(null)} />}
     </div>
   );
@@ -260,17 +267,20 @@ function AccionesDeCubierta({
   soloMirar,
   onRecorrido,
   onEditar,
+  onCorregir,
   onEliminar,
 }: {
   soloMirar: boolean;
   onRecorrido: () => void;
   onEditar: () => void;
+  onCorregir?: () => void;
   onEliminar: () => void;
 }) {
   return (
     <span className="flex flex-wrap justify-end gap-x-1">
       <AccionDeFila onClick={onRecorrido}>Ver recorrido</AccionDeFila>
       {!soloMirar && <AccionDeFila onClick={onEditar}>Editar</AccionDeFila>}
+      {!soloMirar && onCorregir && <AccionDeFila onClick={onCorregir}>Corregir recorrido</AccionDeFila>}
       {!soloMirar && (
         <AccionDeFila onClick={onEliminar} tipo="peligro">
           Eliminar

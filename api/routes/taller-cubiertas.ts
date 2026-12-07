@@ -5,10 +5,12 @@ import { requireAuth, requireRole } from "../middleware/auth";
 import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { puedeEditarPrecios, segunQuienMira } from "../../shared/taller/precios";
 import * as repo from "../repos/taller-cubiertas";
+import { planearCorreccionDeTramo, planearDeshacerCarga } from "../../shared/taller/correcciones";
 import { ESTADO_CUBIERTA, esFechaDeDia, estaEnStock, normalizarCodigo } from "../../shared/taller/cubiertas-db";
 import {
   ErrorDePlan,
   MENSAJE_DE_CONCURRENCIA,
+  kmPreviosValido,
   precioValido,
   planearCompra,
   planearMovimiento,
@@ -171,6 +173,7 @@ taller.post("/cubiertas/compras", requireRole(...PUEDEN), async (c) => {
       obs: typeof b.obs === "string" ? b.obs : "",
       codigos: Array.isArray(b.codigos) ? b.codigos : [],
       precio_usd: puedeEditarPrecios(rolDe(c)) ? b.precio_usd : null,
+      km_previos: b.km_previos,
     });
     if (!(await repo.getModelo(c.env.DB, compra[0].modelo_id))) throw new ErrorDePlan(400, "El modelo no existe.");
     const repetidos = await repo.codigosQueYaExisten(c.env.DB, compra.map((x) => x.codigo).filter((x): x is string => x != null));
@@ -192,7 +195,7 @@ taller.post("/cubiertas/poner", requireRole(...PUEDEN), async (c) => {
   try {
     const { estado } = await repo.estadoParaPlanear(c.env.DB);
     const truck_id = numero(b.truck_id);
-    const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs, precio_usd: puedeEditarPrecios(rolDe(c)) ? b.nueva.precio_usd : null } : undefined;
+    const nueva = b.nueva && typeof b.nueva === "object" ? { modelo_id: numero(b.nueva.modelo_id) as number, codigo: b.nueva.codigo, obs: b.nueva.obs, precio_usd: puedeEditarPrecios(rolDe(c)) ? b.nueva.precio_usd : null, km_previos: b.nueva.km_previos } : undefined;
     if (nueva?.codigo != null && typeof nueva.codigo === "string") {
       const normal = normalizarCodigo(nueva.codigo);
       const [ocupado] = normal ? await repo.codigosQueYaExisten(c.env.DB, [normal]) : [];
@@ -317,6 +320,7 @@ taller.patch("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
       proveedor: "proveedor" in b ? (typeof b.proveedor === "string" && b.proveedor.trim() ? b.proveedor.trim() : null) : actual.proveedor,
       comprada_el: "comprada_el" in b ? (b.comprada_el || null) : actual.comprada_el,
       precio_usd: "precio_usd" in b && puedeEditarPrecios(rolDe(c)) ? precioValido(b.precio_usd) : (actual.precio_usd ?? null),
+      km_previos: "km_previos" in b ? kmPreviosValido(b.km_previos) : (actual.km_previos ?? 0),
       estado: b.estado,
     });
     return ok(c, { id });
@@ -340,6 +344,47 @@ taller.delete("/cubiertas/:id", requireRole(...PUEDEN), async (c) => {
     }
     await repo.eliminarCubiertaDeStock(c.env.DB, id, version);
     return ok(c, { deleted: true });
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+// PATCH /api/taller/cubiertas/:id/tramos/:tramoId — corrige la fecha y el km de un tramo del recorrido, con la versión vista de la cubierta.
+taller.patch("/cubiertas/:id/tramos/:tramoId", requireRole(...PUEDEN), async (c) => {
+  const id = Number(c.req.param("id"));
+  const tramoId = Number(c.req.param("tramoId"));
+  const b = await cuerpo(c);
+  if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  try {
+    const [una] = Number.isInteger(id) ? await repo.listarCubiertas(c.env.DB, { id }) : [];
+    if (!una) throw new ErrorDePlan(404, "La cubierta no existe.");
+    const version = numero(b.version);
+    if (version == null) throw new ErrorDePlan(400, "Falta la versión que viste de la cubierta.");
+    if (version !== una.version) throw new ErrorDePlan(409, MENSAJE_DE_CONCURRENCIA);
+    const tramo = una.tramos.find((t) => t.id === tramoId);
+    const ajenos = tramo?.truck_id != null && tramo.posicion != null ? await repo.tramosDeLaPosicion(c.env.DB, tramo.truck_id, tramo.posicion, id) : [];
+    const { camiones } = await repo.estadoParaPlanear(c.env.DB);
+    const odometro = tramo?.truck_id != null ? (camiones.get(tramo.truck_id)?.odometer_km ?? undefined) : undefined;
+    const r = planearCorreccionDeTramo(una, una.tramos, tramoId, { desde: b.desde, km_desde: b.km_desde, hasta: b.hasta, km_hasta: b.km_hasta }, ajenos, odometro);
+    await repo.corregirTramo(c.env.DB, id, version, tramoId, r);
+    return ok(c, { id, avisos: r.avisos });
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+// DELETE /api/taller/cubiertas/:id/carga?version=N — deshace una carga sin más historia que su puesta: la borra, o la devuelve al stock.
+taller.delete("/cubiertas/:id/carga", requireRole(...PUEDEN), async (c) => {
+  const id = Number(c.req.param("id"));
+  try {
+    const [una] = Number.isInteger(id) ? await repo.listarCubiertas(c.env.DB, { id }) : [];
+    if (!una) throw new ErrorDePlan(404, "La cubierta no existe.");
+    const version = Number(c.req.query("version"));
+    if (!Number.isInteger(version)) throw new ErrorDePlan(400, "Falta la versión que viste de la cubierta.");
+    if (version !== una.version) throw new ErrorDePlan(409, MENSAJE_DE_CONCURRENCIA);
+    const que = planearDeshacerCarga(una, una.tramos, una.balanceos);
+    await repo.deshacerCarga(c.env.DB, id, version, que);
+    return ok(c, { deleted: true, que: que.que });
   } catch (e) {
     return respuestaDeError(c, e);
   }

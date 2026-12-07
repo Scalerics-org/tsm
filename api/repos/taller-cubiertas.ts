@@ -7,6 +7,7 @@ import {
   type FilaDeCubierta,
   type FilaDeTramo,
 } from "../../shared/taller/cubiertas-db";
+import type { DeshacerCarga, ResultadoDeCorreccion } from "../../shared/taller/correcciones";
 import {
   ErrorDePlan,
   MENSAJE_DE_CONCURRENCIA,
@@ -202,10 +203,10 @@ export function sentenciasDePlan(db: D1Database, plan: Plan, usuarioId: number |
     sentencias.push(
       db
         .prepare(
-          `INSERT INTO cubiertas (codigo, codigo_clave, modelo_id, estado, truck_id, posicion, km_inicial, fecha_colocacion, obs, precio_usd, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO cubiertas (codigo, codigo_clave, modelo_id, estado, truck_id, posicion, km_inicial, fecha_colocacion, obs, precio_usd, km_previos, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(c.nueva?.codigo ?? null, claveDelCodigo(c.nueva?.codigo), c.nueva?.modelo_id, f.estado, f.truck_id, f.posicion, f.km_inicial, f.fecha_colocacion, c.nueva?.obs ?? "", c.nueva?.precio_usd ?? null, usuarioId),
+        .bind(c.nueva?.codigo ?? null, claveDelCodigo(c.nueva?.codigo), c.nueva?.modelo_id, f.estado, f.truck_id, f.posicion, f.km_inicial, f.fecha_colocacion, c.nueva?.obs ?? "", c.nueva?.precio_usd ?? null, c.nueva?.km_previos ?? 0, usuarioId),
     );
     if (c.abrir) {
       // `last_insert_rowid()` es la cubierta recién insertada: la sentencia va pegada a su INSERT.
@@ -260,15 +261,15 @@ export async function codigosQueYaExisten(db: D1Database, codigos: string[], sal
 /** Da de alta una compra: una cubierta por código, todas en el stock, con su tramo de stock abierto. */
 export async function altaDeCompra(db: D1Database, compra: CubiertaDeCompra[], usuarioId: number | null): Promise<void> {
   const sentencias: D1PreparedStatement[] = [];
-  const POR_SENTENCIA = 10; // 9 parámetros por fila: 90 < 100
+  const POR_SENTENCIA = 9; // 10 parámetros por fila: 90 < 100
   for (let i = 0; i < compra.length; i += POR_SENTENCIA) {
     const tanda = compra.slice(i, i + POR_SENTENCIA);
     sentencias.push(
       db
         .prepare(
-          `INSERT INTO cubiertas (codigo, codigo_clave, modelo_id, estado, obs, proveedor, comprada_el, precio_usd, created_by) VALUES ${tanda.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`,
+          `INSERT INTO cubiertas (codigo, codigo_clave, modelo_id, estado, obs, proveedor, comprada_el, precio_usd, km_previos, created_by) VALUES ${tanda.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`,
         )
-        .bind(...tanda.flatMap((c) => [c.codigo, claveDelCodigo(c.codigo), c.modelo_id, c.estado, c.obs, c.proveedor, c.comprada_el, c.precio_usd, usuarioId])),
+        .bind(...tanda.flatMap((c) => [c.codigo, claveDelCodigo(c.codigo), c.modelo_id, c.estado, c.obs, c.proveedor, c.comprada_el, c.precio_usd, c.km_previos, usuarioId])),
     );
   }
   // Si la compra trae precio, pasa a ser el último precio de referencia del modelo (el de cada cubierta ya quedó en su fila).
@@ -292,6 +293,7 @@ export interface DatosEditables {
   proveedor: string | null;
   comprada_el: string | null;
   precio_usd: number | null;
+  km_previos: number;
   estado?: "stock_nueva" | "stock_usada";
 }
 
@@ -301,11 +303,11 @@ export async function editarCubierta(db: D1Database, id: number, version: number
     db.prepare("INSERT INTO taller_candado (ok) SELECT CASE WHEN EXISTS (SELECT 1 FROM cubiertas WHERE id = ? AND version = ?) THEN 1 ELSE 0 END").bind(id, version),
     db
       .prepare(
-        `UPDATE cubiertas SET codigo = ?, codigo_clave = ?, modelo_id = ?, obs = ?, proveedor = ?, comprada_el = ?, precio_usd = ?,
+        `UPDATE cubiertas SET codigo = ?, codigo_clave = ?, modelo_id = ?, obs = ?, proveedor = ?, comprada_el = ?, precio_usd = ?, km_previos = ?,
                 estado = COALESCE(?, estado), version = version + 1, updated_at = datetime('now')
           WHERE id = ?`,
       )
-      .bind(d.codigo, claveDelCodigo(d.codigo), d.modelo_id, d.obs, d.proveedor, d.comprada_el, d.precio_usd, d.estado ?? null, id),
+      .bind(d.codigo, claveDelCodigo(d.codigo), d.modelo_id, d.obs, d.proveedor, d.comprada_el, d.precio_usd, d.km_previos, d.estado ?? null, id),
     db.prepare(CANDADO_VACIO),
   ];
   await correr(db, sentencias);
@@ -325,6 +327,57 @@ export async function eliminarCubiertaDeStock(db: D1Database, id: number, versio
     db.prepare(CANDADO_VACIO),
   ];
   await correr(db, sentencias);
+}
+
+/** Corrige un tramo del recorrido (fecha y km). Con la versión de la cubierta que vio el usuario; la cubierta sube de versión. */
+export async function corregirTramo(db: D1Database, cubiertaId: number, version: number, tramoId: number, r: ResultadoDeCorreccion): Promise<void> {
+  const sentencias = [
+    db.prepare("INSERT INTO taller_candado (ok) SELECT CASE WHEN EXISTS (SELECT 1 FROM cubiertas WHERE id = ? AND version = ?) THEN 1 ELSE 0 END").bind(cubiertaId, version),
+    db.prepare("UPDATE cubierta_tramos SET desde = ?, km_desde = ?, hasta = ?, km_hasta = ? WHERE id = ? AND cubierta_id = ?").bind(r.tramo.desde, r.tramo.km_desde, r.tramo.hasta, r.tramo.km_hasta, tramoId, cubiertaId),
+    db
+      .prepare(
+        `UPDATE cubiertas SET fecha_colocacion = COALESCE(?, fecha_colocacion), km_inicial = COALESCE(?, km_inicial), fecha_baja = COALESCE(?, fecha_baja),
+                version = version + 1, updated_at = datetime('now')
+          WHERE id = ?`,
+      )
+      .bind(r.cubierta?.fecha_colocacion ?? null, r.cubierta?.km_inicial ?? null, r.fecha_baja, cubiertaId),
+    db.prepare(CANDADO_VACIO),
+  ];
+  await correr(db, sentencias);
+}
+
+/** Deshace la carga de una cubierta sin más historia que su puesta: la borra, o la devuelve al stock. Con la versión que vio el usuario. */
+export async function deshacerCarga(db: D1Database, cubiertaId: number, version: number, q: DeshacerCarga): Promise<void> {
+  const sentencias = [
+    db.prepare("INSERT INTO taller_candado (ok) SELECT CASE WHEN EXISTS (SELECT 1 FROM cubiertas WHERE id = ? AND version = ?) THEN 1 ELSE 0 END").bind(cubiertaId, version),
+    db.prepare("DELETE FROM cubierta_balanceos WHERE cubierta_id = ?").bind(cubiertaId),
+  ];
+  if (q.que === "borrar") {
+    sentencias.push(db.prepare("DELETE FROM cubierta_tramos WHERE cubierta_id = ?").bind(cubiertaId), db.prepare("DELETE FROM cubiertas WHERE id = ?").bind(cubiertaId));
+  } else {
+    sentencias.push(
+      db.prepare("DELETE FROM cubierta_tramos WHERE id = ? AND cubierta_id = ?").bind(q.tramoAbierto, cubiertaId),
+      db.prepare("UPDATE cubierta_tramos SET hasta = NULL, km_hasta = NULL, motivo = NULL, service_cierra_id = NULL WHERE id = ? AND cubierta_id = ?").bind(q.tramoDeStock, cubiertaId),
+      db
+        .prepare(
+          `UPDATE cubiertas SET estado = 'stock_nueva', truck_id = NULL, posicion = NULL, km_inicial = NULL, fecha_colocacion = NULL,
+                  version = version + 1, updated_at = datetime('now')
+            WHERE id = ?`,
+        )
+        .bind(cubiertaId),
+    );
+  }
+  sentencias.push(db.prepare(CANDADO_VACIO));
+  await correr(db, sentencias);
+}
+
+/** Los tramos de las OTRAS cubiertas que estuvieron en esa posición de ese camión (para que una corrección no se cruce con ellas). */
+export async function tramosDeLaPosicion(db: D1Database, truckId: number, posicion: number, salvoCubierta: number): Promise<{ tramo: { desde: string; hasta: string | null }; codigo: string | null }[]> {
+  const { results } = await db
+    .prepare("SELECT t.desde AS desde, t.hasta AS hasta, c.codigo AS codigo FROM cubierta_tramos t JOIN cubiertas c ON c.id = t.cubierta_id WHERE t.truck_id = ? AND t.posicion = ? AND t.cubierta_id != ?")
+    .bind(truckId, posicion, salvoCubierta)
+    .all<{ desde: string; hasta: string | null; codigo: string | null }>();
+  return (results ?? []).map((r) => ({ tramo: { desde: r.desde, hasta: r.hasta }, codigo: r.codigo }));
 }
 
 export async function registrarBalanceo(db: D1Database, cubiertaId: number, fecha: string, km: number | null): Promise<void> {

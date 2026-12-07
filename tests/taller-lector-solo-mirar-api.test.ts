@@ -44,6 +44,8 @@ const ESCRITURAS: [string, string][] = [
   ["POST", "/taller/cubiertas/:id/balanceos"],
   ["PATCH", "/taller/cubiertas/:id"],
   ["DELETE", "/taller/cubiertas/:id"],
+  ["PATCH", "/taller/cubiertas/:id/tramos/:tramoId"],
+  ["DELETE", "/taller/cubiertas/:id/carga"],
   ["POST", "/taller/mecanicos"],
   ["PATCH", "/taller/mecanicos/:id"],
   ["POST", "/taller/insumos"],
@@ -62,7 +64,8 @@ const concreta = (ruta: string) =>
     .replace(":insumo", String(ids.insumo))
     .replace(":camion", String(ids.camion))
     .replace(":service", String(ids.service))
-    .replace(":id", "1");
+    .replace(":id", "1")
+    .replace(":tramoId", "1");
 
 async function api(method: string, url: string, rol: Rol, json?: unknown) {
   const token = await signToken({ id: ids[rol], name: rol, role: rol, driver_id: null, truck_id: null, email: null } as any, SECRET);

@@ -456,6 +456,7 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
   const [modelo, setModelo] = useState(primerModeloActivo());
   const [codigo, setCodigo] = useState("");
   const [obs, setObs] = useState("");
+  const [kmPrevios, setKmPrevios] = useState("");
   const conPrecio = usePuedeEditarPrecios();
   const [precio, setPrecio] = useState(() => precioDeReferencia(primerModeloActivo()));
   // Precarga el último precio del modelo elegido (se puede cambiar).
@@ -469,6 +470,7 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
     if (vehiculo.id == null) return setError("Este vehículo no está en la base.");
     const precioUsd = precioEscrito(precio);
     if (rem === "manual" && precioUsd === undefined) return setError("El precio tiene que ser un monto en dólares (por ejemplo 300 o 300,50).");
+    if (rem === "manual" && kmPrevios !== "" && !/^\d+$/.test(kmPrevios.trim())) return setError("Los km que ya traía tienen que ser un número entero, cero o más.");
     const que = aReemplazo(rem, remUid, stock, modelo, codigo);
     if (!que || que.tipo === "vacia") return setError("Elegí qué cubierta se pone.");
     setEnviando(true);
@@ -479,7 +481,7 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
         posicion: numero,
         fecha,
         km: kmNumero,
-        ...(que.tipo === "stock" ? { cubierta: que.cubierta } : { nueva: { modelo_id: que.modelo_id, codigo: que.codigo, obs: obs.trim() || undefined, precio_usd: precioUsd ?? null } }),
+        ...(que.tipo === "stock" ? { cubierta: que.cubierta } : { nueva: { modelo_id: que.modelo_id, codigo: que.codigo, obs: obs.trim() || undefined, precio_usd: precioUsd ?? null, km_previos: Number(kmPrevios || 0) } }),
       });
       onCerrar();
     } catch (e) {
@@ -520,6 +522,11 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
                 <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="300" />
               </label>
             )}
+            <label className="block">
+              <span className="label">Km que ya traía (opcional)</span>
+              <input inputMode="numeric" data-km-previos className="input min-h-[44px] tabular-nums" value={kmPrevios} onChange={(e) => setKmPrevios(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" />
+              <span className="mt-1 block text-xs text-ink/55">Si es usada y ya había rodado antes de entrar al sistema.</span>
+            </label>
             <label className="block">
               <span className="label">Observaciones (opcional)</span>
               <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />

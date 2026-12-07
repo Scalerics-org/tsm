@@ -38,6 +38,8 @@ export interface FilaDeCubierta {
   obs: string;
   proveedor: string | null;
   comprada_el: string | null;
+  /** Los km que ya traía al entrar al sistema (una usada): se suman a los de sus tramos. 0 si no se sabe (migración 0066). */
+  km_previos?: number;
   /** Sube en cada cambio: es lo que el usuario "vio" y manda de vuelta para que el servidor note si otro se le adelantó. */
   version: number;
   created_at: string;
@@ -88,8 +90,8 @@ const kmDeTramo = (t: Pick<FilaDeTramo, "km_desde" | "km_hasta">) =>
  * del tramo abierto, que es el odómetro de hoy menos el km al colocarla. Una cubierta que se mueve no vuelve a cero.
  * `odometro` da el odómetro de hoy de un camión (o `undefined` si no se sabe: ese tramo no suma).
  */
-export function kmRecorridosDeCubierta(tramos: FilaDeTramo[], odometro: (truckId: number) => number | undefined): number {
-  let total = 0;
+export function kmRecorridosDeCubierta(tramos: FilaDeTramo[], odometro: (truckId: number) => number | undefined, kmPrevios = 0): number {
+  let total = Math.max(0, Math.round(kmPrevios || 0));
   for (const t of tramos) {
     if (t.truck_id == null) continue;
     if (t.hasta != null) {
@@ -112,7 +114,7 @@ export function conRecorrido(
   const propios = tramos
     .filter((t) => t.cubierta_id === fila.id)
     .sort((a, b) => a.desde.localeCompare(b.desde) || a.id - b.id);
-  const km = kmRecorridosDeCubierta(propios, odometro);
+  const km = kmRecorridosDeCubierta(propios, odometro, fila.km_previos ?? 0);
   return {
     ...fila,
     tramos: propios,

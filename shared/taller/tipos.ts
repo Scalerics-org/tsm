@@ -67,6 +67,8 @@ export interface Cubierta {
   fecha: string;
   /** El odómetro del vehículo cuando se la colocó. */
   kmInicial: number;
+  /** Los km que ya traía al entrar al sistema (una usada): se suman a los del recorrido. */
+  kmPrevios?: number;
   obs: string;
   anteriores: PuestaAnterior[];
 }
@@ -167,7 +169,7 @@ export const kmEnTramos = (historial?: Tramo[]) =>
  * Los km que lleva una cubierta: los de este tramo (el tacógrafo de hoy menos los km al colocarla) más los de los tramos
  * anteriores en otros vehículos o posiciones. Una cubierta que se mueve no vuelve a cero: el desgaste la sigue.
  */
-export const kmRecorridos = (v: Vehiculo, c: Cubierta) => Math.max(0, v.km - c.kmInicial) + kmEnTramos(c.historial);
+export const kmRecorridos = (v: Vehiculo, c: Cubierta) => Math.max(0, v.km - c.kmInicial) + kmEnTramos(c.historial) + (c.kmPrevios ?? 0);
 export const porcentajeDeVida = (km: number) => km / VIDA_UTIL_KM;
 /** El % de uso (km recorridos sobre la vida útil), entero. Es EL número: el dibujo, la lista y el panel lo usan. */
 export const pctDeUso = (km: number) => Math.round(porcentajeDeVida(km) * 100);
@@ -295,6 +297,8 @@ export interface CubiertaEnStock {
   proveedor?: string;
   /** Lo que costó, en dólares (opcional). */
   precioUsd?: number;
+  /** Los km que ya traía al entrar al sistema (una usada). */
+  kmPrevios?: number;
   /** Dónde estuvo antes. */
   historial?: Tramo[];
   /** Los balanceos que se le hicieron. */

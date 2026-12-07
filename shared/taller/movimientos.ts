@@ -58,6 +58,8 @@ export interface CubiertaBaja {
   km: number;
   /** Lo que costó, en dólares (opcional): con el recorrido sale el costo por km al darse de baja. */
   precioUsd?: number;
+  /** Los km que ya traía al entrar al sistema. */
+  kmPrevios?: number;
   motivo: string;
   obs: string;
   historial: Tramo[];
@@ -314,9 +316,13 @@ export interface RecorridoDeCubierta {
 const enService = (service?: string) => (service ? ` · en el service ${service}` : "");
 
 /** Arma el recorrido: los tramos cerrados, en orden, y el tramo de hoy. El total es la suma de los tramos. */
-export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual, fmt: (dia: string) => string, balanceos: Balanceo[] = []): RecorridoDeCubierta {
+export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual, fmt: (dia: string) => string, balanceos: Balanceo[] = [], kmPrevios = 0): RecorridoDeCubierta {
   const lineas: LineaDeRecorrido[] = [];
   let totalKm = 0;
+  if (kmPrevios > 0) {
+    totalKm += kmPrevios;
+    lineas.push({ donde: "Km que ya traía", cuando: "antes de entrar al sistema", km: kmPrevios });
+  }
   for (const t of historial) {
     if (t.tipo === "vehiculo") {
       const km = Math.max(0, Math.round(t.kmHasta - t.kmDesde));
