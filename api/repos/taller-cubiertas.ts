@@ -102,7 +102,7 @@ export interface FiltroDeCubiertas {
 
 /** Las cubiertas con su recorrido, sus km y su color. */
 export async function listarCubiertas(db: D1Database, filtro: FiltroDeCubiertas = {}): Promise<CubiertaConRecorrido[]> {
-  const [filas, flotaCruda, enganches] = await Promise.all([todasLasFilas(db), camiones(db), listarEnganches(db)]);
+  const [filas, flotaCruda, enganches, aRevisar] = await Promise.all([todasLasFilas(db), camiones(db), listarEnganches(db), tramosARevisar(db)]);
   const flota = conKmDeEquipo(flotaCruda, enganches);
   const odometros = new Map(flota.map((t) => [t.id, t.odometer_km ?? 0]));
   const queda = (c: FilaDeCubierta) =>
@@ -113,7 +113,17 @@ export async function listarCubiertas(db: D1Database, filtro: FiltroDeCubiertas 
       (filtro.grupo === "stock" ? c.estado === "stock_nueva" || c.estado === "stock_usada" : c.estado === filtro.grupo));
   const clases = new Map(flota.map((t) => [t.id, posiciones(disposicionDeCamion(t))]));
   const claseDe = (truckId: number, posicion: number): ClaseDeEje => clases.get(truckId)?.find((p) => p.numero === posicion)?.clase ?? "resto";
-  return filas.cubiertas.filter(queda).map((c) => conRecorrido(c, filas.tramos, filas.balanceos, (id) => odometros.get(id), claseDe));
+  return filas.cubiertas.filter(queda).map((c) => {
+    const una = conRecorrido(c, filas.tramos, filas.balanceos, (id) => odometros.get(id), claseDe);
+    const marcado = una.tramos.map((t) => aRevisar.get(t.id)).find((x) => x != null);
+    return marcado ? { ...una, revisar_km: marcado } : una;
+  });
+}
+
+/** Los tramos que el script de la carga inicial de equipos dejó para revisar (tabla `tramos_a_revisar`), por id de tramo. */
+async function tramosARevisar(db: D1Database): Promise<Map<number, { tramo_id: number; km_sugerido: number | null; motivo: string }>> {
+  const { results } = await db.prepare("SELECT tramo_id, km_sugerido, motivo FROM tramos_a_revisar").all<{ tramo_id: number; km_sugerido: number | null; motivo: string }>();
+  return new Map((results ?? []).map((r) => [r.tramo_id, r]));
 }
 
 /** Lo que el planificador necesita saber: todas las cubiertas y los camiones con su odómetro. */
@@ -341,6 +351,8 @@ export async function corregirTramo(db: D1Database, cubiertaId: number, version:
   const sentencias = [
     db.prepare("INSERT INTO taller_candado (ok) SELECT CASE WHEN EXISTS (SELECT 1 FROM cubiertas WHERE id = ? AND version = ?) THEN 1 ELSE 0 END").bind(cubiertaId, version),
     db.prepare("UPDATE cubierta_tramos SET desde = ?, km_desde = ?, hasta = ?, km_hasta = ? WHERE id = ? AND cubierta_id = ?").bind(r.tramo.desde, r.tramo.km_desde, r.tramo.hasta, r.tramo.km_hasta, tramoId, cubiertaId),
+    // Corregido a mano: ya no hace falta el aviso "revisar km" de ese tramo.
+    db.prepare("DELETE FROM tramos_a_revisar WHERE tramo_id = ?").bind(tramoId),
     db
       .prepare(
         `UPDATE cubiertas SET fecha_colocacion = COALESCE(?, fecha_colocacion), km_inicial = COALESCE(?, km_inicial), fecha_baja = COALESCE(?, fecha_baja),

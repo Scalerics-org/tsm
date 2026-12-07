@@ -7,6 +7,7 @@ import { MOTIVOS_DE_BAJA, TEXTO_DE_BAJA, type MotivoDeBaja } from "@shared/talle
 import type { AccionDePosicion } from "@shared/taller/service-cubiertas";
 import { cubiertasPorPosicion, type Vehiculo } from "@shared/taller/tipos";
 import { Dialogo } from "./Dialogo";
+import { SinTractor, useKmDeCarga } from "./EquipoDelVehiculo";
 import { Campo, Errores } from "./CamposDeStock";
 import { COLOR_ESTADO } from "./VistaSuperior";
 import { MODELOS } from "./base";
@@ -34,6 +35,7 @@ function Boton({ activo, onClick, children, ...resto }: { activo: boolean; onCli
 type Origen = "nuevas" | "stock";
 
 export function VariasALaVez({ vehiculo, modo, onCerrar }: { vehiculo: Vehiculo; modo: ModoDeVarias; onCerrar: () => void }) {
+  const kmDeCarga = useKmDeCarga(vehiculo);
   const estado = useCubiertas();
   const v = conLasCubiertasDeLaBase(vehiculo, estado);
   const lista = useMemo(() => cubiertasPorPosicion(v), [v]);
@@ -53,7 +55,7 @@ export function VariasALaVez({ vehiculo, modo, onCerrar }: { vehiculo: Vehiculo;
   const [codigos, setCodigos] = useState<Record<number, string>>({});
   const [delStock, setDelStock] = useState<Record<number, string>>({});
   const [fecha, setFecha] = useState(hoyEnUruguay());
-  const [km, setKm] = useState(String(vehiculo.km));
+  const [km, setKm] = useState(String(kmDeCarga.sugerido));
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
 
@@ -312,10 +314,13 @@ export function VariasALaVez({ vehiculo, modo, onCerrar }: { vehiculo: Vehiculo;
 
         {!esService && (
           <section aria-label="Fecha y km" className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2 empty:hidden">
+              <SinTractor vehiculo={vehiculo} />
+            </div>
             <Campo titulo="Fecha">
               <input type="date" className="input min-h-[48px]" value={fecha} onChange={(e) => setFecha(e.target.value)} />
             </Campo>
-            <Campo titulo={`Km de ${vehiculo.patente}`}>
+            <Campo titulo={kmDeCarga.titulo}>
               <input inputMode="decimal" className="input min-h-[48px] tabular-nums" value={km} onChange={(e) => setKm(e.target.value.replace(/[^\d.,]/g, ""))} />
             </Campo>
           </section>

@@ -17,6 +17,7 @@ import { VistaSuperior } from "./VistaSuperior";
 import { cubiertasPorPosicion, fmtKm, type PosicionConCubierta, type Vehiculo } from "@shared/taller/tipos";
 import { posiciones } from "@shared/taller/disposicion";
 import type { CubiertaEnStock } from "@shared/taller/tipos";
+import { SinTractor, useKmDeCarga } from "./EquipoDelVehiculo";
 
 /** Todo lo de "Sacar o mover esta cubierta": una sola pantalla que va mostrando lo que falta decidir. */
 
@@ -177,6 +178,7 @@ const reemplazoValido = (rem: "vacia" | "stock" | "manual", uid: string | null) 
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 
 export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehiculo: Vehiculo; item: PosicionConCubierta; onCerrar: () => void }) {
+  const kmDeCarga = useKmDeCarga(vehiculo);
   // La cubierta como estaba al abrir: después de confirmar la posición puede cambiar, y el aviso tiene que seguir hablando de ésta.
   const [item] = useState(itemActual);
   const flota = useFlotaConLoCargado(useFlota().flota);
@@ -186,7 +188,7 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
 
   const [op, setOp] = useState<Op | null>(null);
   const [fecha, setFecha] = useState(hoyEnUruguay());
-  const [km, setKm] = useState(String(vehiculo.km));
+  const [km, setKm] = useState(String(kmDeCarga.sugerido));
   const [obs, setObs] = useState("");
   const [busca, setBusca] = useState("");
   const [destPat, setDestPat] = useState<string | null>(null);
@@ -304,16 +306,17 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
 
         {op && (
           <Paso n={paso++} titulo="Cuándo y a cuántos km">
+            <SinTractor vehiculo={vehiculo} />
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="label">Fecha</span>
                 <input type="date" className="input min-h-[44px]" value={fecha} onChange={(e) => setFecha(e.target.value)} />
               </label>
               <label className="block">
-                <span className="label">Km de {vehiculo.patente}</span>
+                <span className="label">{kmDeCarga.titulo}</span>
                 <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={km} onChange={(e) => setKm(e.target.value.replace(/[^\d.,]/g, ""))} />
                 <span className="mt-1 block text-xs text-ink/55">
-                  Poné el km real del trabajo; el sugerido es el último que tiene el sistema ({vehiculo.km.toLocaleString("es-UY")}, lectura del {fmtDate(vehiculo.lectura)}). El tacógrafo puede estar corrido hasta 1.000 km.
+                  Poné el km real del trabajo; el sugerido es el último que tiene el sistema ({kmDeCarga.sugerido.toLocaleString("es-UY")}, lectura del {fmtDate(vehiculo.lectura)}). El tacógrafo puede estar corrido hasta 1.000 km.
                 </span>
               </label>
               <label className="block sm:col-span-2">
@@ -447,9 +450,10 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
  * camión ya tiene puesto: con o sin código, el modelo, la fecha y los km aproximados de cuando se la colocó).
  */
 export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo: Vehiculo; numero: number; nombre: string; onCerrar: () => void }) {
+  const kmDeCarga = useKmDeCarga(vehiculo);
   const stock = useStock();
   const [fecha, setFecha] = useState(hoyEnUruguay());
-  const [km, setKm] = useState(String(vehiculo.km));
+  const [km, setKm] = useState(String(kmDeCarga.sugerido));
   // Con el stock vacío (la carga inicial) se arranca por la que se carga a mano.
   const [rem, setRem] = useState<"vacia" | "stock" | "manual">(stock.length > 0 ? "stock" : "manual");
   const [remUid, setRemUid] = useState<string | null>(null);
@@ -497,18 +501,19 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
         <p className="text-sm text-ink/60">
           {vehiculo.patente} · {nombre}
         </p>
+        <SinTractor vehiculo={vehiculo} />
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className="label">{rem === "manual" ? "Fecha en que se la colocó" : "Fecha"}</span>
             <input type="date" className="input min-h-[44px]" value={fecha} onChange={(e) => setFecha(e.target.value)} />
           </label>
           <label className="block">
-            <span className="label">{rem === "manual" ? `Km de ${vehiculo.patente} cuando se la colocó` : `Km de ${vehiculo.patente}`}</span>
+            <span className="label">{rem === "manual" ? `${kmDeCarga.titulo} cuando se la colocó` : kmDeCarga.titulo}</span>
             <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={km} onChange={(e) => setKm(e.target.value.replace(/[^\d.,]/g, ""))} />
             {rem === "manual" && (
               <span className="mt-1 block text-xs text-ink/55">
                 Si ya estaba puesta, poné la fecha y los km aproximados de cuando se la colocó: de ahí salen los km que lleva. Tacógrafo de hoy:{" "}
-                {vehiculo.km.toLocaleString("es-UY")}.
+                {kmDeCarga.sugerido.toLocaleString("es-UY")}.
               </span>
             )}
           </label>

@@ -90,6 +90,8 @@ export interface CubiertaConRecorrido extends FilaDeCubierta {
   color: Estado;
   /** La clase del eje donde está (o donde estuvo por última vez); `null` si nunca estuvo en un vehículo. */
   clase: ClaseDeEje | null;
+  /** Si el km de alguno de sus tramos quedó para que Raúl lo revise (carga inicial de equipos): el tramo, el km que se sugiere y por qué. */
+  revisar_km?: { tramo_id: number; km_sugerido: number | null; motivo: string } | null;
 }
 
 const kmDeTramo = (t: Pick<FilaDeTramo, "km_desde" | "km_hasta">) =>

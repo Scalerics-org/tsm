@@ -747,3 +747,32 @@ después y los de la oficina no lo ven».
   un test recorre todas las rutas del Taller para que una ruta nueva no se abra sola). Pantalla: «Taller» en su menú y, adentro, ningún
   botón ni formulario que escriba (nuevo service, mover, poner o sacar una cubierta, compras, editar cubiertas y modelos, insumos de un
   camión, matrículas de un modelo, mecánicos, pasar la maqueta al sistema). Lo que ya veía fuera del Taller no cambió.
+
+## Equipos: los remolques usan el tacógrafo de su tractor (migración 0067, 7/12/2026)
+
+Pedido de Raúl del 5/12: los semirremolques y acoplados no tienen tacógrafo propio (`odometer_km` 0); los km de sus cubiertas son los del
+tractor que los lleva. Un remolque cambia de tractor, y sus cubiertas tienen que seguir sumando sin cortarse.
+
+- *El «km de equipo».* Cada remolque tiene un contador de km que no se corta al cambiar de tractor. El primer enganche arranca con
+  `km_equipo_desde = km_tractor_desde` (así lo que ya se cargó con el km del tractor queda bien). Mientras está enganchado avanza lo que
+  avanza el tacógrafo del tractor: `km_equipo_desde + max(0, odómetro_de_hoy − km_tractor_desde)`; nunca resta si el odómetro se corrige
+  para abajo (el odómetro no es monótono). Al cerrarse el enganche queda fijo (`km_tractor_hasta`), y el siguiente arranca donde quedó. Sin
+  enganche abierto no avanza. Los km de los tramos de las cubiertas de un remolque están en unidades de este contador. Todo esto está en
+  `shared/taller/equipos.ts` (funciones puras) y es lo ÚNICO que cambia: el «odómetro de hoy» de un remolque pasa de `odometer_km` al
+  contador (`conKmDeEquipo`, `api/repos/enganches.ts`); poner, mover, sacar, varias a la vez, balancear y los services siguen igual.
+- *Raúl escribe el km del TRACTOR* («km de GTP 4383») y el servidor lo pasa al contador con el enganche que cubría esa fecha. Si ese día
+  el remolque no tenía tractor, 400 con mensaje claro: sin tractor no hay de dónde sacar los km (la pantalla lo avisa y manda a enganchar).
+  Corregir un tramo ya cargado (`PATCH …/tramos/:id`) sigue en unidades del contador.
+- *Cambiar de equipo* es UNA escritura con candado (`taller_candado`): cierra el enganche abierto del remolque (con el km del tractor que se
+  suelta), cierra el del tractor nuevo si llevaba otro remolque (ese queda sin tractor, y lo avisa) y abre el nuevo; si lo que se vio
+  cambió, 409. Pide dos km (el del tractor viejo y el del nuevo), precargados con el último tacógrafo conocido de cada uno en esa fecha
+  (surtidas y lecturas); Raúl solo confirma. Hay a lo sumo un enganche abierto por remolque y por tractor (índices únicos parciales).
+  Aplica igual a los acoplados (sorras) y a un rígido que lleva un acoplado.
+- *Permisos:* escriben administrador, encargado y mecánico; el lector mira. Sin precios. Rutas: `GET /api/taller/equipos`,
+  `GET /api/taller/equipos/odometro/:id?fecha=`, `POST /api/taller/equipos/enganchar` y `/desenganchar`.
+- *Carga inicial* (`scripts/equipos-carga-inicial.sql`, a mano, nunca como migración): `desde` es la fecha de la cubierta más vieja del
+  remolque y `km_tractor_desde` el tacógrafo REAL del tractor ese día (lecturas y surtidas), NO el `km_inicial` de la cubierta: algunas se
+  cargaron con km 0 (GBA 5708: TSM 82 y 83) y el contador arrancaría en cero. Las cubiertas con km 0, mayor al odómetro de hoy del tractor o
+  a más de 5.000 km del tacógrafo de su fecha NO se tocan: van a `tramos_a_revisar` (la pantalla muestra «Revisar km» hasta que se corrige
+  el tramo) y salen en una lista para pasarle a Raúl.
+- *Queda afuera:* corregir enganches viejos (tarea aparte), y el GBA 8469 hasta que Raúl diga si es del GTP 4413 o del GTP 4267.

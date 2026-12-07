@@ -4,6 +4,7 @@ import { MODELOS } from "./datos";
 import type { Disposicion } from "@shared/taller/disposicion";
 import { PanelCubierta, type VistaDeRueda } from "./PanelCubierta";
 import { VariasALaVez } from "./VariasALaVez";
+import { EquipoDelVehiculo } from "./EquipoDelVehiculo";
 import { usePuedeCargarTaller } from "../../lib/auth";
 import { COLOR_ESTADO, VistaSuperior } from "./VistaSuperior";
 import { cubiertasPorPosicion, fmtKm, pctDeUso, type Estado, type Vehiculo } from "@shared/taller/tipos";
@@ -76,6 +77,7 @@ function CubiertasDe({ vehiculo, disposicion }: { vehiculo: Vehiculo; disposicio
     >
       {variasAbierto && <VariasALaVez vehiculo={vehiculo} modo={{ tipo: "taller" }} onCerrar={() => setVariasAbierto(false)} />}
       <div className="space-y-4">
+        <EquipoDelVehiculo vehiculo={vehiculo} />
         <div className="papel-de-plano panel -mx-5 border-x-0 px-0 pb-4 pt-5 sm:mx-0 sm:border-x sm:px-6">
           <span className="kicker block px-4 pb-3 sm:px-2">
             {disposicion.nombre} · vista desde arriba

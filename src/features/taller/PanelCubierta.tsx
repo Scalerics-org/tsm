@@ -14,6 +14,7 @@ import { ListaDeRecorrido, recorridoEnVehiculo } from "./RecorridoDeCubierta";
 import { COLOR_ESTADO } from "./VistaSuperior";
 import { ESTADO_TEXTO, fmtKm, kmEnTramos, pctDeUso, type PosicionConCubierta, type Vehiculo } from "@shared/taller/tipos";
 import { LIMITES_DE_VIDA_KM, NOMBRE_DE_CLASE } from "@shared/taller/vida-util";
+import { useCubiertas } from "./cubiertas-api";
 
 /** La ficha de una cubierta: en el escritorio queda al lado del dibujo; en el celular sube desde abajo. */
 export type VistaDeRueda = "cubierta" | "frenos";
@@ -177,6 +178,7 @@ export function PanelCubierta({
               </p>
             )}
 
+            <AvisoRevisarKm cubiertaId={cubierta.id} />
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <Dato titulo="Código" valor={cubierta.codigo || "Sin código"} grande={!!cubierta.codigo} suave={!cubierta.codigo} sub={cubierta.codigo ? undefined : "Es opcional: se carga igual"} />
               <Dato titulo="Modelo" valor={modelo.nombre} sub={modelo.medida} />
@@ -310,5 +312,17 @@ function Historia({
         {fechas} · {detalle}
       </div>
     </li>
+  );
+}
+
+/** "Revisar km": la carga inicial de equipos dejó el km de entrada de esta cubierta para que Raúl lo confirme (se corrige con «Corregir esta cubierta»). */
+function AvisoRevisarKm({ cubiertaId }: { cubiertaId?: number }) {
+  const { cubiertas } = useCubiertas();
+  const marca = cubiertaId == null ? null : (cubiertas.find((c) => c.id === cubiertaId)?.revisar_km ?? null);
+  if (!marca) return null;
+  return (
+    <p data-revisar-km role="status" className="border-l-4 border-l-st-amberDot bg-st-amberBg px-3 py-2 text-sm text-st-amberTx">
+      <b>Revisar km:</b> {marca.motivo}.{marca.km_sugerido != null ? ` El tacógrafo del tractor ese día marcaba ${marca.km_sugerido.toLocaleString("es-UY")}.` : ""} Corregilo con «Corregir esta cubierta».
+    </p>
   );
 }

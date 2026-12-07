@@ -5,6 +5,7 @@ import { Spinner } from "../../components/ui";
 import { VEHICULOS } from "./datos";
 import { recargarCubiertas, registrarPatentes, useCubiertas } from "./cubiertas-api";
 import { recargarServices } from "./services-api";
+import { recargarEquipos, useEquipos } from "./equipos-api";
 import { vehiculoDeCamion } from "./flota-real";
 import type { Vehiculo } from "@shared/taller/tipos";
 
@@ -30,11 +31,15 @@ export function useFlota(): EstadoDeLaFlota {
   return e;
 }
 
+/** La flota si hay proveedor; `null` fuera de él (pantallas sueltas, pruebas de render). */
+export const useFlotaSiHay = (): EstadoDeLaFlota | null => useContext(Contexto);
+
 export function FlotaProvider({ children }: { children: ReactNode }) {
   const [camiones, setCamiones] = useState<Truck[] | null>(null);
   const [choferes, setChoferes] = useState<Driver[]>([]);
   const [error, setError] = useState("");
   const [intento, setIntento] = useState(0);
+  const equipos = useEquipos();
   const reintentar = useCallback(() => setIntento((n) => n + 1), []);
 
   useEffect(() => {
@@ -45,6 +50,7 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
     // Las cubiertas viven en la base: se traen junto con la flota (y se vuelven a traer al reintentar).
     void recargarCubiertas();
     void recargarServices();
+    void recargarEquipos();
     api
       .get<Truck[]>("/trucks")
       .then((t) => vigente && setCamiones(t))
@@ -62,14 +68,18 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
   const estado = useMemo<EstadoDeLaFlota | null>(() => {
     if (!camiones) return null;
     const asignado = new Map(choferes.filter((d) => d.default_truck_id != null).map((d) => [d.default_truck_id as number, d.name]));
-    const reales = camiones.map((c) => vehiculoDeCamion(c, asignado.get(c.id) ?? ""));
+    // Un remolque no tiene tacógrafo: su "km" es el contador de equipo (el del tractor que lo lleva).
+    const reales = camiones.map((c) => {
+      const v = vehiculoDeCamion(c, asignado.get(c.id) ?? "");
+      return v.tipo === "semirremolque" || v.tipo === "acoplado" ? { ...v, km: equipos.km_equipo_hoy[c.id] ?? 0 } : v;
+    });
     const montacargas = VEHICULOS.filter((v) => v.tipo === "montacargas");
     return {
       flota: [...reales, ...montacargas],
       choferes: choferes.filter((d) => d.status === "activo").map((d) => d.name),
       choferesConId: choferes.filter((d) => d.status === "activo").map((d) => ({ id: d.id, name: d.name })),
     };
-  }, [camiones, choferes]);
+  }, [camiones, choferes, equipos]);
 
   if (error)
     return (

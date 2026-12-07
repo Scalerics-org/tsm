@@ -8,6 +8,8 @@ import { fmtDate } from "../../lib/format";
 import { enLaDireccion } from "./datos";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { useFlota } from "./FlotaReal";
+import { engancheDelRemolque, engancheDelTractor, useEquipos } from "./equipos-api";
+import { esRemolque } from "./EquipoDelVehiculo";
 import { UMBRAL_AMBAR_SERVICE_KM, UMBRAL_ROJO_SERVICE_KM } from "@shared/taller/disposicion";
 import { useFlotaConLoCargado } from "./servicio";
 import { CodigoPill } from "./TabServices";
@@ -24,10 +26,20 @@ export function FlotaPage() {
   const esMecanico = useAuth().user?.role === ROLES.MECANICO;
   const busqueda = params.get("q") ?? "";
   const flota = useFlotaConLoCargado(useFlota().flota);
+  const equipos = useEquipos();
+  // La matrícula del otro lado del equipo ("GTP 4383" para un remolque, "GBA 8757" para un tractor), si la hay.
+  const parejaDe = (v: (typeof flota)[number]) => {
+    if (v.id == null) return undefined;
+    const e = esRemolque(v) ? engancheDelRemolque(equipos, v.id) : engancheDelTractor(equipos, v.id);
+    return e ? flota.find((x) => x.id === (esRemolque(v) ? e.tractor_id : e.remolque_id)) : undefined;
+  };
   const todas = flota.map((v) => {
     const items = cubiertasPorPosicion(v);
+    const pareja = parejaDe(v);
     return {
       v,
+      pareja,
+      equipo: pareja ? (esRemolque(v) ? `${pareja.patente} + ${v.patente}` : `${v.patente} + ${pareja.patente}`) : null,
       ultimo: ultimoService(v),
       prox: v.services.length ? proximoService(v, hoyEnUruguay()) : null,
       rojas: items.filter((i) => i.estado === "rojo").length,
@@ -36,7 +48,7 @@ export function FlotaPage() {
   });
   const urgentes = todas.filter((f) => f.rojas > 0 || (f.prox && f.prox.estado !== "verde")).length;
   const buscado = comparable(busqueda);
-  const filas = buscado ? todas.filter((f) => comparable(f.v.patente).includes(buscado)) : todas;
+  const filas = buscado ? todas.filter((f) => comparable(f.v.patente).includes(buscado) || (f.pareja != null && comparable(f.pareja.patente).includes(buscado))) : todas;
   const buscar = (texto: string) => setParams(texto ? { q: texto } : {}, { replace: true });
 
   return (
@@ -106,12 +118,17 @@ export function FlotaPage() {
             </tr>
           </thead>
           <tbody>
-            {filas.map(({ v, ultimo, prox, rojas, ambar }) => (
+            {filas.map(({ v, ultimo, prox, rojas, ambar, equipo }) => (
               <tr key={v.patente} className="border-t border-ink/10 hover:bg-brand-100/60">
                 <td className="px-4 py-3">
                   <Link to={`/panel/taller/${enLaDireccion(v.patente)}`} className="block min-h-[44px] content-center">
                     <span className="font-cond text-lg font-semibold text-ink">{v.patente}</span>
                     <span className="block text-xs text-ink/55">{v.descripcion}</span>
+                    {equipo && (
+                      <span data-equipo-de-la-fila className="block text-xs font-semibold text-ink/70">
+                        Equipo {equipo}
+                      </span>
+                    )}
                   </Link>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 font-cond text-lg font-semibold tabular-nums">
@@ -138,7 +155,7 @@ export function FlotaPage() {
       </div>
 
       <ul className="space-y-3 md:hidden">
-        {filas.map(({ v, ultimo, prox, rojas, ambar }) => (
+        {filas.map(({ v, ultimo, prox, rojas, ambar, equipo }) => (
           <li key={v.patente}>
             <Link to={`/panel/taller/${enLaDireccion(v.patente)}`} className="panel block px-4 py-3 active:bg-brand-100">
               <Corners />
@@ -146,6 +163,11 @@ export function FlotaPage() {
                 <div>
                   <div className="font-cond text-xl font-semibold">{v.patente}</div>
                   <div className="text-xs text-ink/55">{v.descripcion}</div>
+                  {equipo && (
+                    <div data-equipo-de-la-fila className="text-xs font-semibold text-ink/70">
+                      Equipo {equipo}
+                    </div>
+                  )}
                 </div>
                 <div className="text-right font-cond text-xl font-semibold tabular-nums">{fmtUso(v, v.km)}</div>
               </div>
