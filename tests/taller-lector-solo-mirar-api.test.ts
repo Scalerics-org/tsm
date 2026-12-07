@@ -37,6 +37,7 @@ const ESCRITURAS: [string, string][] = [
   ["PATCH", "/taller/modelos/:id"],
   ["POST", "/taller/cubiertas/compras"],
   ["POST", "/taller/cubiertas/poner"],
+  ["POST", "/taller/cubiertas/varias"],
   ["POST", "/taller/cubiertas/mover"],
   ["POST", "/taller/cubiertas/sacar"],
   ["POST", "/taller/cubiertas/baja"],

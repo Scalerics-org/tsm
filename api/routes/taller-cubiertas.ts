@@ -23,6 +23,7 @@ import {
   type ReemplazoDeMovimiento,
   type Visto,
 } from "../../shared/taller/cubiertas-plan";
+import { planearVarias } from "../../shared/taller/varias";
 
 /**
  * Las cubiertas del Taller. Las mueven el administrador, el encargado y el mecánico; el lector las ve (con precios) pero no escribe (decisión del 4/12).
@@ -246,6 +247,42 @@ async function movimiento(c: Ctx, destinoFijo?: (b: Record<string, any>) => Dest
     return respuestaDeError(c, e);
   }
 }
+
+// POST /api/taller/cubiertas/varias — sacar varias de un vehículo y poner otras en las posiciones elegidas, todo en UN batch con candado.
+taller.post("/cubiertas/varias", requireRole(...PUEDEN), async (c) => {
+  const b = await cuerpo(c);
+  if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  try {
+    const { estado } = await repo.estadoParaPlanear(c.env.DB);
+    const truck_id = numero(b.truck_id);
+    if (truck_id == null) throw new ErrorDePlan(400, "Falta decir el vehículo.");
+    let sacar: Parameters<typeof planearVarias>[1]["sacar"];
+    if (b.sacar != null) {
+      const lista = Array.isArray(b.sacar.cubiertas) ? b.sacar.cubiertas.map(visto) : [];
+      if (lista.length === 0 || lista.some((x: Visto | undefined) => !x)) throw new ErrorDePlan(400, "Falta la versión de alguna de las cubiertas que se sacan.");
+      const d = destinoDe(b.sacar.destino);
+      if (d.tipo !== "stock" && d.tipo !== "baja") throw new ErrorDePlan(400, "Las cubiertas se sacan al stock o se dan de baja.");
+      sacar = { cubiertas: lista as Visto[], destino: d };
+    }
+    const codigosNuevos: string[] = [];
+    const poner = Array.isArray(b.poner)
+      ? b.poner.map((p: any) => {
+          const nueva = p?.nueva && typeof p.nueva === "object" ? { modelo_id: numero(p.nueva.modelo_id) as number, codigo: p.nueva.codigo, obs: p.nueva.obs, precio_usd: puedeEditarPrecios(rolDe(c)) ? p.nueva.precio_usd : null, km_previos: p.nueva.km_previos } : undefined;
+          const normal = typeof nueva?.codigo === "string" ? normalizarCodigo(nueva.codigo) : null;
+          if (normal) codigosNuevos.push(normal);
+          return { posicion: numero(p?.posicion) as number, cubierta: visto(p?.cubierta), nueva };
+        })
+      : undefined;
+    if (codigosNuevos.length > 0) {
+      const [ocupado] = await repo.codigosQueYaExisten(c.env.DB, codigosNuevos);
+      if (ocupado) throw new ErrorDePlan(409, `Ya hay una cubierta con el código ${ocupado}.`);
+    }
+    const plan = planearVarias(estado, { truck_id, fecha: b.fecha, km: kmDe(b, estado, undefined, truck_id), obs: typeof b.obs === "string" ? b.obs : "", sacar, poner });
+    return await ejecutar(c, plan);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
 
 // POST /api/taller/cubiertas/mover — a otra posición del mismo camión o de otro (con intercambio, stock o baja si está ocupada).
 taller.post("/cubiertas/mover", requireRole(...PUEDEN), (c) => movimiento(c));

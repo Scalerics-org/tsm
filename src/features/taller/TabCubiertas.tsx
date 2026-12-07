@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { MODELOS } from "./datos";
 import type { Disposicion } from "@shared/taller/disposicion";
 import { PanelCubierta, type VistaDeRueda } from "./PanelCubierta";
+import { VariasALaVez } from "./VariasALaVez";
+import { usePuedeCargarTaller } from "../../lib/auth";
 import { COLOR_ESTADO, VistaSuperior } from "./VistaSuperior";
 import { cubiertasPorPosicion, fmtKm, pctDeUso, type Estado, type Vehiculo } from "@shared/taller/tipos";
 import { LIMITES_DE_VIDA_KM, NOMBRE_DE_CLASE } from "@shared/taller/vida-util";
@@ -24,6 +26,8 @@ export function TabCubiertas({ vehiculo }: { vehiculo: Vehiculo }) {
 function CubiertasDe({ vehiculo, disposicion }: { vehiculo: Vehiculo; disposicion: Disposicion }) {
   const [params, setParams] = useSearchParams();
   const [modeloResaltado, setModeloResaltado] = useState<string | null>(null);
+  const [variasAbierto, setVariasAbierto] = useState(false);
+  const puedeCargar = usePuedeCargarTaller();
   const items = useMemo(() => cubiertasPorPosicion(vehiculo), [vehiculo]);
 
   const pedida = Number(params.get("cubierta"));
@@ -70,12 +74,20 @@ function CubiertasDe({ vehiculo, disposicion }: { vehiculo: Vehiculo; disposicio
         elegida ? (vista === "frenos" ? "pb-[12vh] md:pb-0" : "pb-[48vh] md:pb-0") : ""
       }`}
     >
+      {variasAbierto && <VariasALaVez vehiculo={vehiculo} modo={{ tipo: "taller" }} onCerrar={() => setVariasAbierto(false)} />}
       <div className="space-y-4">
         <div className="papel-de-plano panel -mx-5 border-x-0 px-0 pb-4 pt-5 sm:mx-0 sm:border-x sm:px-6">
           <span className="kicker block px-4 pb-3 sm:px-2">
             {disposicion.nombre} · vista desde arriba
           </span>
           {disposicion.aConfirmar && <p className="px-4 pb-2 text-xs text-st-amberTx sm:px-2">{disposicion.aConfirmar}</p>}
+          {puedeCargar && vehiculo.id != null && (
+            <div className="px-4 pb-3 sm:px-2">
+              <button type="button" data-abrir-varias onClick={() => setVariasAbierto(true)} className="btn btn-secondary min-h-[48px] w-full sm:w-auto">
+                Varias a la vez
+              </button>
+            </div>
+          )}
           <VistaSuperior
             disposicion={disposicion}
             posiciones={items}

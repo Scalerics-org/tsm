@@ -4,6 +4,7 @@ import { Corners } from "../../components/ui";
 import { MODELOS } from "./base";
 import { conLasCubiertasDeLaBase, precioDeReferencia, stockDePantalla, useCubiertas, useModelosActivos, vistoDe, type Visto } from "./cubiertas-api";
 import { VistaSuperior } from "./VistaSuperior";
+import { VariasALaVez } from "./VariasALaVez";
 import { MOTIVOS_DE_BAJA, TEXTO_DE_BAJA, type MotivoDeBaja } from "@shared/taller/movimientos";
 import { posiciones as posicionesDe } from "@shared/taller/disposicion";
 import { conTodasRevisadas, posicionesDelanteras, type AccionDePosicion } from "@shared/taller/service-cubiertas";
@@ -62,6 +63,7 @@ export function CubiertasDelService({ vehiculo, tipos, acciones, onCambio }: Pro
   const v = conLasCubiertasDeLaBase(vehiculo, e);
   const disposicion = vehiculo.disposicion;
   const [elegida, setElegida] = useState<number | null>(null);
+  const [variasAbierto, setVariasAbierto] = useState(false);
   if (!disposicion || vehiculo.id == null) return null;
 
   const delanteras = posicionesDelanteras(disposicion);
@@ -148,6 +150,9 @@ export function CubiertasDelService({ vehiculo, tipos, acciones, onCambio }: Pro
         <button type="button" data-todas-revisadas onClick={todasRevisadas} disabled={sinMarcar === 0} className="btn btn-secondary min-h-[48px]">
           Todas revisadas{sinMarcar > 0 ? ` (${sinMarcar})` : ""}
         </button>
+        <button type="button" data-abrir-varias onClick={() => setVariasAbierto(true)} className="btn btn-secondary min-h-[48px]">
+          Varias a la vez
+        </button>
         <span className="text-sm text-ink/60">
           {marcadas.length === 0 ? "Todavía no marcaste ninguna." : `${marcadas.length} ${marcadas.length === 1 ? "posición marcada" : "posiciones marcadas"}.`}
         </span>
@@ -161,6 +166,8 @@ export function CubiertasDelService({ vehiculo, tipos, acciones, onCambio }: Pro
         modeloResaltado={null}
         marcaDe={(n) => chapita(acciones[n])}
       />
+
+      {variasAbierto && <VariasALaVez vehiculo={vehiculo} modo={{ tipo: "service", acciones, onAplicar: onCambio }} onCerrar={() => setVariasAbierto(false)} />}
 
       {elegida != null && (
         <PanelDePosicion

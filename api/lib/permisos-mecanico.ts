@@ -39,6 +39,7 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "POST", ruta: /^\/api\/taller\/modelos$/, porque: "dar de alta un modelo de cubierta (se edita desde Stock)" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/modelos\/\d+$/, porque: "editar un modelo de cubierta" },
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/compras$/, porque: "el alta de una compra de cubiertas" },
+  { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/varias$/, porque: "sacar y poner varias cubiertas de un vehículo a la vez (un solo paso)" },
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/poner$/, porque: "poner una cubierta (del stock o la carga inicial) en una posición vacía" },
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/mover$/, porque: "mover una cubierta a otra posición o a otro vehículo" },
   { metodo: "POST", ruta: /^\/api\/taller\/cubiertas\/sacar$/, porque: "sacar una cubierta a stock usada" },

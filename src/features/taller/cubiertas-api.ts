@@ -279,6 +279,16 @@ export const moverCubierta = (p: { cubierta: Visto; fecha: string; km: number; o
 export const ponerCubierta = (p: { truck_id: number; posicion: number; fecha: string; km: number; cubierta?: Visto; nueva?: { modelo_id: number; codigo?: string; obs?: string; precio_usd?: number | null; km_previos?: number } }) =>
   escribir(() => api.post("/taller/cubiertas/poner", p));
 
+/** Sacar varias de un vehículo y poner otras en las posiciones elegidas: un solo pedido, un solo paso en el servidor (o no se guarda nada). */
+export const variasALaVez = (p: {
+  truck_id: number;
+  fecha: string;
+  km: number;
+  obs?: string;
+  sacar?: { cubiertas: Visto[]; destino: { tipo: "stock" } | { tipo: "baja"; motivo: MotivoDeBaja } };
+  poner?: { posicion: number; cubierta?: Visto; nueva?: { modelo_id: number; codigo?: string; obs?: string; precio_usd?: number | null; km_previos?: number } }[];
+}) => escribir(() => api.post("/taller/cubiertas/varias", p));
+
 export const rotarCubiertas = (p: { truck_id: number; a: Visto; b: Visto; fecha: string; km: number }) => escribir(() => api.post("/taller/cubiertas/rotar", p));
 
 export const registrarBalanceo = (cubiertaId: number, fecha: string) => escribir(() => api.post(`/taller/cubiertas/${cubiertaId}/balanceos`, { fecha }));

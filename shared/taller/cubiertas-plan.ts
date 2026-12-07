@@ -118,7 +118,7 @@ function verCubierta(estado: EstadoParaPlanear, visto: Visto | undefined | null,
   return c;
 }
 
-function posicionValida(estado: EstadoParaPlanear, truckId: unknown, posicion: unknown): CamionParaPlanear {
+export function posicionValida(estado: EstadoParaPlanear, truckId: unknown, posicion: unknown): CamionParaPlanear {
   const camion = typeof truckId === "number" ? estado.camion(truckId) : undefined;
   if (!camion) throw new ErrorDePlan(404, "El vehículo no existe.");
   if (camion.posiciones === 0) throw new ErrorDePlan(400, "Este vehículo no lleva cubiertas.");
@@ -319,7 +319,7 @@ export function precioValido(x: unknown): number | null {
   return precio;
 }
 
-function cambioParaPoner(
+export function cambioParaPoner(
   estado: EstadoParaPlanear,
   que: { cubierta?: Visto; nueva?: NuevaParaPoner },
   truckId: number,
