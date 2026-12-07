@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { usePuedeEditarPrecios } from "../../lib/auth";
 import { mensajeDe } from "../../lib/api";
 import { hoyEnUruguay } from "@shared/vencimientos";
@@ -21,6 +21,15 @@ import { conLasCubiertasDeLaBase, precioDeReferencia, primerModeloActivo, stockD
  * (SCAL-75) no se guarda nada acá: lo marcado pasa a las acciones por posición del service, que se guardan junto con él.
  */
 export type ModoDeVarias = { tipo: "taller" } | { tipo: "service"; acciones: Record<number, AccionDePosicion>; onAplicar: (a: Record<number, AccionDePosicion>) => void };
+
+/** Un botón grande de dos estados (marcado / sin marcar), pensado para el dedo. Va fuera del componente para que no se vuelva a montar en cada toque. */
+function Boton({ activo, onClick, children, ...resto }: { activo: boolean; onClick: () => void; children: ReactNode } & Record<string, unknown>) {
+  return (
+    <button type="button" aria-pressed={activo} onClick={onClick} {...resto} className={`min-h-[48px] border px-3 py-2 text-left text-sm font-semibold ${activo ? "border-navy bg-navy text-bg" : "border-ink/25 bg-white text-ink"}`}>
+      {children}
+    </button>
+  );
+}
 
 type Origen = "nuevas" | "stock";
 
@@ -144,12 +153,6 @@ export function VariasALaVez({ vehiculo, modo, onCerrar }: { vehiculo: Vehiculo;
       setEnviando(false);
     }
   }
-
-  const Boton = ({ activo, onClick, children, ...resto }: { activo: boolean; onClick: () => void; children: React.ReactNode } & Record<string, unknown>) => (
-    <button type="button" aria-pressed={activo} onClick={onClick} {...resto} className={`min-h-[48px] border px-3 py-2 text-left text-sm font-semibold ${activo ? "border-navy bg-navy text-bg" : "border-ink/25 bg-white text-ink"}`}>
-      {children}
-    </button>
-  );
 
   return (
     <Dialogo titulo="Varias a la vez" onCerrar={onCerrar}>
