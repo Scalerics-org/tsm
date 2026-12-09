@@ -20,7 +20,8 @@
 -- La SALIDA son tres tablas, en este orden: EQUIPOS CARGADOS, EQUIPOS QUE NO SE CARGARON y PARA REVISAR CON RAÚL (matrícula,
 -- posición, código, km cargado y km sugerido: se la podés pasar tal cual).
 --
--- Fuera de la lista, a propósito: GBA 8469 (hasta que Raúl diga si es del GTP 4413 o del GTP 4267).
+-- Los 8 equipos de la lista están cargados en producción: los primeros 6 el 8/12 y los dos últimos el 9/12. En la lista del 5/12,
+-- el GBA 8469 figuraba con el GTP 4413 y con el GTP 4267; el 9/12 Gonzalo aclaró que el GTP 4267 va con el GBA 6865.
 -- Las matrículas se comparan sin espacios, sin guiones y en mayúsculas.
 
 -- La primera sentencia falla si falta la 0067: así no queda nada a medias.
@@ -37,7 +38,9 @@ INSERT INTO _equipos_pares (tractor, remolque) VALUES
   ('GTP4384', 'GBA6633'),
   ('GTP4238', 'GBA4668'),
   ('GTP4325', 'GBA5708'),
-  ('GTP4326', 'GBA5926');
+  ('GTP4326', 'GBA5926'),
+  ('GTP4413', 'GBA8469'),
+  ('GTP4267', 'GBA6865');
 
 CREATE TABLE _equipos_carga (
   remolque_id INTEGER NOT NULL, tractor_id INTEGER NOT NULL,

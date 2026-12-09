@@ -775,4 +775,5 @@ tractor que los lleva. Un remolque cambia de tractor, y sus cubiertas tienen que
   cargaron con km 0 (GBA 5708: TSM 82 y 83) y el contador arrancaría en cero. Las cubiertas con km 0, mayor al odómetro de hoy del tractor o
   a más de 5.000 km del tacógrafo de su fecha NO se tocan: van a `tramos_a_revisar` (la pantalla muestra «Revisar km» hasta que se corrige
   el tramo) y salen en una lista para pasarle a Raúl.
-- *Queda afuera:* corregir enganches viejos (tarea aparte), y el GBA 8469 hasta que Raúl diga si es del GTP 4413 o del GTP 4267.
+- *Queda afuera:* corregir enganches viejos (tarea aparte). El GBA 8469 figuraba dos veces en la lista del 5/12; el 9/12 se aclaró que el GTP 4267
+  va con el GBA 6865 y el GTP 4413 con el GBA 8469, y los dos equipos se cargaron ese día con el mismo script.

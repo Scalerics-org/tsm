@@ -124,9 +124,9 @@ describe("scripts/equipos-carga-inicial.sql", () => {
     expect(lista.filter((f) => f.matricula === "GBA 6633").map((f) => f.codigo)).toEqual(["TSM 95"]);
   });
 
-  it("lista los equipos que no se pudieron cargar y por qué (los otros dos de la lista no existen en esta base)", () => {
+  it("lista los equipos que no se pudieron cargar y por qué (los otros cuatro de la lista no existen en esta base)", () => {
     const no = informe["EQUIPOS QUE NO SE CARGARON"];
-    expect(no.map((f) => f.remolque).sort()).toEqual(["GBA4668", "GBA5365"]);
+    expect(no.map((f) => f.remolque).sort()).toEqual(["GBA4668", "GBA5365", "GBA6865", "GBA8469"]);
     expect(no.every((f) => /no existe/.test(f.motivo))).toBe(true);
   });
 
