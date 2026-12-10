@@ -1,6 +1,6 @@
-import { ErrorDePlan, type Plan } from "../../shared/taller/cubiertas-plan";
+﻿import { ErrorDePlan, type Plan } from "../../shared/taller/cubiertas-plan";
 import { CANDADO_VACIO, candado, comoConflicto as conflictoDeCubiertas, sentenciasDePlan } from "./taller-cubiertas";
-import type { ItemDeServiceDb, ServiceDb } from "../../shared/taller/services-db";
+import { nombresDeMecanicos, type ItemDeServiceDb, type MecanicoDeServiceDb, type ServiceDb } from "../../shared/taller/services-db";
 import type { ClaseDeInsumo, Insumo, UnidadDeInsumo } from "../../shared/taller/insumos";
 import type { ContextoDeService, ServicioPlaneado } from "../../shared/taller/services-plan";
 
@@ -199,8 +199,29 @@ const SELECT_SERVICES = `SELECT s.id, s.truck_id, s.fecha, s.km, s.tipos, s.meca
 
 const ORDEN = "ORDER BY s.fecha DESC, s.km DESC, s.id DESC";
 
-async function conItems(db: D1Database, filas: Omit<ServiceDb, "items">[], donde: { sql: string; valores: unknown[] }): Promise<ServiceDb[]> {
+type FilaDeService = Omit<ServiceDb, "items" | "mecanicos">;
+
+/** Los mecánicos de cada service: los de la 0068 o, en un service de antes, el de las columnas viejas (una lista de uno). */
+async function mecanicosDe(db: D1Database, filas: FilaDeService[], donde: { sql: string; valores: unknown[] }): Promise<Map<number, MecanicoDeServiceDb[]>> {
+  const { results } = await db
+    .prepare(
+      `SELECT sm.service_id, sm.mecanico_id, sm.texto, COALESCE(m.nombre, sm.texto, '') AS nombre
+         FROM taller_service_mecanicos sm LEFT JOIN mecanicos m ON m.id = sm.mecanico_id
+        WHERE sm.service_id IN (SELECT s.id FROM taller_services s ${donde.sql}) ORDER BY sm.service_id, sm.orden`,
+    )
+    .bind(...donde.valores)
+    .all<MecanicoDeServiceDb & { service_id: number }>();
+  const porService = new Map<number, MecanicoDeServiceDb[]>();
+  for (const { service_id, ...m } of results ?? []) porService.set(service_id, [...(porService.get(service_id) ?? []), m]);
+  for (const f of filas) {
+    if (!porService.has(f.id) && f.mecanico) porService.set(f.id, [{ mecanico_id: f.mecanico_id, texto: f.mecanico_texto, nombre: f.mecanico }]);
+  }
+  return porService;
+}
+
+async function conItems(db: D1Database, filas: FilaDeService[], donde: { sql: string; valores: unknown[] }): Promise<ServiceDb[]> {
   if (filas.length === 0) return [];
+  const mecanicos = await mecanicosDe(db, filas, donde);
   const { results } = await db
     .prepare(`SELECT id, service_id, seccion, sujeto, pieza, accion, posicion, medida, obs, insumo_id, cantidad, fuera_del_tipo
                 FROM taller_service_items WHERE service_id IN (SELECT s.id FROM taller_services s ${donde.sql}) ORDER BY id`)
@@ -208,18 +229,21 @@ async function conItems(db: D1Database, filas: Omit<ServiceDb, "items">[], donde
     .all<ItemDeServiceDb & { service_id: number }>();
   const porService = new Map<number, ItemDeServiceDb[]>();
   for (const { service_id, ...item } of results ?? []) porService.set(service_id, [...(porService.get(service_id) ?? []), item]);
-  return filas.map((s) => ({ ...s, items: porService.get(s.id) ?? [] }));
+  return filas.map((s) => {
+    const quienes = mecanicos.get(s.id) ?? [];
+    return { ...s, mecanico: nombresDeMecanicos(quienes.map((m) => m.nombre)), mecanicos: quienes, items: porService.get(s.id) ?? [] };
+  });
 }
 
 /** Los services, el más reciente primero, de un camión o de todos. Cada uno con sus ítems. */
 export async function listServices(db: D1Database, truckId?: number): Promise<ServiceDb[]> {
   const donde = truckId == null ? { sql: "", valores: [] } : { sql: "WHERE s.truck_id = ?", valores: [truckId] };
-  const filas = await db.prepare(`${SELECT_SERVICES} ${truckId == null ? "" : "WHERE s.truck_id = ?"} ${ORDEN}`).bind(...donde.valores).all<Omit<ServiceDb, "items">>();
+  const filas = await db.prepare(`${SELECT_SERVICES} ${truckId == null ? "" : "WHERE s.truck_id = ?"} ${ORDEN}`).bind(...donde.valores).all<FilaDeService>();
   return conItems(db, filas.results ?? [], donde);
 }
 
 export async function getService(db: D1Database, id: number): Promise<ServiceDb | null> {
-  const fila = await db.prepare(`${SELECT_SERVICES} WHERE s.id = ?`).bind(id).first<Omit<ServiceDb, "items">>();
+  const fila = await db.prepare(`${SELECT_SERVICES} WHERE s.id = ?`).bind(id).first<FilaDeService>();
   if (!fila) return null;
   return (await conItems(db, [fila], { sql: "WHERE s.id = ?", valores: [id] }))[0];
 }
@@ -239,7 +263,7 @@ export async function contextoDeService(
     truckId == null
       ? Promise.resolve(null)
       : db
-          .prepare("SELECT fecha, km FROM taller_services WHERE truck_id = ? AND id != ? ORDER BY fecha DESC, km DESC LIMIT 1")
+          .prepare("SELECT fecha, km FROM taller_services WHERE truck_id = ? AND id != ? AND ',' || tipos || ',' NOT LIKE '%,CT,%' ORDER BY fecha DESC, km DESC LIMIT 1")
           .bind(truckId, salvoServiceId ?? 0)
           .first<{ fecha: string; km: number }>(),
   ]);
@@ -262,6 +286,13 @@ const idSql = (id: number | null) => (id == null ? "(SELECT MAX(id) FROM taller_
 
 function sentenciasDeHijos(db: D1Database, plan: ServicioPlaneado, id: number | null, usuarioId: number | null): D1PreparedStatement[] {
   const sentencias: D1PreparedStatement[] = [];
+  if (plan.mecanicos.length > 0) {
+    sentencias.push(
+      db
+        .prepare(`INSERT INTO taller_service_mecanicos (service_id, orden, mecanico_id, texto) VALUES ${plan.mecanicos.map(() => `(${idSql(id)}, ?, ?, ?)`).join(", ")}`)
+        .bind(...plan.mecanicos.flatMap((m, orden) => [orden, m.mecanico_id, m.texto])),
+    );
+  }
   for (let i = 0; i < plan.items.length; i += ITEMS_POR_SENTENCIA) {
     const tanda = plan.items.slice(i, i + ITEMS_POR_SENTENCIA);
     sentencias.push(
@@ -363,6 +394,7 @@ export async function editarService(db: D1Database, id: number, version: number,
     // Si el service movió cubiertas, sus ítems de cubiertas son el registro de lo que pasó: no se tocan.
     db.prepare(conservarCubiertas ? "DELETE FROM taller_service_items WHERE service_id = ? AND seccion <> 'Cubiertas'" : "DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM insumo_movimientos WHERE service_id = ?").bind(id),
+    db.prepare("DELETE FROM taller_service_mecanicos WHERE service_id = ?").bind(id),
     ...sentenciasDeHijos(db, plan, id, usuarioId),
   ]);
 }
@@ -373,6 +405,7 @@ export async function borrarService(db: D1Database, id: number, version: number)
     db.prepare(CANDADO_DE_SERVICE).bind(id, version),
     db.prepare("DELETE FROM insumo_movimientos WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
+    db.prepare("DELETE FROM taller_service_mecanicos WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM taller_services WHERE id = ?").bind(id),
   ]);
 }
