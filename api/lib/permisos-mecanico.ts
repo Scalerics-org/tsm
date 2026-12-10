@@ -55,6 +55,14 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "POST", ruta: /^\/api\/taller\/equipos\/enganchar$/, porque: "enganchar un remolque a un tractor (o cambiarlo de tractor)" },
   { metodo: "POST", ruta: /^\/api\/taller\/equipos\/desenganchar$/, porque: "soltar un remolque de su tractor" },
 
+  // ── Las baterías del Taller (`api/routes/taller-baterias.ts`); el GET está en la lista del lector ──
+  { metodo: "POST", ruta: /^\/api\/taller\/baterias\/modelos$/, porque: "dar de alta un modelo de batería" },
+  { metodo: "POST", ruta: /^\/api\/taller\/baterias$/, porque: "cargar al stock una o varias baterías de un modelo" },
+  { metodo: "POST", ruta: /^\/api\/taller\/baterias\/poner$/, porque: "poner una batería de stock en un vehículo" },
+  { metodo: "POST", ruta: /^\/api\/taller\/baterias\/sacar$/, porque: "sacar una batería de un vehículo y dejarla en stock" },
+  { metodo: "POST", ruta: /^\/api\/taller\/baterias\/baja$/, porque: "dar de baja una batería, con su motivo" },
+  { metodo: "POST", ruta: /^\/api\/taller\/baterias\/cantidad$/, porque: "cambiar cuántas baterías lleva un vehículo" },
+
   // ── Los services, los insumos y los mecánicos del Taller (`api/routes/taller-services.ts`) ──
   { metodo: "POST", ruta: /^\/api\/taller\/mecanicos$/, porque: "agregar un mecánico a la lista" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/mecanicos\/\d+$/, porque: "corregir o dar de baja un mecánico" },
