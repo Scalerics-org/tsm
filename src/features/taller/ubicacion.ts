@@ -5,7 +5,7 @@
  */
 import type { Componente } from "@shared/taller/tipos";
 
-export type Pestana = "services" | "mantenimiento" | "historial";
+export type Pestana = "services" | "mantenimiento" | "baterias" | "historial";
 export type Seccion = "ejes" | "motor" | "caja" | "diferencial" | "chasis" | "electricidad";
 export type ParteDeEjes = "cubiertas" | "frenos" | "rodaje";
 
@@ -18,7 +18,7 @@ export function seccionesDelVehiculo(componentes: Pick<Componente, "id">[]): Sec
 
 export function pestanaDeLaUrl(params: URLSearchParams): Pestana {
   const tab = params.get("tab");
-  if (tab === "services" || tab === "historial") return tab;
+  if (tab === "services" || tab === "historial" || tab === "baterias") return tab;
   // Las pestañas viejas (Cubiertas y Componentes) viven ahora dentro de Mantenimiento.
   if (tab === "mantenimiento" || tab === "cubiertas" || tab === "componentes") return "mantenimiento";
   // Un enlace a una cubierta (desde Stock o desde el recorrido) cae directo en Mantenimiento, con la cubierta abierta.

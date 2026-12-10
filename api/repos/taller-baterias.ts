@@ -54,6 +54,9 @@ export interface PuestaFila {
   chofer_texto: string | null;
   destino_salida: "stock" | "baja" | null;
   motivo: string;
+  /** Los nombres de la lista (si lo cargaron de la lista y no escrito), para no pedir los mecánicos y choferes aparte. */
+  mecanico_nombre: string | null;
+  chofer_nombre: string | null;
 }
 
 export interface VehiculoConBaterias {
@@ -70,8 +73,12 @@ export async function listarBaterias(db: D1Database) {
     db.prepare("SELECT id, modelo_id, codigo, fecha_compra, proveedor, precio_usd, estado, obs, version FROM baterias ORDER BY id").all<BateriaFila>(),
     db
       .prepare(
-        `SELECT id, bateria_id, truck_id, posicion, desde, hasta, donde, mecanico_id, mecanico_texto, driver_id, chofer_texto, destino_salida, motivo
-           FROM bateria_puestas ORDER BY desde, id`,
+        `SELECT p.id, p.bateria_id, p.truck_id, p.posicion, p.desde, p.hasta, p.donde, p.mecanico_id, p.mecanico_texto, p.driver_id, p.chofer_texto,
+                p.destino_salida, p.motivo, m.nombre AS mecanico_nombre, d.name AS chofer_nombre
+           FROM bateria_puestas p
+           LEFT JOIN mecanicos m ON m.id = p.mecanico_id
+           LEFT JOIN drivers d ON d.id = p.driver_id
+          ORDER BY p.desde, p.id`,
       )
       .all<PuestaFila>(),
     db.prepare("SELECT id, plate, clase, baterias_cantidad FROM trucks ORDER BY plate").all<VehiculoConBaterias>(),

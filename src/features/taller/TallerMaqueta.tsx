@@ -16,6 +16,7 @@ import { InsumosDelCamion } from "./InsumosDelCamion";
 import { FlotaPage } from "./FlotaPage";
 import { TabMantenimiento } from "./TabMantenimiento";
 import { TabServices } from "./TabServices";
+import { TabBaterias } from "./TabBaterias";
 import { Solapas } from "./Solapas";
 import { StockPage } from "./StockPage";
 import { pestanaDeLaUrl, type Pestana } from "./ubicacion";
@@ -74,6 +75,7 @@ export function TallerMaqueta() {
 const PESTANAS: { id: Pestana; nombre: string }[] = [
   { id: "services", nombre: "Services" },
   { id: "mantenimiento", nombre: "Mantenimiento" },
+  { id: "baterias", nombre: "Baterías" },
   { id: "historial", nombre: "Historial" },
 ];
 
@@ -142,6 +144,8 @@ function FichaDelVehiculo() {
         </div>
       ) : pestana === "mantenimiento" ? (
         <TabMantenimiento vehiculo={vehiculo} />
+      ) : pestana === "baterias" ? (
+        <TabBaterias vehiculo={vehiculo} />
       ) : (
         <TabHistorial vehiculo={vehiculo} />
       )}

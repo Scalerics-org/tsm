@@ -9,6 +9,8 @@ import { enLaDireccion } from "./datos";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { useFlota } from "./FlotaReal";
 import { engancheDelRemolque, engancheDelTractor, useEquipos } from "./equipos-api";
+import { useBaterias } from "./baterias-api";
+import { marcaDeLaFlota } from "./baterias-vista";
 import { esRemolque } from "./EquipoDelVehiculo";
 import { UMBRAL_AMBAR_SERVICE_KM, UMBRAL_ROJO_SERVICE_KM } from "@shared/taller/disposicion";
 import { useFlotaConLoCargado } from "./servicio";
@@ -27,6 +29,7 @@ export function FlotaPage() {
   const busqueda = params.get("q") ?? "";
   const flota = useFlotaConLoCargado(useFlota().flota);
   const equipos = useEquipos();
+  const baterias = useBaterias();
   // La matrícula del otro lado del equipo ("GTP 4383" para un remolque, "GBA 8757" para un tractor), si la hay.
   const parejaDe = (v: (typeof flota)[number]) => {
     if (v.id == null) return undefined;
@@ -44,6 +47,8 @@ export function FlotaPage() {
       prox: v.services.length ? proximoService(v, hoyEnUruguay()) : null,
       rojas: items.filter((i) => i.estado === "rojo").length,
       ambar: items.filter((i) => i.estado === "ambar").length,
+      // La garantía de las baterías: sólo marca si alguna está en ámbar o en rojo (con 0 baterías no marca nada).
+      bateria: v.id != null ? marcaDeLaFlota(baterias, v.id, hoyEnUruguay()) : null,
     };
   });
   const urgentes = todas.filter((f) => f.rojas > 0 || (f.prox && f.prox.estado !== "verde")).length;
@@ -118,7 +123,7 @@ export function FlotaPage() {
             </tr>
           </thead>
           <tbody>
-            {filas.map(({ v, ultimo, prox, rojas, ambar, equipo }) => (
+            {filas.map(({ v, ultimo, prox, rojas, ambar, equipo, bateria }) => (
               <tr key={v.patente} className="border-t border-ink/10 hover:bg-brand-100/60">
                 <td className="px-4 py-3">
                   <Link to={`/panel/taller/${enLaDireccion(v.patente)}`} className="block min-h-[44px] content-center">
@@ -129,6 +134,7 @@ export function FlotaPage() {
                         Equipo {equipo}
                       </span>
                     )}
+                    {bateria && <MarcaDeBateria estado={bateria} />}
                   </Link>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 font-cond text-lg font-semibold tabular-nums">
@@ -155,7 +161,7 @@ export function FlotaPage() {
       </div>
 
       <ul className="space-y-3 md:hidden">
-        {filas.map(({ v, ultimo, prox, rojas, ambar, equipo }) => (
+        {filas.map(({ v, ultimo, prox, rojas, ambar, equipo, bateria }) => (
           <li key={v.patente}>
             <Link to={`/panel/taller/${enLaDireccion(v.patente)}`} className="panel block px-4 py-3 active:bg-brand-100">
               <Corners />
@@ -168,6 +174,7 @@ export function FlotaPage() {
                       Equipo {equipo}
                     </div>
                   )}
+                  {bateria && <MarcaDeBateria estado={bateria} />}
                 </div>
                 <div className="text-right font-cond text-xl font-semibold tabular-nums">{fmtUso(v, v.km)}</div>
               </div>
@@ -207,6 +214,16 @@ function Proximo({ prox, unidad }: { prox: ProximoService; unidad: string }) {
         <i className="block h-2.5 w-2.5 flex-none" style={{ background: color }} />
         {prox.pasado ? `pasado por ${Math.abs(prox.faltan).toLocaleString("es-UY")} ${unidad}` : `faltan ${prox.faltan.toLocaleString("es-UY")} ${unidad}`}
       </span>
+    </span>
+  );
+}
+
+/** La marca chica de una batería con la garantía por vencer (ámbar) o vencida (rojo). */
+function MarcaDeBateria({ estado }: { estado: "ambar" | "rojo" }) {
+  return (
+    <span data-marca-bateria={estado} className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold" style={{ color: COLOR_ESTADO[estado] }}>
+      <i className="block h-2 w-2 flex-none" style={{ background: COLOR_ESTADO[estado] }} />
+      {estado === "rojo" ? "Batería con garantía vencida" : "Batería por vencer"}
     </span>
   );
 }
