@@ -41,7 +41,7 @@ const REPARACION_DE_CAJA = (extra: object = {}) => ({
   obs: "Se desarmó la caja y se rearmó con líquido nuevo.",
   items: [
     { seccion: "Caja de cambios", pieza: "Prensa y disco", accion: "reparado", obs: "Desarmada y rearmada" },
-    { seccion: "Líquidos", pieza: "Líquido de caja y diferencial", accion: "nuevo", insumo_id: 0, cantidad: 12 },
+    { seccion: "Líquidos", pieza: "Líquido de caja", accion: "nuevo", insumo_id: 0, cantidad: 12 },
   ],
   ...extra,
 });
@@ -57,7 +57,7 @@ beforeAll(async () => {
   ids.mecanico = await usuario("m@cmp.test", "mecanico");
   ids.lector = await usuario("l@cmp.test", "lector");
   ids.miguel = (await api("POST", "/taller/mecanicos", "mecanico", { nombre: "Miguel" })).body.data.id;
-  ids.liquido = (await api("POST", "/taller/insumos", "mecanico", { tipo: "caja_diferencial", marca: "Shell", modelo: "Spirax" })).body.data.id;
+  ids.liquido = (await api("POST", "/taller/insumos", "mecanico", { tipo: "aceite_caja", marca: "Shell", modelo: "Spirax" })).body.data.id;
   await api("POST", `/taller/insumos/${ids.liquido}/movimientos`, "mecanico", { tipo: "compra", cantidad: 20, fecha: "2026-12-01" });
 }, 180_000);
 afterAll(async () => {
@@ -73,7 +73,7 @@ describe("una reparación suelta de la caja", () => {
     expect(s.tipos).toBe("");
     expect(s.items.map((i: any) => [i.seccion, i.pieza, i.accion])).toEqual([
       ["Caja de cambios", "Prensa y disco", "reparado"],
-      ["Líquidos", "Líquido de caja y diferencial", "nuevo"],
+      ["Líquidos", "Líquido de caja", "nuevo"],
     ]);
   });
 });
@@ -105,7 +105,7 @@ describe("el control: revisado, todo bien", () => {
   it("un control con cambios, con insumos o mezclado con otro tipo se rechaza (400)", async () => {
     const cambio = { truck_id: ids.camion, fecha: "2026-12-06", km: 183_100, tipos: ["CT"], items: [{ seccion: "Motor", pieza: "Alternador", accion: "reparado" }] };
     expect((await api("POST", "/taller/services", "mecanico", cambio)).status).toBe(400);
-    const insumo = { ...cambio, items: [{ seccion: "Líquidos", pieza: "Líquido de caja y diferencial", accion: "revisado", insumo_id: ids.liquido, cantidad: 1 }] };
+    const insumo = { ...cambio, items: [{ seccion: "Líquidos", pieza: "Líquido de caja", accion: "revisado", insumo_id: ids.liquido, cantidad: 1 }] };
     expect((await api("POST", "/taller/services", "mecanico", insumo)).status).toBe(400);
     expect((await api("POST", "/taller/services", "mecanico", { ...cambio, tipos: ["A", "CT"], items: [] })).status).toBe(400);
     expect(await existencia()).toBe(8);

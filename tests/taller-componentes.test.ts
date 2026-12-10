@@ -72,6 +72,17 @@ describe("conHistoria: el estado de cada pieza sale de los services", () => {
     expect(comps.find((c) => c.id === "motor")!.piezas.map((p) => p.nombre)).not.toContain(PIEZA.liquidoCajaDiferencial);
   });
 
+  it("los líquidos nuevos van cada uno a su componente: el de caja sólo a la caja y el de diferencial sólo al diferencial", () => {
+    const s = service(3, "2026-12-01", 180_000, [item(SECCION.liquidos, PIEZA.liquidoCaja, "nuevo"), item(SECCION.liquidos, PIEZA.liquidoDiferencial, "nuevo")], { tipos: ["C"] });
+    const comps = componentesConHistoria("camion", [s]);
+    const piezas = (id: string) => comps.find((c) => c.id === id)!.piezas.map((p) => p.nombre);
+    expect(piezas("caja")).toContain(PIEZA.liquidoCaja);
+    expect(piezas("caja")).not.toContain(PIEZA.liquidoDiferencial);
+    expect(piezas("diferencial")).toContain(PIEZA.liquidoDiferencial);
+    expect(piezas("diferencial")).not.toContain(PIEZA.liquidoCaja);
+    expect(piezas("motor")).not.toContain(PIEZA.liquidoCaja);
+  });
+
   it("los services viejos de motor (A, B, C) ya cargados aparecen solos en Motor por el mapa", () => {
     const a = service(3, "2026-10-01", 150_000, [item(SECCION.filtros, PIEZA.filtroAceite, "nuevo"), item(SECCION.liquidos, PIEZA.aceiteMotor, "nuevo")], { tipos: ["A"] });
     const motor = componentesConHistoria("camion", [a]).find((c) => c.id === "motor")!;

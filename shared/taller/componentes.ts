@@ -59,6 +59,9 @@ export const COMPONENTES_DE_LA_PIEZA: Readonly<Record<string, readonly IdDeCompo
   [PIEZA.aguaMotor]: ["motor"],
   [PIEZA.filtroCaja]: ["caja"],
   [PIEZA.filtroDiferencial]: ["diferencial"],
+  [PIEZA.liquidoCaja]: ["caja"],
+  [PIEZA.liquidoDiferencial]: ["diferencial"],
+  // La pieza vieja (los services guardados antes de separar los dos aceites) cuenta para los dos.
   [PIEZA.liquidoCajaDiferencial]: ["caja", "diferencial"],
   [PIEZA.filtroCabina]: ["chasis"],
   [PIEZA.filtroAps]: ["chasis"],
