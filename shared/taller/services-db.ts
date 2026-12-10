@@ -13,6 +13,13 @@ export interface ItemDeServiceDb {
   fuera_del_tipo: number;
 }
 
+/** Un mecánico de un service: el nombre es el de la lista o el escrito a mano. */
+export interface MecanicoDeServiceDb {
+  mecanico_id: number | null;
+  texto: string | null;
+  nombre: string;
+}
+
 export interface ServiceDb {
   id: number;
   truck_id: number;
@@ -22,8 +29,10 @@ export interface ServiceDb {
   tipos: string;
   mecanico_id: number | null;
   mecanico_texto: string | null;
-  /** El nombre del mecánico, de la lista o escrito a mano (lo que se muestra). */
+  /** Lo que se muestra de quién lo hizo: un nombre, o «Miguel y Chelo» si fueron varios. */
   mecanico: string;
+  /** Los mecánicos de a uno, en orden. Un service de antes de la 0068 trae uno (el de las columnas viejas) o ninguno. */
+  mecanicos: MecanicoDeServiceDb[];
   driver_id: number | null;
   chofer_texto: string | null;
   chofer: string;
@@ -33,3 +42,7 @@ export interface ServiceDb {
   created_at: string;
   items: ItemDeServiceDb[];
 }
+
+/** "Miguel", "Miguel y Chelo", "Miguel, Chelo y Ana": los nombres de los mecánicos como se leen. */
+export const nombresDeMecanicos = (nombres: readonly string[]): string =>
+  nombres.length <= 1 ? (nombres[0] ?? "") : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;

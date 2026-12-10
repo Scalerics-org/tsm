@@ -2,7 +2,7 @@ import { esFechaDeDia } from "./cubiertas-db";
 import { ErrorDePlan } from "./cubiertas-plan";
 import { cantidadEscrita, tipoDeLaPieza, type ClaseDeInsumo, type UnidadDeInsumo } from "./insumos";
 import { TIPOS_DE_SERVICE } from "./tipos-de-service";
-import { fmtKm, type AccionHecha, type CodigoDeService } from "./tipos";
+import { CODIGO_DE_CONTROL, fmtKm, type AccionHecha, type CodigoDeService } from "./tipos";
 
 export { ultimoPorFecha } from "./tipos";
 
@@ -19,6 +19,8 @@ const CODIGOS: readonly string[] = TIPOS_DE_SERVICE.map((t) => t.codigo);
 const MAX_ITEMS = 300;
 const MAX_TEXTO = 500;
 const MAX_NOMBRE = 80;
+/** Cuántos mecánicos puede tener un service (Miguel y Chelo son dos; seis ya es mucho). */
+export const MAX_MECANICOS = 6;
 
 /** Un ítem tal como llega del celular. */
 export interface ItemDeEntrada {
@@ -40,6 +42,8 @@ export interface EntradaDeService {
   tipos?: unknown;
   mecanico_id?: unknown;
   mecanico_texto?: unknown;
+  /** Varios mecánicos: una lista de `{ id }` (de la lista de mecánicos) o `{ texto }` (escrito a mano). Si viene, manda sobre `mecanico_id` / `mecanico_texto`. */
+  mecanicos?: unknown;
   driver_id?: unknown;
   chofer_texto?: unknown;
   obs?: unknown;
@@ -96,8 +100,16 @@ export interface UsoDeInsumo {
   truck_id: number;
 }
 
+/** Un mecánico de un service: de la lista o escrito a mano (uno de los dos). */
+export interface MecanicoDelService {
+  mecanico_id: number | null;
+  texto: string | null;
+}
+
 export interface ServicioPlaneado {
   fila: FilaDeService;
+  /** Todos los mecánicos, en orden. `fila.mecanico_id` / `fila.mecanico_texto` guardan el primero (compatibilidad con lo viejo). */
+  mecanicos: MecanicoDelService[];
   items: FilaDeItem[];
   usos: UsoDeInsumo[];
   /** Cosas dudosas que se le dicen al usuario pero no frenan el guardado (el odómetro no es monótono). */
@@ -194,6 +206,39 @@ function quienLoHizo(id: unknown, textoLibre: unknown, existentes: ReadonlySet<n
 }
 
 /**
+ * Los mecánicos del service. Si llega `mecanicos` (una lista), se usa esa: cada uno `{ id }` de la lista o `{ texto }` escrito a mano,
+ * sin repetir. Si no, los campos de siempre (`mecanico_id` / `mecanico_texto`): un solo mecánico, o ninguno.
+ */
+export function mecanicosDelServicio(entrada: Pick<EntradaDeService, "mecanicos" | "mecanico_id" | "mecanico_texto">, existentes: ReadonlySet<number>): MecanicoDelService[] {
+  if (entrada.mecanicos == null) {
+    const uno = quienLoHizo(entrada.mecanico_id, entrada.mecanico_texto, existentes, "mecánico");
+    return uno.id == null && uno.texto == null ? [] : [{ mecanico_id: uno.id, texto: uno.texto }];
+  }
+  if (!Array.isArray(entrada.mecanicos)) throw new ErrorDePlan(400, "Los mecánicos del service tienen que ser una lista.");
+  if (entrada.mecanicos.length > MAX_MECANICOS) throw new ErrorDePlan(400, `Un service no puede tener más de ${MAX_MECANICOS} mecánicos.`);
+  const lista: MecanicoDelService[] = [];
+  const vistos = new Set<string>();
+  for (const m of entrada.mecanicos as unknown[]) {
+    const crudo = (m && typeof m === "object" ? m : {}) as { id?: unknown; texto?: unknown };
+    const uno = quienLoHizo(crudo.id, crudo.texto, existentes, "mecánico");
+    if (uno.id == null && uno.texto == null) continue;
+    const clave = uno.id != null ? `id:${uno.id}` : `t:${(uno.texto as string).toLowerCase()}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    lista.push({ mecanico_id: uno.id, texto: uno.texto });
+  }
+  return lista;
+}
+
+/** Un control («todo bien») no cambia nada: va solo, sin cambios ni reparaciones, y no gasta stock. */
+function validarControl(tipos: CodigoDeService[], items: FilaDeItem[]): void {
+  if (!tipos.includes(CODIGO_DE_CONTROL)) return;
+  if (tipos.length > 1) throw new ErrorDePlan(400, "Un control («revisado, todo bien») no se mezcla con otro tipo de service: cargalo aparte.");
+  const cambio = items.find((i) => i.accion !== "revisado" || i.insumo_id != null);
+  if (cambio) throw new ErrorDePlan(400, `Un control sólo deja constancia de lo revisado: «${cambio.pieza}» no puede llevar cambios ni insumos.`);
+}
+
+/**
  * Valida lo que llegó del celular y arma lo que hay que escribir. Los errores son `ErrorDePlan` (400/404) con un mensaje que se
  * le puede decir al usuario. Una carga inicial (el último service de un camión, con fecha y km viejos) no descuenta stock.
  */
@@ -220,12 +265,13 @@ export function planearService(entrada: EntradaDeService, ctx: ContextoDeService
     throw new ErrorDePlan(400, "Elegí al menos un tipo de service o agregá lo que se hizo.");
   }
 
-  const mecanico = quienLoHizo(entrada.mecanico_id, entrada.mecanico_texto, ctx.mecanicos, "mecánico");
+  const mecanicos = mecanicosDelServicio(entrada, ctx.mecanicos);
   const chofer = quienLoHizo(entrada.driver_id, entrada.chofer_texto, ctx.choferes, "chofer");
   const cargaInicial = entrada.es_carga_inicial === true || entrada.es_carga_inicial === 1;
 
   const usos: UsoDeInsumo[] = [];
   const items = itemsCrudos.map((i) => itemValido(i, ctx, fecha, truckId, usos));
+  validarControl(tipos, items);
 
   const avisos: string[] = [];
   const u = ctx.ultimo;
@@ -240,13 +286,14 @@ export function planearService(entrada: EntradaDeService, ctx: ContextoDeService
       fecha,
       km,
       tipos: tipos.join(","),
-      mecanico_id: mecanico.id,
-      mecanico_texto: mecanico.texto,
+      mecanico_id: mecanicos[0]?.mecanico_id ?? null,
+      mecanico_texto: mecanicos[0]?.texto ?? null,
       driver_id: chofer.id,
       chofer_texto: chofer.texto,
       obs: texto(entrada.obs, 1000, "La observación"),
       es_carga_inicial: cargaInicial ? 1 : 0,
     },
+    mecanicos,
     items,
     usos: cargaInicial ? [] : usos,
     avisos,

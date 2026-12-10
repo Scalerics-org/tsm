@@ -9,7 +9,7 @@ import type { AccionHecha, CodigoDeService, TipoService, Vehiculo } from "./tipo
  * que dicen "balanceo" dejan el balanceo marcado en cada posición.
  */
 
-export type GrupoDeService = "motor" | "cubiertas";
+export type GrupoDeService = "motor" | "cubiertas" | "control";
 
 /** Las secciones del paso 2 donde caen los ítems (los nombres son los de la pantalla). */
 export const SECCION = { filtros: "Filtros", liquidos: "Líquidos", motor: "Motor", cubiertas: "Cubiertas" } as const;
@@ -108,6 +108,7 @@ export const TIPOS_DE_SERVICE: TipoDeService[] = [
   { codigo: "N", nombre: "Colocación de cubiertas nuevas", grupo: "cubiertas", items: [], flujo: "nueva" },
   { codigo: "RB", nombre: "Rotación y balanceo", grupo: "cubiertas", items: [], flujo: "rotacion", balanceo: true },
   { codigo: "NB", nombre: "Nuevas balanceadas", grupo: "cubiertas", items: [], flujo: "nueva", balanceo: true },
+  { codigo: "CT", nombre: "Control: revisado, todo bien", grupo: "control", items: [] },
 ];
 
 export const tipoDeService = (codigo: CodigoDeService): TipoDeService => TIPOS_DE_SERVICE.find((t) => t.codigo === codigo) as TipoDeService;
@@ -139,6 +140,7 @@ export function flujoDeCubiertas(tipos: TipoService[]): { rotacion: boolean; nue
 
 /** Qué incluye un tipo, en una línea: "Filtro de aceite de motor, trampa de gasoil… · Líquidos: aceite de motor". */
 export function contenidoDeTipo(t: TipoDeService): string {
+  if (t.grupo === "control") return "Constancia de que se controló y estaba todo bien: no se cambia nada. Se marca qué se revisó y, si hace falta, la observación.";
   if (t.grupo === "cubiertas") {
     return t.flujo === "rotacion"
       ? `Rotación de cubiertas${t.balanceo ? " y balanceo" : ""}: se marca cada cubierta y a qué posición pasó.`
@@ -153,11 +155,11 @@ export function contenidoDeTipo(t: TipoDeService): string {
   return [cambio.charAt(0).toUpperCase() + cambio.slice(1), t.codigo !== "D" && liquidos.length > 0 ? `Líquidos: ${liquidos.join(", ")}` : ""].filter(Boolean).join(" · ");
 }
 
-/** Los tipos que se ofrecen para un vehículo: los de motor sólo si lleva motor, los de cubiertas sólo si lleva cubiertas. */
+/** Los tipos que se ofrecen para un vehículo: los de motor sólo si lleva motor, los de cubiertas sólo si lleva cubiertas y el control siempre. */
 export function tiposDisponibles(v: Pick<Vehiculo, "componentes" | "disposicion">): TipoDeService[] {
   const conMotor = v.componentes.some((c) => c.id === "motor");
   const conCubiertas = v.disposicion != null;
-  return TIPOS_DE_SERVICE.filter((t) => (t.grupo === "motor" ? conMotor : conCubiertas));
+  return TIPOS_DE_SERVICE.filter((t) => (t.grupo === "control" ? true : t.grupo === "motor" ? conMotor : conCubiertas));
 }
 
 /** "Nombre: contenido", sin repetir el nombre cuando el contenido ya empieza con él. */

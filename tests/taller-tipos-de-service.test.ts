@@ -8,8 +8,8 @@ import { TIPOS_DE_SERVICE, codigoCombinado, contenidoDeTipo, flujoDeCubiertas, i
 const piezas = (tipos: TipoService[]) => itemsDeLosTipos(tipos).map((i) => i.pieza);
 
 describe("los tipos de service reales", () => {
-  it("son los diez del PDF, con sus códigos", () => {
-    expect(TIPOS_DE_SERVICE.map((t) => t.codigo)).toEqual(["A", "B", "C", "D", "V", "BC", "R", "N", "RB", "NB"]);
+  it("son los diez del PDF, con sus códigos, más el control («revisado, todo bien»)", () => {
+    expect(TIPOS_DE_SERVICE.map((t) => t.codigo)).toEqual(["A", "B", "C", "D", "V", "BC", "R", "N", "RB", "NB", "CT"]);
   });
 
   it("A: filtro de aceite, trampa, cartucho y filtro de aire, más el aceite de motor", () => {

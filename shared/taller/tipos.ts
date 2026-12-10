@@ -12,7 +12,10 @@ import {
 import { estadoPorKm, pctDeUsoPorKm, type ColorDeVida } from "./vida-util";
 
 /** Los códigos de los tipos de service reales (qué incluye cada uno está en `tipos-de-service.ts`). */
-export type CodigoDeService = "A" | "B" | "C" | "D" | "V" | "BC" | "R" | "N" | "RB" | "NB";
+export type CodigoDeService = "A" | "B" | "C" | "D" | "V" | "BC" | "R" | "N" | "RB" | "NB" | "CT";
+/** El «service» que deja constancia de que se controló y estaba todo bien: no cambia nada ni cuenta para el próximo service. */
+export const CODIGO_DE_CONTROL: CodigoDeService = "CT";
+export const esControl = (tipos: readonly string[]) => tipos.includes(CODIGO_DE_CONTROL);
 /** Un service puede ser de varios tipos a la vez ("A + D + R"); "otro" es una reparación suelta. */
 export type TipoService = CodigoDeService | "otro";
 
@@ -105,7 +108,10 @@ export interface Service {
   fecha: string;
   km: number;
   chofer: string;
+  /** Lo que se muestra: "Miguel", o "Miguel y Chelo" si fueron varios. */
   mecanico: string;
+  /** Los mecánicos de a uno (de la lista o escritos a mano), en el orden en que se cargaron. Vacío: no se anotó ninguno. */
+  mecanicos?: string[];
   obs: string;
   items: ItemHecho[];
 }
@@ -121,12 +127,31 @@ export interface PiezaDeComponente {
   alKm: number;
   fecha: string;
   obs: string;
+  /** El último control («revisado», sin cambios): NO cambia la condición, sólo deja constancia. */
+  ultimoControl?: { fecha: string; alKm: number; obs: string };
+  /** Todo lo que se le hizo, el más reciente primero. */
+  historia?: EntradaDeHistoria[];
+}
+/** Una línea de la historia de una pieza o componente: de qué service salió. */
+export interface EntradaDeHistoria {
+  fecha: string;
+  km: number;
+  accion: AccionHecha;
+  pieza: string;
+  obs: string;
+  mecanico: string;
+  /** El service (en la base) del que salió. */
+  serviceDbId?: number;
 }
 export interface Componente {
   id: string;
   nombre: string;
   piezas: PiezaDeComponente[];
   obs: string;
+  /** El último control de todo el componente o de alguna de sus piezas. */
+  ultimoControl?: { fecha: string; alKm: number; obs: string };
+  /** Lo que se le hizo al componente (reparaciones, cambios y controles), el más reciente primero. */
+  historia?: EntradaDeHistoria[];
 }
 
 export interface Vehiculo {
@@ -247,7 +272,8 @@ export function ultimoPorFecha<T extends ServiceConFecha>(services: readonly T[]
   return services.reduce<T | undefined>((mejor, s) => (!mejor || s.fecha > mejor.fecha || (s.fecha === mejor.fecha && s.km > mejor.km) ? s : mejor), undefined);
 }
 
-export const ultimoService = (v: Vehiculo): Service | undefined => ultimoPorFecha(v.services);
+/** El último service que hizo trabajo: un control («todo bien») deja constancia pero no cambia cuándo toca el próximo. */
+export const ultimoService = (v: Vehiculo): Service | undefined => ultimoPorFecha(v.services.filter((s) => !esControl(s.tipos)));
 
 /**
  * Cuándo toca el próximo service, sólo por km: no dice qué letra toca. Los tipos no tienen orden ni intervalo propio; el
