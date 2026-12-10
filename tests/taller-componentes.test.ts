@@ -55,6 +55,14 @@ describe("conHistoria: el estado de cada pieza sale de los services", () => {
     expect(c.historia?.[0]).toMatchObject({ fecha: "2026-12-04", mecanico: "Miguel y Chelo", serviceDbId: 1 });
   });
 
+  it("la observación de una reparación suelta se ve en sus piezas; la de un service común no se repite en cada una", () => {
+    const suelta = service(7, "2026-12-04", 182_400, [item("Caja de cambios", "Prensa y disco", "reparado")], { obs: "Se rearmó la caja." });
+    const comun = service(8, "2026-12-05", 182_500, [item("Motor", "Alternador", "reparado")], { tipos: ["A"], obs: "Service A completo." });
+    const c = componentesConHistoria("camion", [suelta, comun]);
+    expect(c.find((x) => x.id === "caja")!.piezas.find((p) => p.nombre === "Prensa y disco")!.obs).toBe("Se rearmó la caja.");
+    expect(c.find((x) => x.id === "motor")!.piezas.find((p) => p.nombre === "Alternador")!.obs).toBe("");
+  });
+
   it("el líquido de caja y diferencial aparece en los DOS componentes; un filtro de caja sólo en la caja", () => {
     const s = service(2, "2026-11-01", 170_000, [item(SECCION.liquidos, PIEZA.liquidoCajaDiferencial, "nuevo"), item(SECCION.filtros, PIEZA.filtroCaja, "nuevo")], { tipos: ["C"] });
     const comps = componentesConHistoria("camion", [s]);

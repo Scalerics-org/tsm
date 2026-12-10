@@ -1,7 +1,10 @@
 import { MODELOS } from "./base";
 import { PIEZAS_DE_RUEDA, type GrupoDePieza, type MedidaDePieza } from "@shared/taller/piezas-de-rueda";
 import type { ItemDeStock } from "@shared/taller/stock-consumibles";
-import type { Componente, CondicionPieza, CubiertaEnStock, Estado, PiezaDeComponente, TipoVehiculo, Vehiculo } from "@shared/taller/tipos";
+import { COMPONENTES_POR_TIPO as COMPONENTES_DE, PLANTILLA_DE_COMPONENTES as PLANTILLA, componentesSinHistoria, piezasDeRuedaDeLaBase } from "@shared/taller/componentes";
+import type { Componente, CondicionPieza, CubiertaEnStock, Estado, PiezaDeComponente, Service, Vehiculo } from "@shared/taller/tipos";
+
+export { componentesSinHistoria };
 
 /**
  * DATOS DE MENTIRA, segunda parte: los componentes (motor, caja…), las piezas de cada rueda (frenos y rodaje) y
@@ -35,32 +38,7 @@ function fechaHaceKm(hoy: string, km: number, kmPorDia: number): string | null {
 }
 
 // ── Componentes ──
-const PLANTILLA: Record<string, { nombre: string; piezas: string[] }> = {
-  motor: { nombre: "Motor", piezas: ["Alternador", "Arranque", "Correas", "Radiadores", "Otros"] },
-  caja: { nombre: "Caja de cambios", piezas: ["Prensa y disco", "Otros"] },
-  diferencial: { nombre: "Diferencial", piezas: ["Otros"] },
-  chasis: { nombre: "Chasis", piezas: ["Cabina", "Ejes", "Barras de dirección", "Chasis", "Carrocería", "Otros"] },
-  electricidad: { nombre: "Electricidad", piezas: ["Instalación general"] },
-};
-
-/** Qué componentes lleva cada tipo de vehículo. */
-const COMPONENTES_DE: Record<TipoVehiculo, string[]> = {
-  camion: ["motor", "caja", "diferencial", "chasis", "electricidad"],
-  semirremolque: ["chasis", "electricidad"],
-  acoplado: ["chasis", "electricidad"],
-  montacargas: ["motor", "caja", "chasis", "electricidad"],
-};
-
-/** Los componentes de un vehículo real, sin historia: todo original hasta que el taller cargue lo contrario. */
-export function componentesSinHistoria(tipo: TipoVehiculo): Componente[] {
-  return COMPONENTES_DE[tipo].map((id) => ({
-    id,
-    nombre: PLANTILLA[id].nombre,
-    piezas: PLANTILLA[id].piezas.map((nombre) => ({ nombre, condicion: "original" as CondicionPieza, alKm: 0, fecha: "", obs: "" })),
-    obs: "",
-  }));
-}
-
+// La plantilla de componentes vive en shared (`shared/taller/componentes.ts`): acá sólo se inventa la historia de los ejemplos.
 const OBS_PIEZA = [
   "",
   "",
@@ -110,6 +88,8 @@ export interface PiezaDeRueda {
   /** El día aproximado; `null` si no se sabe cuánto anda por día el vehículo (los camiones reales). */
   fecha: string | null;
   obs: string;
+  /** Nunca se le cargó nada (sólo en los vehículos de la base): no hay de dónde sacar su estado. */
+  sinRegistro?: boolean;
 }
 
 const OBS_RUEDA: Record<string, string> = {
@@ -122,7 +102,12 @@ const OBS_RUEDA: Record<string, string> = {
 /** El estado de una pieza según cuánto de su vida útil (de ejemplo) lleva. */
 const estadoPorUso = (uso: number): Estado => (uso >= 0.9 ? "rojo" : uso >= 0.7 ? "ambar" : "verde");
 
-export function piezasDeRueda(v: Pick<Vehiculo, "patente" | "km" | "kmPorDia">, numero: number, hoy: string): PiezaDeRueda[] {
+/**
+ * Las piezas de una rueda. Un vehículo de la base (con `id`) las saca de sus services de verdad; sin nada cargado, una pieza queda
+ * «sin registro» en vez de verde inventado. Los vehículos de ejemplo siguen con la cuenta de mentira.
+ */
+export function piezasDeRueda(v: Pick<Vehiculo, "patente" | "km" | "kmPorDia"> & { id?: number; services?: readonly Service[] }, numero: number, hoy: string): PiezaDeRueda[] {
+  if (v.id != null) return piezasDeRuedaDeLaBase({ km: v.km, services: v.services ?? [] }, numero);
   return PIEZAS_DE_RUEDA.map((p) => {
     const uso = 0.12 + 0.95 * azar(`${v.patente}-${numero}-${p.id}`);
     const kmDesde = Math.min(v.km, Math.round((p.vida * uso) / 100) * 100);

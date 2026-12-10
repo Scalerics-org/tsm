@@ -92,7 +92,9 @@ function entradasDelComponente(componente: Componente, services: readonly Servic
         km: s.km,
         accion: it.accion,
         pieza: it.pieza,
-        obs: it.obs || (control ? s.obs : ""),
+        // Lo que se contó del ítem; si no, la observación del service cuando ES la constancia (un control) o la descripción de
+        // la reparación suelta (sin tipo, u «otro»). En un service común no se repite en cada pieza.
+        obs: it.obs || (control || s.tipos.every((t) => t === "otro") ? s.obs : ""),
         mecanico: s.mecanico,
         serviceDbId: s.dbId,
         deControl: control,

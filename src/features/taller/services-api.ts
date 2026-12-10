@@ -4,6 +4,7 @@ import { insumoQueCorresponde, type AsignacionDelCamion, type Insumo } from "@sh
 import type { AccionDePosicion } from "@shared/taller/service-cubiertas";
 import type { AccionHecha, ItemHecho, Service, TipoService, Vehiculo } from "@shared/taller/tipos";
 import type { ItemDeServiceDb, ServiceDb } from "@shared/taller/services-db";
+import { conHistoria } from "@shared/taller/componentes";
 
 /**
  * Los services, los insumos (filtros y aceites con su stock), los mecánicos y qué insumo usa cada camión: todo vive en la base
@@ -90,6 +91,7 @@ export const serviceDePantalla = (s: ServiceDb): Service => ({
   km: s.km,
   chofer: s.chofer,
   mecanico: s.mecanico,
+  mecanicos: s.mecanicos.map((m) => m.nombre),
   obs: s.obs,
   items: s.items.map(itemDePantalla),
 });
@@ -98,7 +100,8 @@ export const serviceDePantalla = (s: ServiceDb): Service => ({
 export function conLosServicesDeLaBase(v: Vehiculo, e: EstadoDeServices = estado): Vehiculo {
   if (v.id == null) return v;
   const propios = e.services.filter((s) => s.truck_id === v.id).map(serviceDePantalla);
-  return { ...v, services: propios };
+  // Los componentes salen de lo que dicen los services (SCAL-236): la última reparación de cada pieza y su último control.
+  return { ...v, services: propios, componentes: conHistoria(v.componentes, propios) };
 }
 
 /** Lo que usa cada camión, por tipo de insumo, para `insumoQueCorresponde`. */
@@ -135,6 +138,8 @@ export interface EntradaDeServicePantalla {
   tipos: string[];
   mecanico_id?: number | null;
   mecanico_texto?: string;
+  /** Los que hicieron el trabajo (de la lista, `{ id }`, o escritos, `{ texto }`); el primero es el de siempre. */
+  mecanicos?: ({ id: number } | { texto: string })[];
   driver_id?: number | null;
   chofer_texto?: string;
   obs?: string;

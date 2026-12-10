@@ -85,6 +85,7 @@ export function TablaDeRuedas({ vehiculo, disposicion, grupo }: { vehiculo: Vehi
 
 /** Una celda: la medida si la pieza la tiene (con su mínimo o máximo), y si no, hace cuánto se la cambió. */
 function Celda({ p, vehiculo }: { p: PiezaDeRueda; vehiculo: Vehiculo }) {
+  if (p.sinRegistro) return <span className="block text-xs font-normal text-ink/45">Sin registro</span>;
   return (
     <span className="block font-semibold" style={{ color: COLOR_ESTADO[p.estado] }}>
       {p.medida ? (

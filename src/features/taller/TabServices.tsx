@@ -8,6 +8,7 @@ import { UMBRAL_AMBAR_SERVICE_KM, UMBRAL_ROJO_SERVICE_KM } from "@shared/taller/
 import { NOMBRE_OTRO, EXPLICACION_OTRO, TIPOS_DE_SERVICE, codigoCombinado, contenidoDeTipo, type GrupoDeService } from "@shared/taller/tipos-de-service";
 import { COLOR_ESTADO } from "./VistaSuperior";
 import {
+  esControl,
   fmtUso,
   proximoService,
   textoDelIntervalo,
@@ -24,8 +25,10 @@ import {
 export function CodigoPill({ tipos }: { tipos: TipoService[] }) {
   const grupos = new Set<GrupoDeService | "otro">(tipos.map((t) => (t === "otro" ? "otro" : TIPOS_DE_SERVICE.find((x) => x.codigo === t)?.grupo ?? "motor")));
   const clase =
-    grupos.has("otro") && grupos.size === 1
-      ? "border-st-amberBd bg-st-amberBg text-st-amberTx"
+    grupos.has("control")
+      ? "border-st-greenBd bg-st-greenBg text-st-greenTx"
+      : grupos.has("otro") && grupos.size === 1
+        ? "border-st-amberBd bg-st-amberBg text-st-amberTx"
       : grupos.has("motor") && grupos.has("cubiertas")
         ? "border-navy bg-navy text-bg"
         : grupos.has("cubiertas")
@@ -223,6 +226,11 @@ export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
 
 /** "9 cosas: Aceite de motor, Filtro de aceite, Alternador…" */
 export function resumenDeItems(s: Service): string {
+  // Un control se ve como «Control ✓ 05/12» con lo que se revisó y su observación, si la hay (no obliga a escribirla).
+  if (esControl(s.tipos)) {
+    const revisado = s.items.map((i) => i.seccion).filter((x, k, todos) => todos.indexOf(x) === k);
+    return [`Control ✓ ${fmtDate(s.fecha).slice(0, 5)}`, revisado.join(", "), s.obs].filter(Boolean).join(" · ");
+  }
   if (s.items.length === 0) return s.obs;
   const nombres = s.items.slice(0, 3).map((i) => i.pieza.split(" · ")[0]);
   return `${s.items.length} ${s.items.length === 1 ? "cosa" : "cosas"}: ${nombres.join(", ")}${s.items.length > 3 ? "…" : ""}`;

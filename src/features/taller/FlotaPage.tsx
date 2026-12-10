@@ -192,7 +192,7 @@ export function FlotaPage() {
       </ul>
 
       <p className="text-xs text-ink/50">
-        Los semirremolques y acoplados llevan cubiertas, frenos y componentes; el montacargas cuenta horas en vez de km. El montacargas, los componentes y los frenos y rodaje son datos de ejemplo.
+        Los semirremolques y acoplados llevan cubiertas, frenos y componentes; el montacargas cuenta horas en vez de km. Sólo el montacargas es de ejemplo: los componentes y los frenos y rodaje de los vehículos de la base salen de sus services.
       </p>
     </div>
   );

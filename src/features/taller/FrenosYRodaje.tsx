@@ -6,6 +6,9 @@ import { type Estado, type Vehiculo, fmtUso } from "@shared/taller/tipos";
 
 const FONDO: Record<Estado, string> = { verde: "#e0eee3", ambar: "#f6ecd9", rojo: "#f6e2df" };
 const TEXTO_ESTADO: Record<Estado, string> = { verde: "Bien", ambar: "A mirar", rojo: "Para cambiar" };
+/** El gris de «sin registro»: no es verde (bien) ni nada que se haya medido. */
+const COLOR_SIN_REGISTRO = "#8a8d8f";
+const colorDe = (p: PiezaDeRueda) => (p.sinRegistro ? COLOR_SIN_REGISTRO : COLOR_ESTADO[p.estado]);
 const GRUPOS: { id: GrupoDePieza; titulo: string }[] = [
   { id: "rueda", titulo: "Rueda" },
   { id: "freno", titulo: "Frenos" },
@@ -42,7 +45,7 @@ export function FrenosYRodaje({ vehiculo, piezas }: { vehiculo: Vehiculo; piezas
                     onClick={() => setElegida(elegida === p.id ? null : p.id)}
                     aria-pressed={elegida === p.id}
                     className={`flex min-h-[44px] w-full items-start gap-3 py-2 pl-3 pr-2 text-left ${elegida === p.id ? "bg-brand-100" : "hover:bg-ink/[.04]"}`}
-                    style={{ boxShadow: `inset 4px 0 0 ${COLOR_ESTADO[p.estado]}` }}
+                    style={{ boxShadow: `inset 4px 0 0 ${colorDe(p)}` }}
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-semibold text-ink">{p.nombre}</span>
@@ -56,12 +59,12 @@ export function FrenosYRodaje({ vehiculo, piezas }: { vehiculo: Vehiculo; piezas
                             </span>
                           </b>
                         )}
-                        {fmtDate(p.fecha)} · hace {fmtUso(vehiculo, p.kmDesde)}
+                        {p.sinRegistro ? "Todavía no se le cargó nada" : `${fmtDate(p.fecha)} · hace ${fmtUso(vehiculo, p.kmDesde)}`}
                       </span>
                       {p.obs && <span className="block text-xs text-ink/60">{p.obs}</span>}
                     </span>
-                    <span className="flex-none pt-0.5 font-cond text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: COLOR_ESTADO[p.estado] }}>
-                      {TEXTO_ESTADO[p.estado]}
+                    <span className="flex-none pt-0.5 font-cond text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: colorDe(p) }}>
+                      {p.sinRegistro ? "Sin registro" : TEXTO_ESTADO[p.estado]}
                     </span>
                   </button>
                 </li>
@@ -142,7 +145,7 @@ function Despiece({
             role="button"
             tabIndex={0}
             aria-pressed={activa}
-            aria-label={`${f.rotulo}: ${TEXTO_ESTADO[p.estado]}`}
+            aria-label={`${f.rotulo}: ${p.sinRegistro ? "sin registro" : TEXTO_ESTADO[p.estado]}`}
             className="pieza"
             onClick={() => onElegir(f.id)}
             onKeyDown={(e) => {
@@ -152,12 +155,12 @@ function Despiece({
               }
             }}
           >
-            {f.dibujo({ fill: FONDO[p.estado], stroke: COLOR_ESTADO[p.estado], strokeWidth: activa ? 3 : 1.6 })}
+            {f.dibujo({ fill: p.sinRegistro ? "#eceeef" : FONDO[p.estado], stroke: colorDe(p), strokeWidth: activa ? 3 : 1.6 })}
             <line x1={x0 - 16} y1={y} x2={f.ancla[0]} y2={f.ancla[1]} stroke="#1d1f20" strokeOpacity={0.3} strokeDasharray="2 2.5" />
             <text x={x0} y={y} dominantBaseline="central" className="rotulo-pieza" fontWeight={activa ? 700 : 500}>
               {f.rotulo}
             </text>
-            <circle cx={x0 - 12} cy={y} r={3.5} fill={COLOR_ESTADO[p.estado]} />
+            <circle cx={x0 - 12} cy={y} r={3.5} fill={colorDe(p)} />
           </g>
         );
       })}

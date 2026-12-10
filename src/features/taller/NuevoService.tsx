@@ -17,7 +17,10 @@ import { CodigoPill } from "./TabServices";
 import { DescuentoDeInsumo } from "./DescuentoDeInsumo";
 import { numeroDeCantidad } from "@shared/taller/stock-consumibles";
 import { fmtCantidad, nombreDeInsumo } from "@shared/taller/insumos";
-import type { AccionHecha, TipoService, Vehiculo } from "@shared/taller/tipos";
+import { esControl, type AccionHecha, type TipoService, type Vehiculo } from "@shared/taller/tipos";
+import { TODO_EL_COMPONENTE } from "@shared/taller/componentes";
+import { nombresDeMecanicos } from "@shared/taller/services-db";
+import { CODIGO_DE_CONTROL } from "@shared/taller/tipos";
 import { EXPLICACION_OTRO, NOMBRE_OTRO, SECCION, contenidoDeTipo, itemsDeLosTipos, descripcionDeTipo, flujoDeCubiertas, tiposDisponibles } from "@shared/taller/tipos-de-service";
 
 const ACCIONES: AccionHecha[] = ["reparado", "nuevo", "revisado"];
@@ -31,7 +34,12 @@ const CtxCubiertas = createContext<ContextoDeCubiertas>({ posiciones: [] });
 interface Datos {
   fecha: string;
   km: string;
+  /** Lo que se está escribiendo en el campo del mecánico (todavía no agregado a la lista). */
   mecanico: string;
+  /** Los mecánicos que hicieron el trabajo, en orden: de la lista o escritos a mano. */
+  mecanicos: string[];
+  /** Observación del service; en un control es la constancia que se ve en el historial (opcional). */
+  obs: string;
   chofer: string;
   /** Es el último service que el camión tenía antes del sistema: se guarda con su fecha y km viejos y no descuenta stock. */
   cargaInicial: boolean;
@@ -71,18 +79,26 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
     fecha: hoyEnUruguay(),
     km: String(vehiculo.km),
     mecanico: "",
+    mecanicos: [],
+    obs: "",
     chofer: vehiculo.choferAsignado,
     cargaInicial: false,
   });
+  /** Los componentes que se controlaron («revisado, todo bien»); sólo cuenta si el tipo es el control. */
+  const [revisados, setRevisados] = useState<string[]>([]);
   const [sumarMecanico, setSumarMecanico] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorAlGuardar, setErrorAlGuardar] = useState("");
   const { mecanicos, insumos } = useServices();
   const { choferesConId } = useFlota();
   const esDemo = params.get("demo") === "1";
-  const [tipos, setTipos] = useState<TipoService[]>(() => (esDemo ? TIPOS_DEL_EJEMPLO.filter((t) => tiposDisponibles(vehiculo).some((d) => d.codigo === t)) : []));
+  // «Cargar reparación» de un componente llega con ?tipo=otro&sec=<componente>: «Otro / reparación suelta» y esa sección abierta.
+  const secPedida = params.get("sec") ?? params.get("seccion");
+  const [tipos, setTipos] = useState<TipoService[]>(() =>
+    esDemo ? TIPOS_DEL_EJEMPLO.filter((t) => tiposDisponibles(vehiculo).some((d) => d.codigo === t)) : params.get("tipo") === "otro" ? ["otro"] : [],
+  );
   const [marcas, setMarcas] = useState<Marcas>(() => (esDemo ? marcasDeEjemplo(vehiculo, secciones) : {}));
-  const [abierta, setAbierta] = useState<string | null>(params.get("seccion") ?? (esDemo ? "filtros" : secciones[0]?.id ?? null));
+  const [abierta, setAbierta] = useState<string | null>(secPedida && secciones.some((s) => s.id === secPedida) ? secPedida : esDemo ? "filtros" : (secciones[0]?.id ?? null));
 
   /** Lo que se marca solo al elegir los tipos: sus ítems de filtros y líquidos. Los de cubiertas se marcan a mano, por posición. */
   /** A las marcas nuevas de filtros y líquidos les pone el insumo que tiene asignado el camión (se puede cambiar). */
@@ -118,11 +134,19 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
   const kmNumero = Number(datos.km.replace(",", "."));
   const faltan = [!datos.fecha && "la fecha", !(kmNumero >= 0) || datos.km.trim() === "" ? (vehiculo.unidad === "h" ? "las horas" : "los km") : false].filter(Boolean) as string[];
 
-  const items = useMemo(() => itemsDeMarcas(secciones, marcas), [secciones, marcas]);
-  const marcadas = items.length + accionesDeCubiertas.length;
+  const esDeControl = esControl(tipos);
+  const itemsMarcados = useMemo(() => itemsDeMarcas(secciones, marcas), [secciones, marcas]);
+  // Un control («revisado, todo bien») deja constancia de los componentes revisados enteros: no hay piezas ni cubiertas ni insumos.
+  const itemsDelControl = useMemo(
+    () => vehiculo.componentes.filter((c) => revisados.includes(c.id)).map((c) => ({ seccion: c.nombre, sujeto: "", pieza: TODO_EL_COMPONENTE, accion: "revisado" as AccionHecha, obs: "" }) as ReturnType<typeof itemsDeMarcas>[number]),
+    [vehiculo.componentes, revisados],
+  );
+  const items = esDeControl ? itemsDelControl : itemsMarcados;
+  const marcadas = items.length + (esDeControl ? 0 : accionesDeCubiertas.length);
   // Lo que el service manda a la base: cada ítem marcado, con el insumo que se usó y cuánto (si es de filtros o líquidos).
   const paraLaBase = useMemo(() => {
     const salida: { item: ReturnType<typeof itemsDeMarcas>[number]; insumo_id: number | null; cantidad: number | null; fuera_del_tipo: boolean }[] = [];
+    if (esDeControl) return itemsDelControl.map((item) => ({ item, insumo_id: null, cantidad: null, fuera_del_tipo: false }));
     const deLosTipos = itemsDeLosTipos(tipos);
     for (const sec of secciones)
       for (const g of sec.grupos)
@@ -142,7 +166,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
           );
         }
     return salida;
-  }, [secciones, marcas, insumos, tipos]);
+  }, [secciones, marcas, insumos, tipos, esDeControl, itemsDelControl]);
   const usos = paraLaBase.filter((x) => x.insumo_id != null);
   const litrosSinDecir = usos.filter((x) => x.cantidad == null);
   const sinStock = useMemo(() => {
@@ -168,9 +192,15 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
     setGuardando(true);
     setErrorAlGuardar("");
     try {
-      const nombreMecanico = datos.mecanico.trim();
-      let mecanico = mecanicos.find((m) => mismoNombre(m.nombre, nombreMecanico));
-      if (!mecanico && nombreMecanico && sumarMecanico) mecanico = await crearMecanico(nombreMecanico);
+      // Los mecánicos: los ya agregados más lo que quedó escrito en el campo. Los de la lista van por id; los demás, por texto
+      // (y se suman a la lista si se tildó).
+      const nombres = [...datos.mecanicos, datos.mecanico.trim()].filter((n, i, todos) => n && todos.findIndex((x) => mismoNombre(x, n)) === i);
+      const quienes: ({ id: number } | { texto: string })[] = [];
+      for (const nombre of nombres) {
+        let m = mecanicos.find((x) => mismoNombre(x.nombre, nombre));
+        if (!m && sumarMecanico) m = await crearMecanico(nombre);
+        quienes.push(m ? { id: m.id } : { texto: nombre });
+      }
       const nombreChofer = datos.chofer.trim();
       const chofer = choferesConId.find((c) => mismoNombre(c.name, nombreChofer));
       const r = await crearServiceEnLaBase({
@@ -178,12 +208,12 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
         fecha: datos.fecha,
         km: kmNumero,
         tipos,
-        mecanico_id: mecanico?.id ?? null,
-        mecanico_texto: mecanico ? "" : nombreMecanico,
+        mecanicos: quienes,
         driver_id: chofer?.id ?? null,
         chofer_texto: chofer ? "" : nombreChofer,
+        obs: datos.obs.trim(),
         es_carga_inicial: datos.cargaInicial,
-        cubiertas: accionesDeCubiertas,
+        cubiertas: esDeControl ? [] : accionesDeCubiertas,
         items: paraLaBase.map((x) => ({
           seccion: x.item.seccion,
           sujeto: x.item.sujeto,
@@ -248,7 +278,11 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
         <PasoDatos vehiculo={vehiculo} datos={datos} tipos={tipos} onTipos={cambiarTipos} onCambio={cambiarDato} faltan={faltan} onSiguiente={() => irA(2)} sumarMecanico={sumarMecanico} onSumar={setSumarMecanico} />
       )}
 
-      {paso === 2 && (
+      {paso === 2 && esDeControl && (
+        <PasoControl vehiculo={vehiculo} revisados={revisados} onCambio={setRevisados} obs={datos.obs} onAtras={() => irA(1)} onRevisar={() => irA(3)} />
+      )}
+
+      {paso === 2 && !esDeControl && (
         <PasoMarcar
           tipos={tipos}
           secciones={secciones}
@@ -272,7 +306,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
             <Resumen titulo="Tipos" valor={<CodigoPill tipos={tipos} />} />
             <Resumen titulo="Fecha" valor={fmtDate(datos.fecha)} />
             <Resumen titulo={vehiculo.unidad === "h" ? "Horas" : "Km"} valor={`${kmNumero.toLocaleString("es-UY")} ${vehiculo.unidad}`} />
-            <Resumen titulo="Mecánico" valor={datos.mecanico.trim() || "—"} />
+            <Resumen titulo={datos.mecanicos.length + (datos.mecanico.trim() ? 1 : 0) > 1 ? "Mecánicos" : "Mecánico"} valor={nombresDeMecanicos([...datos.mecanicos, datos.mecanico.trim()].filter(Boolean)) || "—"} />
             <Resumen titulo={vehiculo.unidad === "h" ? "Operador" : "Chofer"} valor={datos.chofer.trim() || "—"} />
           </div>
 
@@ -290,7 +324,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
           <h3 className="font-cond text-xl">
             Lo que se va a guardar <span className="text-base text-ink/50">({marcadas})</span>
           </h3>
-          {accionesDeCubiertas.length > 0 && (
+          {!esDeControl && accionesDeCubiertas.length > 0 && (
             <ul data-cubiertas-a-guardar className="panel divide-y divide-ink/10">
               {accionesDeCubiertas.map((a) => (
                 <li key={a.posicion} className="px-4 py-2.5 text-[15px]">
@@ -301,9 +335,19 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
               <li className="bg-surface/60 px-4 py-2 text-xs text-ink/60">Las cubiertas se mueven al guardar, en el mismo paso que el service.</li>
             </ul>
           )}
+          {datos.obs.trim() && (
+            <p data-obs-del-service className="border-l-4 border-l-ink/30 bg-surface/60 px-3 py-2 text-sm text-ink/75">
+              <b>Observación: </b>
+              {datos.obs.trim()}
+            </p>
+          )}
           {marcadas === 0 ? (
             <p className="border border-st-amberBd bg-st-amberBg px-4 py-3 text-sm text-st-amberTx">
-              {tipos.length > 0 ? "No marcaste ítems: se guarda solo con el tipo de service." : "No marcaste nada todavía. Un service guarda sólo lo que se marca: volvé y marcá lo que se hizo."}
+              {esDeControl
+                ? "Se guarda como un control sin componentes marcados: deja constancia con la fecha, el km y la observación."
+                : tipos.length > 0
+                  ? "No marcaste ítems: se guarda solo con el tipo de service."
+                  : "No marcaste nada todavía. Un service guarda sólo lo que se marca: volvé y marcá lo que se hizo."}
             </p>
           ) : (
             <ul className="panel divide-y divide-ink/10">
@@ -432,7 +476,15 @@ function PasoDatos({
   const { mecanicos } = useServices();
   const esHoras = vehiculo.unidad === "h";
   const disponibles = tiposDisponibles(vehiculo);
-  const alternar = (codigo: TipoService, on: boolean) => onTipos(on ? [...tipos, codigo] : tipos.filter((t) => t !== codigo));
+  // El control («revisado, todo bien») va solo: no se mezcla con un service de trabajo ni con una reparación.
+  const alternar = (codigo: TipoService, on: boolean) =>
+    onTipos(!on ? tipos.filter((t) => t !== codigo) : codigo === CODIGO_DE_CONTROL ? [codigo] : [...tipos.filter((t) => t !== CODIGO_DE_CONTROL), codigo]);
+  const nombresNuevos = [...datos.mecanicos, datos.mecanico.trim()].filter((n) => n && !mecanicos.some((m) => mismoNombre(m.nombre, n)));
+  const agregarMecanico = () => {
+    const nombre = datos.mecanico.trim();
+    if (!nombre) return;
+    onCambio({ mecanicos: datos.mecanicos.some((m) => mismoNombre(m, nombre)) ? datos.mecanicos : [...datos.mecanicos, nombre], mecanico: "" });
+  };
   return (
     <section className="panel space-y-5 p-4">
       <Corners />
@@ -478,28 +530,68 @@ function PasoDatos({
         })}
         <div className="grid gap-2 sm:grid-cols-2">
           <OpcionDeTipo codigo="otro" nombre={NOMBRE_OTRO} detalle={EXPLICACION_OTRO} activo={tipos.includes("otro")} onCambio={alternar} />
+          {disponibles
+            .filter((t) => t.grupo === "control")
+            .map((t) => (
+              <OpcionDeTipo key={t.codigo} codigo={t.codigo} nombre={t.nombre} detalle={contenidoDeTipo(t)} activo={tipos.includes(t.codigo)} onCambio={alternar} />
+            ))}
         </div>
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block">
-          <span className="label">Mecánico</span>
-          <input list="mecanicos" className="input min-h-[44px]" value={datos.mecanico} onChange={(e) => onCambio({ mecanico: e.target.value })} />
-          <datalist id="mecanicos">
-            {mecanicos
-              .filter((m) => m.activo === 1)
-              .map((m) => (
-                <option key={m.id} value={m.nombre} />
+        <div data-mecanicos>
+          <label className="block">
+            <span className="label">Mecánicos</span>
+            <div className="flex gap-2">
+              <input
+                list="mecanicos"
+                className="input min-h-[44px] flex-1"
+                value={datos.mecanico}
+                onChange={(e) => onCambio({ mecanico: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    agregarMecanico();
+                  }
+                }}
+              />
+              <button type="button" data-agregar-mecanico onClick={agregarMecanico} disabled={!datos.mecanico.trim()} className="btn btn-secondary min-h-[44px]">
+                Agregar
+              </button>
+            </div>
+            <datalist id="mecanicos">
+              {mecanicos
+                .filter((m) => m.activo === 1)
+                .map((m) => (
+                  <option key={m.id} value={m.nombre} />
+                ))}
+            </datalist>
+          </label>
+          {datos.mecanicos.length > 0 && (
+            <ul className="mt-2 flex flex-wrap gap-2" aria-label="Mecánicos del service">
+              {datos.mecanicos.map((n) => (
+                <li key={n} data-mecanico-elegido className="flex items-center gap-1 border border-ink/20 bg-white py-1 pl-3 pr-1 text-sm">
+                  {n}
+                  <button
+                    type="button"
+                    aria-label={`Quitar a ${n}`}
+                    onClick={() => onCambio({ mecanicos: datos.mecanicos.filter((x) => x !== n) })}
+                    className="grid h-8 w-8 place-items-center text-ink/55 hover:text-ink"
+                  >
+                    ×
+                  </button>
+                </li>
               ))}
-          </datalist>
-          <span className="mt-1 block text-xs text-ink/55">Opcional: de la lista, o escribí el nombre.</span>
-          {datos.mecanico.trim() && !mecanicos.some((m) => m.nombre.trim().toLowerCase() === datos.mecanico.trim().toLowerCase()) && (
+            </ul>
+          )}
+          <span className="mt-1 block text-xs text-ink/55">Opcional. Elegí de la lista o escribí el nombre, y tocá Agregar: pueden ser varios.</span>
+          {nombresNuevos.length > 0 && (
             <label className="mt-1 flex min-h-[44px] items-center gap-2 text-sm">
               <input type="checkbox" className="h-5 w-5" checked={sumarMecanico} onChange={(e) => onSumar(e.target.checked)} />
-              Sumar a «{datos.mecanico.trim()}» a la lista de mecánicos
+              Sumar {nombresNuevos.length === 1 ? `a «${nombresNuevos[0]}»` : "los nombres nuevos"} a la lista de mecánicos
             </label>
           )}
-        </label>
+        </div>
         <label className="block">
           <span className="label">{esHoras ? "Operador" : "Chofer que anda en el camión"}</span>
           <input list="choferes" className="input min-h-[44px]" value={datos.chofer} onChange={(e) => onCambio({ chofer: e.target.value })} />
@@ -513,6 +605,19 @@ function PasoDatos({
           <span className="mt-1 block text-xs text-ink/55">Se elige de los choferes cargados, o se escribe el nombre si no está.</span>
         </label>
       </div>
+
+      <label className="block">
+        <span className="label">{tipos.includes(CODIGO_DE_CONTROL) ? "Observación del control (opcional)" : "Observación (opcional)"}</span>
+        <textarea
+          data-obs
+          rows={2}
+          maxLength={500}
+          className="input w-full"
+          value={datos.obs}
+          onChange={(e) => onCambio({ obs: e.target.value })}
+          placeholder={tipos.includes(CODIGO_DE_CONTROL) ? "Por ejemplo: sin pérdidas, juego normal. No hace falta escribir nada para dejar constancia." : ""}
+        />
+      </label>
 
       <label className="flex min-h-[44px] items-start gap-3 border border-ink/[.2] bg-white px-3 py-2.5" data-carga-inicial>
         <input type="checkbox" className="mt-1 h-5 w-5 flex-none" checked={datos.cargaInicial} onChange={(e) => onCambio({ cargaInicial: e.target.checked })} />
@@ -559,6 +664,55 @@ function OpcionDeTipo({
         <span className="block text-xs text-ink/55">{detalle}</span>
       </span>
     </label>
+  );
+}
+
+// ── Paso 2 de un control: qué componentes se revisaron (sin piezas, sin cambios, sin insumos) ──
+function PasoControl({
+  vehiculo,
+  revisados,
+  onCambio,
+  obs,
+  onAtras,
+  onRevisar,
+}: {
+  vehiculo: Vehiculo;
+  revisados: string[];
+  onCambio: (ids: string[]) => void;
+  obs: string;
+  onAtras: () => void;
+  onRevisar: () => void;
+}) {
+  const alternar = (id: string, on: boolean) => onCambio(on ? [...revisados, id] : revisados.filter((x) => x !== id));
+  return (
+    <section data-paso-control className="panel space-y-4 p-4">
+      <Corners />
+      <p className="text-sm text-ink/70">
+        Un control deja constancia de que se miró y estaba todo bien: no cambia el estado de ninguna pieza (sigue original, reparada o nueva) y no descuenta stock. Marcá lo que se revisó.
+      </p>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {vehiculo.componentes.map((c) => (
+          <li key={c.id}>
+            <label data-revisado={c.id} className={`flex min-h-[44px] cursor-pointer items-center gap-3 border px-3 py-2.5 ${revisados.includes(c.id) ? "border-navy bg-brand-100" : "border-ink/[.2] bg-white hover:bg-ink/[.04]"}`}>
+              <input type="checkbox" className="h-5 w-5 flex-none" checked={revisados.includes(c.id)} onChange={(e) => alternar(c.id, e.target.checked)} />
+              <span className="font-semibold">{c.nombre}</span>
+              <span className="ml-auto text-xs text-ink/55">revisado, todo bien</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-ink/55">
+        {obs.trim() ? `Observación: ${obs.trim()}` : "Sin observación: no hace falta escribir nada para dejar constancia (se puede agregar en el paso de los datos)."}
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" onClick={onAtras} className="btn btn-secondary min-h-[44px]">
+          ← Datos
+        </button>
+        <button type="button" data-revisar onClick={onRevisar} className="btn btn-primary min-h-[44px]">
+          Revisar y guardar →
+        </button>
+      </div>
+    </section>
   );
 }
 

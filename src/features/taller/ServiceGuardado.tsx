@@ -70,7 +70,7 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
       <dl className="panel grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-4 md:grid-cols-4">
         <Cabecera titulo="Fecha" valor={fmtDate(s.fecha)} />
         <Cabecera titulo={vehiculo.unidad === "h" ? "Horas" : "Km"} valor={fmtUso(vehiculo, s.km)} />
-        <Cabecera titulo="Mecánico" valor={s.mecanico || "—"} />
+        <Cabecera titulo={(s.mecanicos?.length ?? 0) > 1 ? "Mecánicos" : "Mecánico"} valor={s.mecanico || "—"} />
         <Cabecera titulo={vehiculo.unidad === "h" ? "Operador" : "Chofer"} valor={s.chofer || "—"} />
         <Corners />
       </dl>

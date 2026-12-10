@@ -1,6 +1,6 @@
 import type { Truck } from "@shared/domain";
 import { hoyEnUruguay } from "@shared/vencimientos";
-import { componentesSinHistoria } from "./datos-extra";
+import { componentesSinHistoria } from "@shared/taller/componentes";
 import { disposicionDeCamion } from "@shared/taller/flota-real";
 import type { Disposicion } from "@shared/taller/disposicion";
 import type { TipoVehiculo, Vehiculo } from "@shared/taller/tipos";

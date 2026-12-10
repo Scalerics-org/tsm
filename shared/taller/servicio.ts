@@ -2,6 +2,7 @@ import type { CambioDeCubierta } from "./cambio-cubiertas";
 import { numeroDeCantidad, type ConsumoDeStock, type ItemDeStock } from "./stock-consumibles";
 import { FILTRO_DEL_STOCK, PIEZA, SECCION, flujoDeCubiertas, itemsDeLosTipos } from "./tipos-de-service";
 import { posiciones } from "./disposicion";
+import { PLANTILLA_DE_COMPONENTES } from "./componentes";
 import { MODELOS } from "./modelos";
 import { PIEZAS_DE_RUEDA } from "./piezas-de-rueda";
 import type { AccionHecha, ItemHecho, Service, TipoService, Vehiculo } from "./tipos";
@@ -39,6 +40,10 @@ export interface SeccionDeService {
 }
 
 export const claveDeItem = (seccion: string, it: Pick<ItemCatalogo, "sujeto" | "pieza">) => `${seccion}|${it.sujeto}|${it.pieza}`;
+
+/** Las piezas de la planilla de un componente: las que suma su historia (el líquido de la caja…) ya se marcan en Filtros y Líquidos. */
+const piezasDeLaPlanilla = (c: { id: string; piezas: { nombre: string }[] }): string[] =>
+  (PLANTILLA_DE_COMPONENTES as Record<string, { piezas: string[] } | undefined>)[c.id]?.piezas ?? c.piezas.map((p) => p.nombre);
 
 const soloPiezas = (nombres: string[]): GrupoDeItems => ({ titulo: "", items: nombres.map((pieza) => ({ sujeto: "", pieza })) });
 
@@ -81,7 +86,7 @@ export function seccionesDeService(v: Vehiculo): SeccionDeService[] {
   for (const id of ["motor", "caja", "diferencial"]) {
     const c = componente(id);
     if (!c) continue;
-    const piezas = soloPiezas(c.piezas.map((p) => p.nombre));
+    const piezas = soloPiezas(piezasDeLaPlanilla(c));
     // La regulación de válvulas (tipo V) es del motor: se "hace", no se repara ni se cambia.
     if (id === "motor") piezas.items.push({ sujeto: "", pieza: PIEZA.valvulas, accionPorDefecto: "hecho", acciones: ["hecho"] });
     secciones.push({ id, nombre: c.nombre, grupos: [piezas] });
@@ -117,7 +122,7 @@ export function seccionesDeService(v: Vehiculo): SeccionDeService[] {
 
   for (const id of ["chasis", "electricidad"]) {
     const c = componente(id);
-    if (c) secciones.push({ id, nombre: c.nombre, grupos: [soloPiezas(c.piezas.map((p) => p.nombre))] });
+    if (c) secciones.push({ id, nombre: c.nombre, grupos: [soloPiezas(piezasDeLaPlanilla(c))] });
   }
   return secciones;
 }
