@@ -80,7 +80,7 @@ export function seccionesDeService(v: Vehiculo): SeccionDeService[] {
     secciones.push({
       id: "liquidos",
       nombre: SECCION.liquidos,
-      grupos: [{ titulo: "", items: [PIEZA.aceiteMotor, PIEZA.liquidoCajaDiferencial, PIEZA.aguaMotor].map(cambio) }],
+      grupos: [{ titulo: "", items: [PIEZA.aceiteMotor, PIEZA.liquidoCaja, PIEZA.liquidoDiferencial, PIEZA.aguaMotor].map(cambio) }],
     });
   }
   for (const id of ["motor", "caja", "diferencial"]) {

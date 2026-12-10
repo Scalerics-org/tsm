@@ -24,7 +24,7 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
         <p className="max-w-prose text-sm text-ink/60">
           {clase === "filtro"
             ? "Cada modelo de filtro, agrupado por para qué es. Se le asigna a cada camión el que usa (en su ficha) y el service lo descuenta solo."
-            : "El aceite de motor es el mismo para todos; el de caja y diferencial tiene tres tipos. Se cargan en litros."}
+            : "Cada aceite tiene su tipo: el de motor, el de caja, el de diferencial y el líquido refrigerante. Se cargan en litros."}
         </p>
         {puede && (
           <button type="button" data-agregar-insumo onClick={() => setAgregando(true)} className="btn btn-navy min-h-[44px]">

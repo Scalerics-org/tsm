@@ -15,7 +15,7 @@ export interface TipoDeInsumo {
   /** Lo que se guarda en la base. */
   id: string;
   clase: ClaseDeInsumo;
-  /** Cómo se lee en pantalla ("Filtro de aceite de motor", "Aceite de caja y diferencial"). */
+  /** Cómo se lee en pantalla ("Filtro de aceite de motor", "Aceite de caja"). */
   nombre: string;
   /** La pieza del service que lo gasta (ver `PIEZA`). */
   pieza: string;
@@ -36,7 +36,9 @@ export const TIPOS_DE_INSUMO: TipoDeInsumo[] = [
   filtro("aps", PIEZA.filtroAps),
   filtro("hidraulico", PIEZA.filtroHidraulico),
   { id: "motor", clase: "aceite", nombre: "Aceite de motor", pieza: PIEZA.aceiteMotor, unidad: "L" },
-  { id: "caja_diferencial", clase: "aceite", nombre: "Aceite de caja y diferencial", pieza: PIEZA.liquidoCajaDiferencial, unidad: "L" },
+  // Cada uno con su tipo, y con un id que no choca con el del filtro de caja / diferencial (`camion_insumos` es único por camión y tipo).
+  { id: "aceite_caja", clase: "aceite", nombre: "Aceite de caja", pieza: PIEZA.liquidoCaja, unidad: "L" },
+  { id: "aceite_diferencial", clase: "aceite", nombre: "Aceite de diferencial", pieza: PIEZA.liquidoDiferencial, unidad: "L" },
   { id: "agua", clase: "aceite", nombre: "Líquido refrigerante (agua del motor)", pieza: PIEZA.aguaMotor, unidad: "L" },
 ];
 
