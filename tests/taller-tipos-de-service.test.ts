@@ -19,10 +19,11 @@ describe("los tipos de service reales", () => {
     expect(piezas(["A"])).toHaveLength(5);
   });
 
-  it("C trae el centrífugo, los filtros de cabina, caja, diferencial y APS, y el líquido de caja y diferencial", () => {
+  it("C trae el centrífugo, los filtros de cabina, caja, diferencial y APS, y el líquido de caja y el de diferencial, cada uno aparte", () => {
     expect(piezas(["C"])).toEqual(
-      expect.arrayContaining(["Centrífugo de aceite", "Filtro de cabina", "Filtro de caja", "Filtro de diferencial", "Filtro APS", "Líquido de caja y diferencial"]),
+      expect.arrayContaining(["Centrífugo de aceite", "Filtro de cabina", "Filtro de caja", "Filtro de diferencial", "Filtro APS", "Líquido de caja", "Líquido de diferencial"]),
     );
+    expect(piezas(["C"])).not.toContain("Líquido de caja y diferencial");
   });
 
   it("si dos tipos comparten un ítem, va una sola vez", () => {

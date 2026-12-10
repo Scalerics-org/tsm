@@ -15,7 +15,8 @@ vi.mock("../src/features/taller/services-api", async (importarOriginal) => {
     { id: 1, clase: "filtro", tipo: "aceite_motor", marca: "Mann", modelo: "LF3000", unidad: "u", activo: true, existencia: 7 },
     { id: 2, clase: "filtro", tipo: "cabina", marca: "", modelo: "CU 2442", unidad: "u", activo: true, existencia: -1 },
     { id: 3, clase: "aceite", tipo: "motor", marca: "Shell", modelo: "15W40", unidad: "L", activo: true, existencia: 120 },
-    { id: 4, clase: "aceite", tipo: "caja_diferencial", marca: "", modelo: "80W90", unidad: "L", activo: true, existencia: 30 },
+    { id: 4, clase: "aceite", tipo: "aceite_caja", marca: "", modelo: "80W90", unidad: "L", activo: true, existencia: 30 },
+    { id: 5, clase: "aceite", tipo: "aceite_diferencial", marca: "", modelo: "85W140", unidad: "L", activo: true, existencia: 18 },
   ];
   return { ...original, useServices: () => ({ listo: true, error: null, services: [], insumos, mecanicos: [], asignaciones: [] }) };
 });
@@ -55,7 +56,11 @@ describe("Stock: una pestaña por vez", () => {
   it("tab=aceites muestra cada tipo de aceite con sus movimientos, y no los filtros", () => {
     const html = renderizar("?tab=aceites");
     expect(html).toContain("Aceite de motor");
-    expect(html).toContain("Aceite de caja y diferencial");
+    expect(html).toContain("Aceite de caja");
+    expect(html).toContain("Aceite de diferencial");
+    expect(html).not.toContain("Aceite de caja y diferencial");
+    expect(html).toContain("80W90");
+    expect(html).toContain("85W140");
     expect(html).toContain("15W40");
     expect(html).toContain(">historial<");
     expect(html).not.toContain("LF3000");

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { planearService, tiposValidos, type ContextoDeService } from "../shared/taller/services-plan";
 import { ErrorDePlan } from "../shared/taller/cubiertas-plan";
 import { PIEZA, SECCION } from "../shared/taller/tipos-de-service";
-import { cantidadEscrita, existenciaDe, insumoQueCorresponde, tipoDeLaPieza, type Insumo } from "../shared/taller/insumos";
+import { TIPOS_DE_INSUMO, cantidadEscrita, existenciaDe, insumoQueCorresponde, tipoDeLaPieza, type Insumo } from "../shared/taller/insumos";
 
 /**
  * El planificador de services y las cuentas de los insumos: lo que el celular manda (tipos, ítems, fecha, km) contra lo que
@@ -165,7 +165,10 @@ describe("planearService", () => {
 describe("insumos", () => {
   it("la pieza dice el tipo de insumo; una cubierta o una zapata no gastan insumo", () => {
     expect(tipoDeLaPieza(PIEZA.filtroCabina)?.id).toBe("cabina");
-    expect(tipoDeLaPieza(PIEZA.liquidoCajaDiferencial)?.id).toBe("caja_diferencial");
+    expect(tipoDeLaPieza(PIEZA.liquidoCaja)?.id).toBe("aceite_caja");
+    expect(tipoDeLaPieza(PIEZA.liquidoDiferencial)?.id).toBe("aceite_diferencial");
+    // La pieza vieja (los services ya guardados) no gasta ningún tipo nuevo.
+    expect(tipoDeLaPieza(PIEZA.liquidoCajaDiferencial)).toBeUndefined();
     expect(tipoDeLaPieza("Zapatas / cintas")).toBeUndefined();
   });
 
@@ -189,16 +192,31 @@ describe("insumos", () => {
       insumo({ id: 2, clase: "filtro", tipo: "aceite_motor" }),
       insumo({ id: 3, clase: "filtro", tipo: "cabina" }),
       insumo({ id: 4, clase: "aceite", tipo: "motor" }),
-      insumo({ id: 5, clase: "aceite", tipo: "caja_diferencial" }),
-      insumo({ id: 6, clase: "aceite", tipo: "caja_diferencial" }),
-      insumo({ id: 7, clase: "aceite", tipo: "caja_diferencial" }),
+      insumo({ id: 5, clase: "aceite", tipo: "aceite_caja" }),
+      insumo({ id: 6, clase: "aceite", tipo: "aceite_caja" }),
+      insumo({ id: 7, clase: "aceite", tipo: "aceite_diferencial" }),
+      insumo({ id: 8, clase: "aceite", tipo: "aceite_diferencial" }),
     ];
     it("el asignado a ese camión", () => {
       expect(insumoQueCorresponde(PIEZA.filtroAceite, { aceite_motor: 2 }, insumos)?.id).toBe(2);
     });
     it("sin asignar y con varios modelos de ese tipo no se adivina", () => {
       expect(insumoQueCorresponde(PIEZA.filtroAceite, {}, insumos)).toBeUndefined();
-      expect(insumoQueCorresponde(PIEZA.liquidoCajaDiferencial, {}, insumos)).toBeUndefined();
+      expect(insumoQueCorresponde(PIEZA.liquidoCaja, {}, insumos)).toBeUndefined();
+    });
+    it("un camión puede usar un aceite de caja y OTRO de diferencial a la vez (cada uno con su tipo)", () => {
+      const asignacion = { aceite_caja: 6, aceite_diferencial: 8 };
+      expect(insumoQueCorresponde(PIEZA.liquidoCaja, asignacion, insumos)?.id).toBe(6);
+      expect(insumoQueCorresponde(PIEZA.liquidoDiferencial, asignacion, insumos)?.id).toBe(8);
+      // Un insumo del diferencial no se sugiere para la caja aunque esté asignado a ese tipo.
+      expect(insumoQueCorresponde(PIEZA.liquidoCaja, { aceite_caja: 8 }, insumos)).toBeUndefined();
+    });
+    it("los tipos de aceite no chocan con los de filtro de caja y de diferencial (la clave de camion_insumos es camión + tipo)", () => {
+      const ids = TIPOS_DE_INSUMO.map((t) => t.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids).toContain("caja");
+      expect(ids).toContain("aceite_caja");
+      expect(ids).not.toContain("caja_diferencial");
     });
     it("si de ese tipo hay UN solo insumo activo (el aceite de motor de toda la flota) es ese", () => {
       expect(insumoQueCorresponde(PIEZA.aceiteMotor, {}, insumos)?.id).toBe(4);
