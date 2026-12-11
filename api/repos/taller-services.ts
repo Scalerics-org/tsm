@@ -1,4 +1,4 @@
-﻿import { ErrorDePlan, type Plan } from "../../shared/taller/cubiertas-plan";
+import { ErrorDePlan, type Plan } from "../../shared/taller/cubiertas-plan";
 import { CANDADO_VACIO, candado, comoConflicto as conflictoDeCubiertas, sentenciasDePlan } from "./taller-cubiertas";
 import { nombresDeMecanicos, type ItemDeServiceDb, type MecanicoDeServiceDb, type ServiceDb } from "../../shared/taller/services-db";
 import type { ClaseDeInsumo, Insumo, UnidadDeInsumo } from "../../shared/taller/insumos";
@@ -256,8 +256,11 @@ export async function contextoDeService(
   hoy: string,
 ): Promise<ContextoDeService> {
   const camion = truckId == null ? null : await db.prepare("SELECT id, odometer_km FROM trucks WHERE id = ?").bind(truckId).first<{ id: number; odometer_km: number | null }>();
-  const [insumos, mecanicos, choferes, ultimo] = await Promise.all([
+  const [insumos, repuestos, mecanicos, choferes, ultimo] = await Promise.all([
     db.prepare("SELECT id, clase, unidad FROM insumos").all<{ id: number; clase: ClaseDeInsumo; unidad: UnidadDeInsumo }>(),
+    db
+      .prepare("SELECT r.id, r.nombre, COALESCE(SUM(m.cantidad), 0) AS existencia FROM repuestos r LEFT JOIN repuesto_movimientos m ON m.repuesto_id = r.id GROUP BY r.id")
+      .all<{ id: number; nombre: string; existencia: number }>(),
     db.prepare("SELECT id FROM mecanicos").all<{ id: number }>(),
     db.prepare("SELECT id FROM drivers").all<{ id: number }>(),
     truckId == null
@@ -270,6 +273,7 @@ export async function contextoDeService(
   return {
     camion: camion ? { id: camion.id, odometro: camion.odometer_km } : undefined,
     insumos: new Map((insumos.results ?? []).map((i) => [i.id, i])),
+    repuestos: new Map((repuestos.results ?? []).map((r) => [r.id, r])),
     mecanicos: new Set((mecanicos.results ?? []).map((m) => m.id)),
     choferes: new Set((choferes.results ?? []).map((d) => d.id)),
     ultimo: ultimo ?? undefined,
@@ -284,7 +288,7 @@ const USOS_POR_SENTENCIA = 12;
 /** El id del service: el número si ya existe, o el recién insertado en este mismo batch (el mayor, que es el de la sentencia anterior). */
 const idSql = (id: number | null) => (id == null ? "(SELECT MAX(id) FROM taller_services)" : String(Math.trunc(id)));
 
-function sentenciasDeHijos(db: D1Database, plan: ServicioPlaneado, id: number | null, usuarioId: number | null): D1PreparedStatement[] {
+function sentenciasDeHijos(db: D1Database, plan: ServicioPlaneado, id: number | null, usuarioId: number | null, conRepuestos = false): D1PreparedStatement[] {
   const sentencias: D1PreparedStatement[] = [];
   if (plan.mecanicos.length > 0) {
     sentencias.push(
@@ -315,25 +319,61 @@ function sentenciasDeHijos(db: D1Database, plan: ServicioPlaneado, id: number | 
         .bind(...tanda.flatMap((u) => [u.insumo_id, u.fecha, u.cantidad, u.obs, u.truck_id, usuarioId])),
     );
   }
+  // Lo que sale de Repuestos, ligado al service (service_id) para poder devolverlo si el service se borra.
+  if (conRepuestos) {
+    for (const r of plan.repuestos) {
+      sentencias.push(
+        db
+          .prepare("INSERT INTO repuesto_movimientos (repuesto_id, fecha, cantidad, truck_id, obs, service_id, created_by) VALUES (?, ?, ?, ?, ?, " + idSql(id) + ", ?)")
+          .bind(r.repuesto_id, r.fecha, r.cantidad, r.truck_id, r.obs, usuarioId),
+      );
+    }
+  }
   return sentencias;
+}
+
+export const MENSAJE_REPUESTO_AGOTADO = "Se acabó el stock de un repuesto mientras cargabas la reparación; recargá y probá de nuevo. No se guardó nada.";
+
+/**
+ * Un candado por repuesto, al principio del batch: comprueba EN LA BASE que lo que el service saca todavía alcanza (aunque otra persona
+ * haya sacado entre tanto). Si no, el CHECK de `taller_candado` falla y se deshace el batch entero: ni el service ni nada.
+ */
+function candadosDeRepuestos(db: D1Database, plan: ServicioPlaneado): D1PreparedStatement[] {
+  const total = new Map<number, number>();
+  for (const r of plan.repuestos) total.set(r.repuesto_id, (total.get(r.repuesto_id) ?? 0) + r.cantidad);
+  return [...total].map(([id, n]) =>
+    db
+      .prepare("INSERT INTO taller_candado (ok) SELECT CASE WHEN (SELECT COALESCE(SUM(cantidad), 0) FROM repuesto_movimientos WHERE repuesto_id = ?) + ? >= 0 THEN 1 ELSE 0 END")
+      .bind(id, n),
+  );
 }
 
 /** Crea un service, sus ítems y lo que sale del stock, en un solo batch. Devuelve su id. */
 export async function crearService(db: D1Database, plan: ServicioPlaneado, usuarioId: number | null): Promise<number> {
   const f = plan.fila;
+  const guardas = candadosDeRepuestos(db, plan);
   const sentencias = [
+    ...guardas,
     db
       .prepare(
         `INSERT INTO taller_services (truck_id, fecha, km, tipos, mecanico_id, mecanico_texto, driver_id, chofer_texto, obs, es_carga_inicial, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(f.truck_id, f.fecha, f.km, f.tipos, f.mecanico_id, f.mecanico_texto, f.driver_id, f.chofer_texto, f.obs, f.es_carga_inicial, usuarioId),
-    ...sentenciasDeHijos(db, plan, null, usuarioId),
+    ...sentenciasDeHijos(db, plan, null, usuarioId, true),
+    ...(guardas.length > 0 ? [db.prepare(CANDADO_VACIO)] : []),
   ];
-  const resultados = await correr(db, sentencias);
-  // La primera sentencia es el INSERT del service: su `last_row_id` es el id.
-  return resultados[0].meta.last_row_id as number;
+  try {
+    const resultados = await db.batch(sentencias);
+    // Después de los candados (si hay) viene el INSERT del service: su `last_row_id` es el id.
+    return resultados[guardas.length].meta.last_row_id as number;
+  } catch (e) {
+    if (guardas.length > 0 && /CHECK constraint failed/i.test(textoDeError(e))) throw new ErrorDePlan(409, MENSAJE_REPUESTO_AGOTADO);
+    throw comoConflicto(e, MENSAJE_SERVICE_CAMBIO) ?? e;
+  }
 }
+
+const textoDeError = (e: unknown) => (e instanceof Error ? `${e.message} ${(e as { cause?: { message?: string } }).cause?.message ?? ""}` : String(e));
 
 /**
  * Crea un service que además mueve cubiertas (SCAL-75): el service, sus ítems, lo que sale del stock y TODOS los movimientos de
@@ -343,22 +383,26 @@ export async function crearService(db: D1Database, plan: ServicioPlaneado, usuar
 export async function crearServiceConCubiertas(db: D1Database, plan: ServicioPlaneado, cubiertas: Plan, usuarioId: number | null): Promise<number> {
   const f = plan.fila;
   const guarda = candado(db, cubiertas);
+  const guardasRepuestos = candadosDeRepuestos(db, plan);
+  const nGuardas = (guarda ? 1 : 0) + guardasRepuestos.length;
   const sentencias: D1PreparedStatement[] = [
     ...(guarda ? [guarda] : []),
+    ...guardasRepuestos,
     db
       .prepare(
         `INSERT INTO taller_services (truck_id, fecha, km, tipos, mecanico_id, mecanico_texto, driver_id, chofer_texto, obs, es_carga_inicial, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(f.truck_id, f.fecha, f.km, f.tipos, f.mecanico_id, f.mecanico_texto, f.driver_id, f.chofer_texto, f.obs, f.es_carga_inicial, usuarioId),
-    ...sentenciasDeHijos(db, plan, null, usuarioId),
+    ...sentenciasDeHijos(db, plan, null, usuarioId, true),
     ...sentenciasDePlan(db, cubiertas, usuarioId, idSql(null)),
   ];
-  if (guarda) sentencias.push(db.prepare(CANDADO_VACIO));
+  if (nGuardas > 0) sentencias.push(db.prepare(CANDADO_VACIO));
   try {
     const resultados = await db.batch(sentencias);
-    return resultados[guarda ? 1 : 0].meta.last_row_id as number;
+    return resultados[nGuardas].meta.last_row_id as number;
   } catch (e) {
+    if (guardasRepuestos.length > 0 && !guarda && /CHECK constraint failed/i.test(textoDeError(e))) throw new ErrorDePlan(409, MENSAJE_REPUESTO_AGOTADO);
     throw conflictoDeCubiertas(e) ?? e;
   }
 }
@@ -404,6 +448,8 @@ export async function borrarService(db: D1Database, id: number, version: number)
   await correr(db, [
     db.prepare(CANDADO_DE_SERVICE).bind(id, version),
     db.prepare("DELETE FROM insumo_movimientos WHERE service_id = ?").bind(id),
+    // Los repuestos que sacó la reparación vuelven al stock.
+    db.prepare("DELETE FROM repuesto_movimientos WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM taller_service_mecanicos WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM taller_services WHERE id = ?").bind(id),

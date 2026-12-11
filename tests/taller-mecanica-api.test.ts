@@ -125,3 +125,102 @@ describe("el script de lectura: qué camiones cambian de próximo service", () =
     expect(results.map((r) => r.plate)).not.toContain("GTP 4238");
   });
 });
+
+describe("repuestos que salen del stock en la MISMA reparación (atómico)", () => {
+  const repuesto = async (nombre: string, entra: number) => {
+    const id = (await base.db.prepare("INSERT INTO repuestos (nombre, nombre_clave, condicion) VALUES (?, ?, 'nueva')").bind(nombre, nombre.toLowerCase()).run()).meta.last_row_id as number;
+    await base.db.prepare("INSERT INTO repuesto_movimientos (repuesto_id, fecha, cantidad) VALUES (?, '2026-12-01', ?)").bind(id, entra).run();
+    return id;
+  };
+  const existencia = async (id: number) => (await base.db.prepare("SELECT COALESCE(SUM(cantidad), 0) AS n FROM repuesto_movimientos WHERE repuesto_id = ?").bind(id).first<{ n: number }>())!.n;
+  const servicesDe = async (truck: number) => (await base.db.prepare("SELECT COUNT(*) AS n FROM taller_services WHERE truck_id = ?").bind(truck).first<{ n: number }>())!.n;
+  const reparacion = (truck: number, fecha: string, repuesto_id: number, repuesto_cantidad?: number, extra: Record<string, unknown> = {}) => ({
+    truck_id: truck,
+    fecha,
+    km: 95_000,
+    tipos: [],
+    items: [{ seccion: "Dirección", pieza: "Barras de dirección", accion: "nuevo", repuesto_id, ...(repuesto_cantidad == null ? {} : { repuesto_cantidad }) }],
+    ...extra,
+  });
+
+  it("guarda la reparación y descuenta el repuesto en el mismo POST, ligado al service y al camión", async () => {
+    const truck = await camion("GTP 5001");
+    const rep = await repuesto("Barra de dirección izq", 3);
+    const r = await api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-12-10", rep, 2));
+    expect(r.status).toBe(201);
+    expect(await existencia(rep)).toBe(1);
+    const mov = await base.db.prepare("SELECT cantidad, truck_id, service_id, obs FROM repuesto_movimientos WHERE repuesto_id = ? AND service_id IS NOT NULL").bind(rep).first<any>();
+    expect(mov).toMatchObject({ cantidad: -2, truck_id: truck, service_id: r.body.data.id });
+    expect(mov.obs).toContain("Barras de dirección");
+  });
+
+  it("si no alcanza el stock: 409 y la reparación NO se guarda (ni el service ni el movimiento)", async () => {
+    const truck = await camion("GTP 5002");
+    const rep = await repuesto("Terminal", 1);
+    const r = await api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-12-10", rep, 2));
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatch(/No alcanza el stock/);
+    expect(await servicesDe(truck)).toBe(0);
+    expect(await existencia(rep)).toBe(1);
+  });
+
+  it("dos cargas a la vez por el último repuesto: una se guarda y la otra da 409, sin dejar stock negativo", async () => {
+    const truck = await camion("GTP 5003");
+    const rep = await repuesto("Amortiguador", 3);
+    const [a, b] = await Promise.all([
+      api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-12-10", rep, 2)),
+      api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-12-11", rep, 2)),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    expect(await existencia(rep)).toBe(1);
+    expect(await servicesDe(truck)).toBe(1);
+  });
+
+  it("el candado de la base frena aunque el servidor haya visto stock de sobra (se agota entre medio)", async () => {
+    const truck = await camion("GTP 5004");
+    const rep = await repuesto("Pulmón", 2);
+    // Lo que vio el servidor al planear (2) ya no es cierto cuando escribe: simulamos sacando uno justo antes del batch.
+    const { crearService } = await import("../api/repos/taller-services");
+    const { planearService } = await import("../shared/taller/services-plan");
+    const { contextoDeService } = await import("../api/repos/taller-services");
+    const plan = planearService(reparacion(truck, "2026-12-10", rep, 2) as any, await contextoDeService(base.db, truck, null, "2026-12-11"));
+    await base.db.prepare("INSERT INTO repuesto_movimientos (repuesto_id, fecha, cantidad) VALUES (?, '2026-12-10', -1)").bind(rep).run();
+    await expect(crearService(base.db, plan, null)).rejects.toMatchObject({ estado: 409 });
+    expect(await servicesDe(truck)).toBe(0);
+    expect(await existencia(rep)).toBe(1);
+  });
+
+  it("un repuesto en una línea que no es «nuevo», o que no existe, se rechaza (400)", async () => {
+    const truck = await camion("GTP 5005");
+    const rep = await repuesto("Elástico", 5);
+    const noNueva = reparacion(truck, "2026-12-10", rep, 1, { items: [{ seccion: "Suspensión", pieza: "Elásticos", accion: "reparado", repuesto_id: rep }] });
+    expect((await api("POST", "/taller/services", "mecanico", noNueva)).status).toBe(400);
+    expect((await api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-12-10", 999_999, 1))).status).toBe(400);
+    expect((await api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-12-10", rep, 0))).status).toBe(400);
+    expect(await servicesDe(truck)).toBe(0);
+    expect(await existencia(rep)).toBe(5);
+  });
+
+  it("una carga inicial no gasta repuestos; borrar la reparación devuelve lo que sacó", async () => {
+    const truck = await camion("GTP 5006");
+    const rep = await repuesto("Campana", 4);
+    const inicial = await api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-01-10", rep, 2, { es_carga_inicial: true }));
+    expect(inicial.status).toBe(201);
+    expect(await existencia(rep)).toBe(4);
+    const real = await api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-12-10", rep, 3));
+    expect(real.status).toBe(201);
+    expect(await existencia(rep)).toBe(1);
+    const borrar = await api("DELETE", `/taller/services/${real.body.data.id}?version=1`, "mecanico");
+    expect(borrar.status).toBe(200);
+    expect(await existencia(rep)).toBe(4);
+  });
+
+  it("editar un service no mueve el stock de repuestos, y no acepta repuestos", async () => {
+    const truck = await camion("GTP 5007");
+    const rep = await repuesto("Junta", 4);
+    const r = await api("POST", "/taller/services", "mecanico", reparacion(truck, "2026-12-10", rep, 1));
+    const editado = await api("PATCH", `/taller/services/${r.body.data.id}`, "mecanico", { ...reparacion(truck, "2026-12-10", rep, 1), version: 1 });
+    expect(editado.status).toBe(400);
+    expect(await existencia(rep)).toBe(3);
+  });
+});

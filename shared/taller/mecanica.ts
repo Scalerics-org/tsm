@@ -44,10 +44,13 @@ export interface Renglon {
   cual: string;
   accion: AccionDeRenglon;
   obs: string;
+  /** Sólo con «Nueva»: el repuesto del stock que se usó (se descuenta al guardar, en el mismo paso) y cuántos. */
+  repuestoId: number | null;
+  repuestoCant: string;
 }
 
-export const renglonVacio = (componente: IdDeComponente | "" = ""): Renglon => ({ componente, pieza: "", cual: "", accion: "reparado", obs: "" });
-export const renglonDeTrabajo = (descripcion: string, componente: IdDeComponente | "" = ""): Renglon => ({ componente, pieza: "", cual: descripcion, accion: "trabajo", obs: "" });
+export const renglonVacio = (componente: IdDeComponente | "" = ""): Renglon => ({ componente, pieza: "", cual: "", accion: "reparado", obs: "", repuestoId: null, repuestoCant: "1" });
+export const renglonDeTrabajo = (descripcion: string, componente: IdDeComponente | "" = ""): Renglon => ({ componente, pieza: "", cual: descripcion, accion: "trabajo", obs: "", repuestoId: null, repuestoCant: "1" });
 
 /** Un renglón sin nada cargado: se puede reemplazar al agregar un atajo. */
 export const renglonEnBlanco = (r: Renglon) => !r.componente && !r.pieza && !r.cual.trim() && !r.obs.trim();
@@ -58,12 +61,19 @@ export const piezasParaElegir = (componente: IdDeComponente): string[] => {
   return [...piezas, PIEZA_OTROS];
 };
 
+/** La cantidad escrita de repuestos: un entero de 1 a 99, o `null` si no es válida. */
+export function cantidadDeRepuestos(texto: string): number | null {
+  const n = Number(texto.trim());
+  return Number.isInteger(n) && n >= 1 && n <= 99 ? n : null;
+}
+
 /** Qué le falta a un renglón para poder guardarse; `null` si está completo. */
 export function faltaEnElRenglon(r: Renglon): string | null {
   if (r.accion === "trabajo") return r.cual.trim() ? null : "escribir qué trabajo se hizo";
   if (!r.componente) return "elegir el componente";
   if (!r.pieza) return "elegir la pieza";
   if (r.pieza === PIEZA_OTROS && !r.cual.trim()) return "escribir cuál es la pieza";
+  if (r.accion === "nuevo" && r.repuestoId != null && cantidadDeRepuestos(r.repuestoCant) == null) return "poner cuántos repuestos se usaron (de 1 a 99)";
   return null;
 }
 
@@ -79,6 +89,8 @@ export function itemsDeRenglones(renglones: readonly Renglon[]) {
       const seccion = r.componente ? PLANTILLA_DE_COMPONENTES[r.componente].nombre : SECCION_GENERAL;
       if (r.accion === "trabajo") return { seccion, sujeto: SUJETO_DE_TRABAJO, pieza: r.cual.trim().slice(0, MAX_TEXTO), accion: "hecho" as AccionHecha, obs: r.obs.trim() };
       const cual = r.pieza === PIEZA_OTROS ? r.cual.trim().slice(0, MAX_TEXTO) : "";
-      return { seccion, sujeto: "", pieza: r.pieza, accion: r.accion as AccionHecha, obs: [cual, r.obs.trim()].filter(Boolean).join(" · ") };
+      const base = { seccion, sujeto: "", pieza: r.pieza, accion: r.accion as AccionHecha, obs: [cual, r.obs.trim()].filter(Boolean).join(" · ") };
+      // Una pieza nueva que salió del stock de Repuestos: el servidor la descuenta en el mismo guardado que la reparación.
+      return r.accion === "nuevo" && r.repuestoId != null ? { ...base, repuesto_id: r.repuestoId, repuesto_cantidad: cantidadDeRepuestos(r.repuestoCant) ?? 1 } : base;
     });
 }

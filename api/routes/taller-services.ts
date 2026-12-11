@@ -275,6 +275,8 @@ taller.patch("/services/:id", requireRole(...PUEDEN), async (c) => {
     if (movio && truckId !== actual.truck_id) throw new ErrorDePlan(409, MENSAJE_SERVICE_CON_CUBIERTAS);
     const items = movio && Array.isArray(b.items) ? b.items.filter((i: any) => i?.seccion !== SECCION_CUBIERTAS) : b.items;
     const plan = planearService({ ...b, truck_id: truckId, items }, await repo.contextoDeService(c.env.DB, truckId, id, hoyEnUruguay()));
+    // Los repuestos se descuentan al cargar el service, no al editarlo (editar no devuelve ni saca nada del stock de Repuestos).
+    if (plan.repuestos.length > 0) throw new ErrorDePlan(400, "Los repuestos se descuentan al cargar la reparación, no al editarla.");
     await repo.editarService(c.env.DB, id, b.version, plan, c.get("user").id, movio);
     return ok(c, { id, avisos: plan.avisos });
   } catch (e) {

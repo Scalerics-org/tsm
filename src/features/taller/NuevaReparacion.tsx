@@ -7,8 +7,9 @@ import { hoyEnUruguay } from "@shared/vencimientos";
 import { useFlota } from "./FlotaReal";
 import { CampoMecanicos, mismoNombre } from "./CampoMecanicos";
 import { crearMecanico, crearServiceEnLaBase, useServices } from "./services-api";
+import { recargarRepuestos, useRepuestos } from "./repuestos-api";
 import { PLANTILLA_DE_COMPONENTES, type IdDeComponente } from "@shared/taller/componentes";
-import { ACCIONES_DE_REPARACION, PIEZA_OTROS, TRABAJOS_COMUNES, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonDeTrabajo, renglonEnBlanco, renglonVacio, type Renglon } from "@shared/taller/mecanica";
+import { ACCIONES_DE_REPARACION, PIEZA_OTROS, TRABAJOS_COMUNES, cantidadDeRepuestos, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonDeTrabajo, renglonEnBlanco, renglonVacio, type Renglon } from "@shared/taller/mecanica";
 import type { Vehiculo } from "@shared/taller/tipos";
 
 const esComponenteConPlanilla = (id: string): id is IdDeComponente => id in PLANTILLA_DE_COMPONENTES;
@@ -22,6 +23,8 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
   const [params] = useSearchParams();
   const { mecanicos } = useServices();
   const { choferes, choferesConId } = useFlota();
+  const { repuestos } = useRepuestos();
+  const conExistencia = repuestos.filter((r) => r.existencia > 0);
   const componentes = vehiculo.componentes.filter((c) => esComponenteConPlanilla(c.id));
   const pedido = params.get("comp");
   const inicial = componentes.find((c) => c.id === pedido)?.id ?? "";
@@ -51,6 +54,13 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
       return f && `${f} del renglón ${i + 1}`;
     }),
   ].filter(Boolean) as string[];
+  // Lo que la reparación saca de cada repuesto no puede pasar de lo que hay (el servidor lo vuelve a comprobar y, si no alcanza, no guarda nada).
+  const pedidos = new Map<number, number>();
+  for (const r of renglones) if (r.accion === "nuevo" && r.repuestoId != null) pedidos.set(r.repuestoId, (pedidos.get(r.repuestoId) ?? 0) + (cantidadDeRepuestos(r.repuestoCant) ?? 0));
+  for (const [id, n] of pedidos) {
+    const rep = repuestos.find((x) => x.id === id);
+    if (rep && n > rep.existencia) faltas.push(`stock de «${rep.nombre}» (hay ${rep.existencia}, pedís ${n})`);
+  }
   const volver = `/panel/taller/${enLaDireccion(vehiculo.patente)}?tab=mecanica`;
 
   async function guardar() {
@@ -78,6 +88,7 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
         obs: obs.trim(),
         items: itemsDeRenglones(renglones),
       });
+      void recargarRepuestos();
       navigate(volver);
     } catch (e) {
       setError(mensajeDe(e, "No se pudo guardar la reparación."));
@@ -173,13 +184,34 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
                     role="radio"
                     aria-checked={r.accion === a.id}
                     data-accion={a.id}
-                    onClick={() => cambiar(i, a.id === "trabajo" ? { accion: a.id, pieza: "" } : { accion: a.id, ...(r.accion === "trabajo" ? { cual: "" } : {}) })}
+                    onClick={() => cambiar(i, a.id === "trabajo" ? { accion: a.id, pieza: "", repuestoId: null } : { accion: a.id, ...(r.accion === "trabajo" ? { cual: "" } : {}), ...(a.id === "nuevo" ? {} : { repuestoId: null }) })}
                     className={`min-h-[44px] px-2 font-cond text-[13px] font-semibold uppercase tracking-[0.06em] ${r.accion === a.id ? "bg-navy text-bg" : "bg-white text-ink/70"}`}
                   >
                     {a.texto}
                   </button>
                 ))}
               </div>
+              {r.accion === "nuevo" && (
+                <div data-repuesto className="grid grid-cols-[1fr_5rem] gap-3">
+                  <label className="block">
+                    <span className="label">Repuesto del stock (opcional)</span>
+                    <select data-repuesto-id className="input min-h-[44px]" value={r.repuestoId ?? ""} onChange={(e) => cambiar(i, { repuestoId: e.target.value ? Number(e.target.value) : null })}>
+                      <option value="">No sacar nada del stock</option>
+                      {conExistencia.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.nombre} · {x.condicion} · hay {x.existencia}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {r.repuestoId != null && (
+                    <label className="block">
+                      <span className="label">Cant.</span>
+                      <input data-repuesto-cantidad inputMode="numeric" className="input min-h-[44px] tabular-nums" value={r.repuestoCant} onChange={(e) => cambiar(i, { repuestoCant: e.target.value.replace(/\D/g, "") })} />
+                    </label>
+                  )}
+                </div>
+              )}
               <label className="block">
                 <span className="label">Detalle (opcional)</span>
                 <input className="input min-h-[44px]" maxLength={200} value={r.obs} placeholder="Por ejemplo: la del lado izquierdo" onChange={(e) => cambiar(i, { obs: e.target.value })} />

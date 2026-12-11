@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { COMPONENTES_POR_TIPO, PLANTILLA_DE_COMPONENTES, componentesConHistoria, componentesSinHistoria } from "../shared/taller/componentes";
 import { pestanaDeLaUrl, seccionesDelVehiculo } from "../src/features/taller/ubicacion";
+import { ErrorDePlan } from "../shared/taller/cubiertas-plan";
+import { planearService, type ContextoDeService } from "../shared/taller/services-plan";
 import { seccionesDeService } from "../shared/taller/servicio";
-import { PIEZA_OTROS, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonDeTrabajo, renglonEnBlanco, renglonVacio, reparacionesDelVehiculo, serviciosDeMantenimiento } from "../shared/taller/mecanica";
+import { PIEZA_OTROS, cantidadDeRepuestos, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonDeTrabajo, renglonEnBlanco, renglonVacio, reparacionesDelVehiculo, serviciosDeMantenimiento } from "../shared/taller/mecanica";
 import { cuentaParaElProximo, esReparacion, proximoService, ultimoService, type ItemHecho, type Service, type Vehiculo } from "../shared/taller/tipos";
 
 /**
@@ -235,5 +237,48 @@ describe("Carrocería", () => {
     const cab = c.find((x) => x.id === "carroceria")!.piezas.find((p) => p.nombre === "Cabina")!;
     expect(cab).toMatchObject({ condicion: "reparado", fecha: "2026-09-01" });
     expect(c.find((x) => x.id === "chasis")!.piezas.map((p) => p.nombre)).not.toContain("Cabina");
+  });
+});
+describe("repuestos que salen del stock en la reparación", () => {
+  const barra = { ...renglonVacio("direccion"), pieza: "Barras de dirección", accion: "nuevo" as const };
+
+  it("un renglón «nueva» con repuesto manda el repuesto y la cantidad; sin repuesto no manda nada", () => {
+    expect(itemsDeRenglones([{ ...barra, repuestoId: 7, repuestoCant: "2" }])[0]).toMatchObject({ repuesto_id: 7, repuesto_cantidad: 2 });
+    expect(itemsDeRenglones([barra])[0]).not.toHaveProperty("repuesto_id");
+    // «Reparada» no saca repuestos aunque quedara uno elegido de antes.
+    expect(itemsDeRenglones([{ ...barra, accion: "reparado", repuestoId: 7 }])[0]).not.toHaveProperty("repuesto_id");
+  });
+
+  it("la cantidad tiene que ser un entero de 1 a 99", () => {
+    expect(cantidadDeRepuestos("3")).toBe(3);
+    for (const mala of ["", "0", "1.5", "100", "abc", "-1"]) expect(cantidadDeRepuestos(mala)).toBeNull();
+    expect(faltaEnElRenglon({ ...barra, repuestoId: 7, repuestoCant: "0" })).toMatch(/cuántos repuestos/);
+    expect(faltaEnElRenglon({ ...barra, repuestoId: 7, repuestoCant: "2" })).toBeNull();
+  });
+
+  const ctx = (existencia: number): ContextoDeService => ({
+    camion: { id: 1, odometro: 0 },
+    insumos: new Map(),
+    repuestos: new Map([[7, { id: 7, nombre: "Barra", existencia }]]),
+    mecanicos: new Set(),
+    choferes: new Set(),
+    hoy: "2026-12-11",
+  });
+  const entrada = (items: unknown[], extra: Record<string, unknown> = {}) => ({ truck_id: 1, fecha: "2026-12-10", km: 1000, tipos: [], items, ...extra });
+  const nueva = (n: number) => ({ seccion: "Dirección", pieza: "Barras de dirección", accion: "nuevo", repuesto_id: 7, repuesto_cantidad: n });
+
+  it("el plan trae la salida en negativo, con la matrícula y de qué pieza fue", () => {
+    const p = planearService(entrada([nueva(2)]), ctx(5));
+    expect(p.repuestos).toEqual([{ repuesto_id: 7, cantidad: -2, fecha: "2026-12-10", obs: "Reparación · Barras de dirección", truck_id: 1 }]);
+  });
+
+  it("varias líneas del mismo repuesto se suman contra la existencia: si no alcanza, 409", () => {
+    expect(() => planearService(entrada([nueva(2), nueva(2)]), ctx(3))).toThrowError(ErrorDePlan);
+    expect(() => planearService(entrada([nueva(2), nueva(2)]), ctx(3))).toThrowError(/No alcanza el stock/);
+    expect(planearService(entrada([nueva(2), nueva(2)]), ctx(4)).repuestos).toHaveLength(2);
+  });
+
+  it("una carga inicial no gasta repuestos", () => {
+    expect(planearService(entrada([nueva(2)], { es_carga_inicial: true }), ctx(0)).repuestos).toEqual([]);
   });
 });

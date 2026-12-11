@@ -33,6 +33,9 @@ export interface ItemDeEntrada {
   insumo_id?: unknown;
   cantidad?: unknown;
   fuera_del_tipo?: unknown;
+  /** Una pieza nueva que sale del stock de Repuestos (sólo con acción «nuevo») y cuántas (por defecto 1). */
+  repuesto_id?: unknown;
+  repuesto_cantidad?: unknown;
 }
 
 export interface EntradaDeService {
@@ -56,6 +59,8 @@ export interface ContextoDeService {
   /** El camión, o `undefined` si no existe. */
   camion?: { id: number; odometro: number | null };
   insumos: ReadonlyMap<number, { id: number; clase: ClaseDeInsumo; unidad: UnidadDeInsumo }>;
+  /** Los repuestos del stock con su existencia, para validar los que salen en el mismo service. */
+  repuestos?: ReadonlyMap<number, { id: number; nombre: string; existencia: number }>;
   mecanicos: ReadonlySet<number>;
   choferes: ReadonlySet<number>;
   /** El último service del camión (por fecha y, si empatan, por km), sin contar el que se está editando. */
@@ -100,6 +105,15 @@ export interface UsoDeInsumo {
   truck_id: number;
 }
 
+/** Una salida de Repuestos hecha por el service: la cantidad va NEGATIVA. */
+export interface UsoDeRepuesto {
+  repuesto_id: number;
+  cantidad: number;
+  fecha: string;
+  obs: string;
+  truck_id: number;
+}
+
 /** Un mecánico de un service: de la lista o escrito a mano (uno de los dos). */
 export interface MecanicoDelService {
   mecanico_id: number | null;
@@ -112,6 +126,8 @@ export interface ServicioPlaneado {
   mecanicos: MecanicoDelService[];
   items: FilaDeItem[];
   usos: UsoDeInsumo[];
+  /** Lo que sale del stock de Repuestos: en el mismo batch que el service (si falta stock, no se guarda nada). */
+  repuestos: UsoDeRepuesto[];
   /** Cosas dudosas que se le dicen al usuario pero no frenan el guardado (el odómetro no es monótono). */
   avisos: string[];
 }
@@ -152,7 +168,22 @@ const posicionDe = (sujeto: string): number | null => {
   return n ? Number(n) : null;
 };
 
-function itemValido(x: ItemDeEntrada, ctx: ContextoDeService, fecha: string, truckId: number, usos: UsoDeInsumo[]): FilaDeItem {
+const MAX_REPUESTOS_POR_ITEM = 99;
+
+/** Una pieza nueva que sale del stock: `{ repuesto_id, repuesto_cantidad }` en un ítem «nuevo». Devuelve la salida, o null si el ítem no lleva repuesto. */
+function repuestoDelItem(x: ItemDeEntrada, accion: AccionHecha, pieza: string, sujeto: string, ctx: ContextoDeService, fecha: string, truckId: number): UsoDeRepuesto | null {
+  const id = idOpcional(x.repuesto_id, "El repuesto de un ítem");
+  if (id == null) return null;
+  if (accion !== "nuevo") throw new ErrorDePlan(400, `El repuesto sólo se descuenta de una pieza nueva: «${pieza}» no está marcada como nueva.`);
+  if (!ctx.repuestos?.has(id)) throw new ErrorDePlan(400, `El repuesto elegido para «${pieza}» no existe.`);
+  const c = x.repuesto_cantidad == null || x.repuesto_cantidad === "" ? 1 : x.repuesto_cantidad;
+  if (typeof c !== "number" || !Number.isInteger(c) || c < 1 || c > MAX_REPUESTOS_POR_ITEM) {
+    throw new ErrorDePlan(400, `La cantidad de repuestos de «${pieza}» tiene que ser un número entero, de 1 a ${MAX_REPUESTOS_POR_ITEM}.`);
+  }
+  return { repuesto_id: id, cantidad: -c, fecha, obs: `Reparación · ${pieza}${sujeto ? ` · ${sujeto}` : ""}`, truck_id: truckId };
+}
+
+function itemValido(x: ItemDeEntrada, ctx: ContextoDeService, fecha: string, truckId: number, usos: UsoDeInsumo[], repuestos: UsoDeRepuesto[]): FilaDeItem {
   if (!x || typeof x !== "object") throw new ErrorDePlan(400, "Hay un ítem del service que no se entiende.");
   const seccion = texto(x.seccion, MAX_NOMBRE, "La sección de un ítem");
   const pieza = texto(x.pieza, MAX_NOMBRE * 2, "La pieza de un ítem");
@@ -179,6 +210,9 @@ function itemValido(x: ItemDeEntrada, ctx: ContextoDeService, fecha: string, tru
     if (cantidad == null) throw new ErrorDePlan(400, `Falta cuántos litros se usaron en «${pieza}».`);
     usos.push({ insumo_id: insumoId, cantidad: -cantidad, fecha, obs: `${pieza}${sujeto ? ` · ${sujeto}` : ""}`, truck_id: truckId });
   }
+
+  const repuesto = repuestoDelItem(x, x.accion as AccionHecha, pieza, sujeto, ctx, fecha, truckId);
+  if (repuesto) repuestos.push(repuesto);
 
   return {
     seccion,
@@ -230,6 +264,16 @@ export function mecanicosDelServicio(entrada: Pick<EntradaDeService, "mecanicos"
   return lista;
 }
 
+/** Lo que el service pide de cada repuesto no puede superar lo que hay: si no alcanza, 409 y no se guarda el service. */
+function validarExistenciaDeRepuestos(repuestos: readonly UsoDeRepuesto[], ctx: ContextoDeService): void {
+  const pedido = new Map<number, number>();
+  for (const r of repuestos) pedido.set(r.repuesto_id, (pedido.get(r.repuesto_id) ?? 0) - r.cantidad);
+  for (const [id, n] of pedido) {
+    const r = ctx.repuestos?.get(id);
+    if (r && n > r.existencia) throw new ErrorDePlan(409, `No alcanza el stock de «${r.nombre}»: hay ${r.existencia} y la reparación usa ${n}. No se guardó nada.`);
+  }
+}
+
 /** Un control («todo bien») no cambia nada: va solo, sin cambios ni reparaciones, y no gasta stock. */
 function validarControl(tipos: CodigoDeService[], items: FilaDeItem[]): void {
   if (!tipos.includes(CODIGO_DE_CONTROL)) return;
@@ -270,8 +314,11 @@ export function planearService(entrada: EntradaDeService, ctx: ContextoDeService
   const cargaInicial = entrada.es_carga_inicial === true || entrada.es_carga_inicial === 1;
 
   const usos: UsoDeInsumo[] = [];
-  const items = itemsCrudos.map((i) => itemValido(i, ctx, fecha, truckId, usos));
+  const repuestos: UsoDeRepuesto[] = [];
+  const items = itemsCrudos.map((i) => itemValido(i, ctx, fecha, truckId, usos, repuestos));
   validarControl(tipos, items);
+  // Una carga inicial (lo que el camión ya traía) no gasta stock; el resto sí, y si no alcanza no se guarda nada (409).
+  if (!cargaInicial) validarExistenciaDeRepuestos(repuestos, ctx);
 
   const avisos: string[] = [];
   const u = ctx.ultimo;
@@ -296,6 +343,7 @@ export function planearService(entrada: EntradaDeService, ctx: ContextoDeService
     mecanicos,
     items,
     usos: cargaInicial ? [] : usos,
+    repuestos: cargaInicial ? [] : repuestos,
     avisos,
   };
 }

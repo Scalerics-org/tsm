@@ -156,6 +156,9 @@ export interface EntradaDeServicePantalla {
     insumo_id?: number | null;
     cantidad?: number | null;
     fuera_del_tipo?: boolean;
+    /** Una pieza nueva que sale del stock de Repuestos (y cuántas): se descuenta en el mismo guardado. */
+    repuesto_id?: number;
+    repuesto_cantidad?: number;
   }[];
 }
 
