@@ -5,12 +5,12 @@
  */
 import type { Componente } from "@shared/taller/tipos";
 
-export type Pestana = "services" | "mantenimiento" | "baterias" | "historial";
-export type Seccion = "ejes" | "motor" | "caja" | "diferencial" | "chasis" | "electricidad";
+export type Pestana = "services" | "mecanica" | "mantenimiento" | "baterias" | "historial";
+export type Seccion = "ejes" | "motor" | "caja" | "diferencial" | "direccion" | "suspension" | "frenos" | "chasis" | "electricidad";
 export type ParteDeEjes = "cubiertas" | "frenos" | "rodaje";
 
 /** En el orden de la planilla. Ejes siempre está, aunque el vehículo no tenga dibujo (el montacargas). */
-const ORDEN_DE_SECCIONES: Seccion[] = ["ejes", "motor", "caja", "diferencial", "chasis", "electricidad"];
+const ORDEN_DE_SECCIONES: Seccion[] = ["ejes", "motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "electricidad"];
 
 export function seccionesDelVehiculo(componentes: Pick<Componente, "id">[]): Seccion[] {
   return ORDEN_DE_SECCIONES.filter((s) => s === "ejes" || componentes.some((c) => c.id === s));
@@ -18,7 +18,7 @@ export function seccionesDelVehiculo(componentes: Pick<Componente, "id">[]): Sec
 
 export function pestanaDeLaUrl(params: URLSearchParams): Pestana {
   const tab = params.get("tab");
-  if (tab === "services" || tab === "historial" || tab === "baterias") return tab;
+  if (tab === "services" || tab === "mecanica" || tab === "historial" || tab === "baterias") return tab;
   // Las pestañas viejas (Cubiertas y Componentes) viven ahora dentro de Mantenimiento.
   if (tab === "mantenimiento" || tab === "cubiertas" || tab === "componentes") return "mantenimiento";
   // Un enlace a una cubierta (desde Stock o desde el recorrido) cae directo en Mantenimiento, con la cubierta abierta.

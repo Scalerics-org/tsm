@@ -122,7 +122,7 @@ describe("conHistoria: el estado de cada pieza sale de los services", () => {
 
   it("sin services todo queda original y los componentes son los mismos objetos", () => {
     const base = componentesSinHistoria("semirremolque");
-    expect(base.map((c) => c.id)).toEqual(["chasis", "electricidad"]);
+    expect(base.map((c) => c.id)).toEqual(["suspension", "chasis", "electricidad"]);
     expect(conHistoria(base, [])).toEqual(base);
     expect(base.every((c) => c.piezas.every((p) => p.condicion === "original"))).toBe(true);
   });

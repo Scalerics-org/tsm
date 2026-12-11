@@ -83,7 +83,7 @@ export function seccionesDeService(v: Vehiculo): SeccionDeService[] {
       grupos: [{ titulo: "", items: [PIEZA.aceiteMotor, PIEZA.liquidoCaja, PIEZA.liquidoDiferencial, PIEZA.aguaMotor].map(cambio) }],
     });
   }
-  for (const id of ["motor", "caja", "diferencial"]) {
+  for (const id of ["motor", "caja", "diferencial", "direccion", "suspension", "frenos"]) {
     const c = componente(id);
     if (!c) continue;
     const piezas = soloPiezas(piezasDeLaPlanilla(c));

@@ -16,6 +16,13 @@ export type CodigoDeService = "A" | "B" | "C" | "D" | "V" | "BC" | "R" | "N" | "
 /** El «service» que deja constancia de que se controló y estaba todo bien: no cambia nada ni cuenta para el próximo service. */
 export const CODIGO_DE_CONTROL: CodigoDeService = "CT";
 export const esControl = (tipos: readonly string[]) => tipos.includes(CODIGO_DE_CONTROL);
+/**
+ * Una reparación suelta («Mecánica»): un service sin ningún tipo de mantenimiento (o sólo «otro»). Es trabajo que se hizo, pero no es un
+ * service: no es el «último service» del vehículo ni mueve cuándo toca el próximo, y se ve en la solapa Mecánica, no en Services.
+ */
+export const esReparacion = (tipos: readonly string[]) => tipos.every((t) => t === "otro");
+/** ¿Este service cuenta para el último y el próximo service? Ni un control ni una reparación suelta lo hacen. */
+export const cuentaParaElProximo = (tipos: readonly string[]) => !esControl(tipos) && !esReparacion(tipos);
 /** Un service puede ser de varios tipos a la vez ("A + D + R"); "otro" es una reparación suelta. */
 export type TipoService = CodigoDeService | "otro";
 
@@ -272,8 +279,11 @@ export function ultimoPorFecha<T extends ServiceConFecha>(services: readonly T[]
   return services.reduce<T | undefined>((mejor, s) => (!mejor || s.fecha > mejor.fecha || (s.fecha === mejor.fecha && s.km > mejor.km) ? s : mejor), undefined);
 }
 
-/** El último service que hizo trabajo: un control («todo bien») deja constancia pero no cambia cuándo toca el próximo. */
-export const ultimoService = (v: Vehiculo): Service | undefined => ultimoPorFecha(v.services.filter((s) => !esControl(s.tipos)));
+/**
+ * El último service de mantenimiento: un control («todo bien») deja constancia y una reparación suelta (Mecánica) es trabajo hecho,
+ * pero ninguno de los dos cambia cuándo toca el próximo.
+ */
+export const ultimoService = (v: Vehiculo): Service | undefined => ultimoPorFecha(v.services.filter((s) => cuentaParaElProximo(s.tipos)));
 
 /**
  * Cuándo toca el próximo service, sólo por km: no dice qué letra toca. Los tipos no tienen orden ni intervalo propio; el

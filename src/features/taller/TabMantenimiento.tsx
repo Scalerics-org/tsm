@@ -10,6 +10,9 @@ const NOMBRES: Record<Seccion, string> = {
   motor: "Motor",
   caja: "Caja de cambios",
   diferencial: "Diferencial",
+  direccion: "Dirección",
+  suspension: "Suspensión",
+  frenos: "Frenos",
   chasis: "Chasis",
   electricidad: "Electricidad",
 };

@@ -263,7 +263,7 @@ export async function contextoDeService(
     truckId == null
       ? Promise.resolve(null)
       : db
-          .prepare("SELECT fecha, km FROM taller_services WHERE truck_id = ? AND id != ? AND ',' || tipos || ',' NOT LIKE '%,CT,%' ORDER BY fecha DESC, km DESC LIMIT 1")
+          .prepare("SELECT fecha, km FROM taller_services WHERE truck_id = ? AND id != ? AND tipos <> '' AND ',' || tipos || ',' NOT LIKE '%,CT,%' ORDER BY fecha DESC, km DESC LIMIT 1")
           .bind(truckId, salvoServiceId ?? 0)
           .first<{ fecha: string; km: number }>(),
   ]);
