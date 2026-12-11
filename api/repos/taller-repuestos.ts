@@ -34,7 +34,7 @@ export interface MovimientoFila {
 
 /** Todo lo que necesita la pantalla, de una vez (son pocos renglones): los repuestos con su existencia y la historia de cada uno. */
 export async function listarRepuestos(db: D1Database) {
-  const [repuestos, movimientos] = await Promise.all([
+  const [repuestos, movimientos, vehiculos] = await Promise.all([
     db
       .prepare(
         `SELECT r.id, r.nombre, r.condicion, r.obs, COALESCE(SUM(m.cantidad), 0) AS existencia
@@ -49,8 +49,10 @@ export async function listarRepuestos(db: D1Database) {
           ORDER BY m.fecha DESC, m.id DESC`,
       )
       .all<MovimientoFila>(),
+    // Las matrículas para elegir a qué vehículo salió una pieza.
+    db.prepare("SELECT id, plate FROM trucks ORDER BY plate").all<{ id: number; plate: string }>(),
   ]);
-  return { repuestos: repuestos.results ?? [], movimientos: movimientos.results ?? [] };
+  return { repuestos: repuestos.results ?? [], movimientos: movimientos.results ?? [], vehiculos: vehiculos.results ?? [] };
 }
 
 function comoConflicto(e: unknown): ErrorDePlan | null {

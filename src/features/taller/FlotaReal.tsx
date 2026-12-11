@@ -7,6 +7,7 @@ import { recargarCubiertas, registrarPatentes, useCubiertas } from "./cubiertas-
 import { recargarServices } from "./services-api";
 import { recargarEquipos, useEquipos } from "./equipos-api";
 import { recargarBaterias } from "./baterias-api";
+import { recargarRepuestos } from "./repuestos-api";
 import { vehiculoDeCamion } from "./flota-real";
 import type { Vehiculo } from "@shared/taller/tipos";
 
@@ -53,6 +54,7 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
     void recargarServices();
     void recargarEquipos();
     void recargarBaterias();
+    void recargarRepuestos();
     api
       .get<Truck[]>("/trucks")
       .then((t) => vigente && setCamiones(t))
