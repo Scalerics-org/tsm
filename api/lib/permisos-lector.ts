@@ -64,6 +64,7 @@ export const LO_QUE_MIRA_EL_LECTOR: PedidoPermitido[] = [
   { metodo: "GET", ruta: /^\/api\/taller\/equipos$/, porque: "qué tractor lleva a qué remolque, con su historia" },
   { metodo: "GET", ruta: /^\/api\/taller\/equipos\/odometro\/\d+$/, porque: "el tacógrafo conocido de un tractor en una fecha" },
   { metodo: "GET", ruta: /^\/api\/taller\/baterias$/, porque: "las baterías: modelos, stock, qué lleva cada vehículo y su garantía (con el precio, que el lector sí ve)" },
+  { metodo: "GET", ruta: /^\/api\/taller\/repuestos$/, porque: "los repuestos sueltos: lo que hay, su condición y su historia de entradas y salidas" },
   { metodo: "GET", ruta: /^\/api\/taller\/mecanicos$/, porque: "la lista de mecánicos" },
   { metodo: "GET", ruta: /^\/api\/taller\/insumos$/, porque: "los modelos de filtro y los aceites, con lo que hay de cada uno" },
   { metodo: "GET", ruta: /^\/api\/taller\/insumos\/\d+\/movimientos$/, porque: "las compras y los usos de un insumo" },

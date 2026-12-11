@@ -63,6 +63,11 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "POST", ruta: /^\/api\/taller\/baterias\/baja$/, porque: "dar de baja una batería, con su motivo" },
   { metodo: "POST", ruta: /^\/api\/taller\/baterias\/cantidad$/, porque: "cambiar cuántas baterías lleva un vehículo" },
 
+  // ── Los repuestos sueltos del Taller (`api/routes/taller-repuestos.ts`); el GET está en la lista del lector ──
+  { metodo: "POST", ruta: /^\/api\/taller\/repuestos$/, porque: "dar de alta un repuesto (suma si ya hay uno igual)" },
+  { metodo: "POST", ruta: /^\/api\/taller\/repuestos\/movimiento$/, porque: "una entrada o una salida de un repuesto" },
+  { metodo: "POST", ruta: /^\/api\/taller\/repuestos\/editar$/, porque: "corregir el nombre o la observación de un repuesto" },
+
   // ── Los services, los insumos y los mecánicos del Taller (`api/routes/taller-services.ts`) ──
   { metodo: "POST", ruta: /^\/api\/taller\/mecanicos$/, porque: "agregar un mecánico a la lista" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/mecanicos\/\d+$/, porque: "corregir o dar de baja un mecánico" },

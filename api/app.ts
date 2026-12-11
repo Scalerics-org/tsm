@@ -20,6 +20,7 @@ import facturacion from "./routes/facturacion";
 import camaraFrio from "./routes/camara-frio";
 import tallerCubiertas from "./routes/taller-cubiertas";
 import tallerBaterias from "./routes/taller-baterias";
+import tallerRepuestos from "./routes/taller-repuestos";
 import tallerEquipos from "./routes/taller-equipos";
 import tallerServices from "./routes/taller-services";
 
@@ -62,6 +63,7 @@ app.route("/frio", camaraFrio);
 app.route("/taller", tallerCubiertas);
 app.route("/taller", tallerEquipos);
 app.route("/taller", tallerBaterias);
+app.route("/taller", tallerRepuestos);
 app.route("/taller", tallerServices);
 
 app.notFound((c) => fail(c, "Recurso no encontrado", 404));
