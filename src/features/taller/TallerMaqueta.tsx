@@ -16,6 +16,8 @@ import { InsumosDelCamion } from "./InsumosDelCamion";
 import { FlotaPage } from "./FlotaPage";
 import { TabMantenimiento } from "./TabMantenimiento";
 import { TabServices } from "./TabServices";
+import { TabMecanica } from "./TabMecanica";
+import { NuevaReparacion } from "./NuevaReparacion";
 import { TabBaterias } from "./TabBaterias";
 import { Solapas } from "./Solapas";
 import { StockPage } from "./StockPage";
@@ -64,6 +66,7 @@ export function TallerMaqueta() {
         <Route path="mecanicos" element={<MecanicosPage />} />
         <Route path=":patente" element={<FichaDelVehiculo />} />
         {puedeCargar && <Route path=":patente/nuevo-service" element={<EnElVehiculo>{(v) => <NuevoService vehiculo={v} />}</EnElVehiculo>} />}
+        {puedeCargar && <Route path=":patente/nueva-reparacion" element={<EnElVehiculo>{(v) => <NuevaReparacion vehiculo={v} />}</EnElVehiculo>} />}
         <Route path=":patente/service/:id" element={<EnElVehiculo>{(v) => <ServiceGuardado vehiculo={v} />}</EnElVehiculo>} />
         <Route path="*" element={<Navigate to="/panel/taller" replace />} />
       </Routes>
@@ -74,6 +77,7 @@ export function TallerMaqueta() {
 
 const PESTANAS: { id: Pestana; nombre: string }[] = [
   { id: "services", nombre: "Services" },
+  { id: "mecanica", nombre: "Mecánica" },
   { id: "mantenimiento", nombre: "Mantenimiento" },
   { id: "baterias", nombre: "Baterías" },
   { id: "historial", nombre: "Historial" },
@@ -142,6 +146,8 @@ function FichaDelVehiculo() {
           <TabServices vehiculo={vehiculo} />
           <InsumosDelCamion vehiculo={vehiculo} />
         </div>
+      ) : pestana === "mecanica" ? (
+        <TabMecanica vehiculo={vehiculo} />
       ) : pestana === "mantenimiento" ? (
         <TabMantenimiento vehiculo={vehiculo} />
       ) : pestana === "baterias" ? (

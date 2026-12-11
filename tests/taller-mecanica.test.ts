@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { COMPONENTES_POR_TIPO, PLANTILLA_DE_COMPONENTES, componentesConHistoria, componentesSinHistoria } from "../shared/taller/componentes";
+import { pestanaDeLaUrl, seccionesDelVehiculo } from "../src/features/taller/ubicacion";
 import { seccionesDeService } from "../shared/taller/servicio";
+import { PIEZA_OTROS, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonVacio, reparacionesDelVehiculo, serviciosDeMantenimiento } from "../shared/taller/mecanica";
 import { cuentaParaElProximo, esReparacion, proximoService, ultimoService, type ItemHecho, type Service, type Vehiculo } from "../shared/taller/tipos";
 
 /**
@@ -118,5 +120,62 @@ describe("«Barras de dirección» pasó de Chasis a Dirección sin reescribir n
     const am = piezas(c, "suspension").find((p) => p.nombre === "Amortiguadores")!;
     expect(am.condicion).toBe("original");
     expect(am.ultimoControl).toBeDefined();
+  });
+});
+
+describe("Mecánica: qué va en cada solapa y cómo se arman los renglones", () => {
+  const v = vehiculo([
+    service(1, "2026-06-01", 100_000, [], ["A"]),
+    service(2, "2026-12-01", 128_000, [], ["CT"]),
+    service(3, "2026-10-01", 110_000, [item("Chasis", "Barras de dirección", "reparado")], []),
+    service(4, "2026-12-09", 129_000, [item("Dirección", "Barras de dirección", "nuevo")], ["otro"]),
+  ]);
+
+  it("Mecánica lista sólo las reparaciones, la más nueva primero; Services el resto (con los controles)", () => {
+    expect(reparacionesDelVehiculo(v).map((s) => s.dbId)).toEqual([4, 3]);
+    expect(serviciosDeMantenimiento(v).map((s) => s.dbId)).toEqual([2, 1]);
+  });
+
+  it("una reparación de antes de los componentes nuevos (Chasis) sigue apareciendo en Mecánica", () => {
+    expect(reparacionesDelVehiculo(v).some((s) => s.items[0].seccion === "Chasis")).toBe(true);
+  });
+
+  it("«2 barras: 1 reparada y 1 nueva» son 2 renglones, con la sección del componente", () => {
+    const base = { ...renglonVacio("direccion"), pieza: "Barras de dirección" };
+    const items = itemsDeRenglones([
+      { ...base, accion: "reparado", obs: "izquierda" },
+      { ...base, accion: "nuevo", obs: "derecha" },
+    ]);
+    expect(items).toEqual([
+      { seccion: "Dirección", sujeto: "", pieza: "Barras de dirección", accion: "reparado", obs: "izquierda" },
+      { seccion: "Dirección", sujeto: "", pieza: "Barras de dirección", accion: "nuevo", obs: "derecha" },
+    ]);
+  });
+
+  it("una pieza «Otra» queda en «Otros» con lo escrito en la observación", () => {
+    const [it1] = itemsDeRenglones([{ ...renglonVacio("suspension"), pieza: PIEZA_OTROS, cual: "Barra estabilizadora", accion: "nuevo", obs: "la de adelante" }]);
+    expect(it1).toMatchObject({ seccion: "Suspensión", pieza: "Otros", obs: "Barra estabilizadora · la de adelante" });
+  });
+
+  it("un renglón incompleto no se guarda y dice qué le falta", () => {
+    expect(faltaEnElRenglon(renglonVacio())).toMatch(/componente/);
+    expect(faltaEnElRenglon(renglonVacio("frenos"))).toMatch(/pieza/);
+    expect(faltaEnElRenglon({ ...renglonVacio("frenos"), pieza: PIEZA_OTROS })).toMatch(/cuál/);
+    expect(faltaEnElRenglon({ ...renglonVacio("frenos"), pieza: "Pulmones" })).toBeNull();
+    expect(itemsDeRenglones([renglonVacio("frenos")])).toEqual([]);
+  });
+
+  it("las piezas para elegir terminan en «Otros»", () => {
+    expect(piezasParaElegir("direccion")).toEqual(["Barras de dirección", "Terminales", "Caja de dirección", "Otros"]);
+  });
+});
+describe("la ficha: solapa Mecánica y secciones de Mantenimiento", () => {
+  it("tab=mecanica abre Mecánica", () => {
+    expect(pestanaDeLaUrl(new URLSearchParams("tab=mecanica"))).toBe("mecanica");
+  });
+
+  it("un camión tiene las secciones de Dirección, Suspensión y Frenos, en orden de planilla", () => {
+    expect(seccionesDelVehiculo(componentesSinHistoria("camion"))).toEqual(["ejes", "motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "electricidad"]);
+    expect(seccionesDelVehiculo(componentesSinHistoria("semirremolque"))).toEqual(["ejes", "suspension", "chasis", "electricidad"]);
   });
 });

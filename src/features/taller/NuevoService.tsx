@@ -15,6 +15,7 @@ import { claveDeItem, itemsDeMarcas, marcaNueva, marcadosEn, marcaDeCubierta, ma
 import { Accion, TEXTO_ACCION } from "./TabHistorial";
 import { CodigoPill } from "./TabServices";
 import { DescuentoDeInsumo } from "./DescuentoDeInsumo";
+import { CampoMecanicos, mismoNombre } from "./CampoMecanicos";
 import { numeroDeCantidad } from "@shared/taller/stock-consumibles";
 import { fmtCantidad, nombreDeInsumo } from "@shared/taller/insumos";
 import { esControl, type AccionHecha, type TipoService, type Vehiculo } from "@shared/taller/tipos";
@@ -46,7 +47,6 @@ interface Datos {
 }
 
 const esDeInsumo = (seccion: string) => seccion === SECCION.filtros || seccion === SECCION.liquidos;
-const mismoNombre = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * "Nuevo service": Raúl marca lo que hizo, recorriendo las secciones, y en cada ítem carga lo que corresponde.
@@ -473,18 +473,11 @@ function PasoDatos({
   onSiguiente: () => void;
 }) {
   const { choferes } = useFlota();
-  const { mecanicos } = useServices();
   const esHoras = vehiculo.unidad === "h";
   const disponibles = tiposDisponibles(vehiculo);
   // El control («revisado, todo bien») va solo: no se mezcla con un service de trabajo ni con una reparación.
   const alternar = (codigo: TipoService, on: boolean) =>
     onTipos(!on ? tipos.filter((t) => t !== codigo) : codigo === CODIGO_DE_CONTROL ? [codigo] : [...tipos.filter((t) => t !== CODIGO_DE_CONTROL), codigo]);
-  const nombresNuevos = [...datos.mecanicos, datos.mecanico.trim()].filter((n) => n && !mecanicos.some((m) => mismoNombre(m.nombre, n)));
-  const agregarMecanico = () => {
-    const nombre = datos.mecanico.trim();
-    if (!nombre) return;
-    onCambio({ mecanicos: datos.mecanicos.some((m) => mismoNombre(m, nombre)) ? datos.mecanicos : [...datos.mecanicos, nombre], mecanico: "" });
-  };
   return (
     <section className="panel space-y-5 p-4">
       <Corners />
@@ -539,59 +532,7 @@ function PasoDatos({
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div data-mecanicos>
-          <label className="block">
-            <span className="label">Mecánicos</span>
-            <div className="flex gap-2">
-              <input
-                list="mecanicos"
-                className="input min-h-[44px] flex-1"
-                value={datos.mecanico}
-                onChange={(e) => onCambio({ mecanico: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    agregarMecanico();
-                  }
-                }}
-              />
-              <button type="button" data-agregar-mecanico onClick={agregarMecanico} disabled={!datos.mecanico.trim()} className="btn btn-secondary min-h-[44px]">
-                Agregar
-              </button>
-            </div>
-            <datalist id="mecanicos">
-              {mecanicos
-                .filter((m) => m.activo === 1)
-                .map((m) => (
-                  <option key={m.id} value={m.nombre} />
-                ))}
-            </datalist>
-          </label>
-          {datos.mecanicos.length > 0 && (
-            <ul className="mt-2 flex flex-wrap gap-2" aria-label="Mecánicos del service">
-              {datos.mecanicos.map((n) => (
-                <li key={n} data-mecanico-elegido className="flex items-center gap-1 border border-ink/20 bg-white py-1 pl-3 pr-1 text-sm">
-                  {n}
-                  <button
-                    type="button"
-                    aria-label={`Quitar a ${n}`}
-                    onClick={() => onCambio({ mecanicos: datos.mecanicos.filter((x) => x !== n) })}
-                    className="grid h-8 w-8 place-items-center text-ink/55 hover:text-ink"
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <span className="mt-1 block text-xs text-ink/55">Opcional. Elegí de la lista o escribí el nombre, y tocá Agregar: pueden ser varios.</span>
-          {nombresNuevos.length > 0 && (
-            <label className="mt-1 flex min-h-[44px] items-center gap-2 text-sm">
-              <input type="checkbox" className="h-5 w-5" checked={sumarMecanico} onChange={(e) => onSumar(e.target.checked)} />
-              Sumar {nombresNuevos.length === 1 ? `a «${nombresNuevos[0]}»` : "los nombres nuevos"} a la lista de mecánicos
-            </label>
-          )}
-        </div>
+        <CampoMecanicos mecanico={datos.mecanico} mecanicos={datos.mecanicos} onCambio={onCambio} sumar={sumarMecanico} onSumar={onSumar} />
         <label className="block">
           <span className="label">{esHoras ? "Operador" : "Chofer que anda en el camión"}</span>
           <input list="choferes" className="input min-h-[44px]" value={datos.chofer} onChange={(e) => onCambio({ chofer: e.target.value })} />

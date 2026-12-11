@@ -7,6 +7,7 @@ import { hoyEnUruguay } from "@shared/vencimientos";
 import { UMBRAL_AMBAR_SERVICE_KM, UMBRAL_ROJO_SERVICE_KM } from "@shared/taller/disposicion";
 import { NOMBRE_OTRO, EXPLICACION_OTRO, TIPOS_DE_SERVICE, codigoCombinado, contenidoDeTipo, type GrupoDeService } from "@shared/taller/tipos-de-service";
 import { COLOR_ESTADO } from "./VistaSuperior";
+import { serviciosDeMantenimiento } from "@shared/taller/mecanica";
 import {
   esControl,
   fmtUso,
@@ -56,7 +57,8 @@ export function BotonNuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
 
 export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
   const ultimo = ultimoService(vehiculo);
-  const orden = [...vehiculo.services].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.km - a.km);
+  // Las reparaciones sueltas están en la solapa Mecánica: acá sólo el mantenimiento.
+  const orden = serviciosDeMantenimiento(vehiculo);
   const prox = ultimo ? proximoService(vehiculo, hoyEnUruguay()) : null;
   const desdeUltimo = ultimo ? vehiculo.km - ultimo.km : 0;
   const avance = ultimo && vehiculo.cadaService ? Math.min(1, desdeUltimo / vehiculo.cadaService) : 0;
@@ -130,7 +132,7 @@ export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
           <div className="kicker">Sin services</div>
           <p className="mt-2 max-w-prose text-sm text-ink/65">
             {vehiculo.cadaService == null
-              ? 'Los semirremolques y acoplados no tienen service por km, así que no hay próximo estimado. Lo que se les hace (frenos, rodaje, cubiertas, chasis) se carga como "Otro / reparación suelta".'
+              ? 'Los semirremolques y acoplados no tienen service por km, así que no hay próximo estimado. Lo que se les hace (frenos, rodaje, cubiertas, chasis) se carga en la solapa Mecánica.'
               : "Este vehículo no tiene services cargados."}
           </p>
         </div>

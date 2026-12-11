@@ -13,7 +13,7 @@ const TEXTO_DE_ACCION: Record<string, string> = { nuevo: "Cambio (nuevo)", repar
 /**
  * La hoja de un componente: por pieza, cómo está (original, reparada o nueva, con su fecha y km) y cuándo fue su último control, y
  * debajo la historia de todo lo que se le hizo. Lo que sale de los services de verdad; un vehículo de ejemplo sólo tiene su planilla.
- * Desde acá se carga una reparación: abre «Nuevo service» ya en «Otro / reparación suelta» y con esta sección abierta.
+ * Desde acá se carga una reparación: abre «Nueva reparación» (la solapa Mecánica) con este componente ya elegido.
  */
 export function SeccionDeComponente({ vehiculo, componente }: { vehiculo: Vehiculo; componente: Componente }) {
   const unidad = vehiculo.unidad === "h" ? "horímetro" : "odómetro";
@@ -43,7 +43,7 @@ export function SeccionDeComponente({ vehiculo, componente }: { vehiculo: Vehicu
           {puedeCargar && (
             <Link
               data-cargar-reparacion
-              to={`/panel/taller/${enLaDireccion(vehiculo.patente)}/nuevo-service?tipo=otro&sec=${componente.id}`}
+              to={`/panel/taller/${enLaDireccion(vehiculo.patente)}/nueva-reparacion?comp=${componente.id}`}
               className="btn btn-navy min-h-[44px]"
             >
               + Cargar reparación
