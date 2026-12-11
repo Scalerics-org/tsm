@@ -116,13 +116,13 @@ describe("conHistoria: el estado de cada pieza sale de los services", () => {
   it("lo más reciente manda, por fecha y no por km (el odómetro no es monótono)", () => {
     const viejo = service(7, "2026-01-10", 300_000, [item("Chasis", "Cabina", "reparado")]);
     const nuevo = service(8, "2026-08-10", 150_000, [item("Chasis", "Cabina", "nuevo")]);
-    const cabina = componentesConHistoria("camion", [viejo, nuevo]).find((c) => c.id === "chasis")!.piezas.find((p) => p.nombre === "Cabina")!;
+    const cabina = componentesConHistoria("camion", [viejo, nuevo]).find((c) => c.id === "carroceria")!.piezas.find((p) => p.nombre === "Cabina")!;
     expect(cabina).toMatchObject({ condicion: "nuevo", fecha: "2026-08-10" });
   });
 
   it("sin services todo queda original y los componentes son los mismos objetos", () => {
     const base = componentesSinHistoria("semirremolque");
-    expect(base.map((c) => c.id)).toEqual(["suspension", "chasis", "electricidad"]);
+    expect(base.map((c) => c.id)).toEqual(["suspension", "chasis", "carroceria", "electricidad"]);
     expect(conHistoria(base, [])).toEqual(base);
     expect(base.every((c) => c.piezas.every((p) => p.condicion === "original"))).toBe(true);
   });

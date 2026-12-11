@@ -8,7 +8,7 @@ import { useFlota } from "./FlotaReal";
 import { CampoMecanicos, mismoNombre } from "./CampoMecanicos";
 import { crearMecanico, crearServiceEnLaBase, useServices } from "./services-api";
 import { PLANTILLA_DE_COMPONENTES, type IdDeComponente } from "@shared/taller/componentes";
-import { ACCIONES_DE_REPARACION, PIEZA_OTROS, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonVacio, type Renglon } from "@shared/taller/mecanica";
+import { ACCIONES_DE_REPARACION, PIEZA_OTROS, TRABAJOS_COMUNES, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonDeTrabajo, renglonEnBlanco, renglonVacio, type Renglon } from "@shared/taller/mecanica";
 import type { Vehiculo } from "@shared/taller/tipos";
 
 const esComponenteConPlanilla = (id: string): id is IdDeComponente => id in PLANTILLA_DE_COMPONENTES;
@@ -40,6 +40,9 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
 
   const kmNumero = Number(km.replace(",", "."));
   const cambiar = (i: number, parcial: Partial<Renglon>) => setRenglones((rs) => rs.map((r, k) => (k === i ? { ...r, ...parcial } : r)));
+  // Un atajo (Soldadura, Herrería) agrega un trabajo con la descripción hecha; si el último renglón está en blanco, lo reemplaza.
+  const agregarTrabajo = (descripcion: string) =>
+    setRenglones((rs) => (rs.length > 0 && renglonEnBlanco(rs[rs.length - 1]) ? [...rs.slice(0, -1), renglonDeTrabajo(descripcion)] : [...rs, renglonDeTrabajo(descripcion)]));
   const faltas = [
     !fecha && "la fecha",
     (!(kmNumero >= 0) || km.trim() === "") && (esHoras ? "las horas" : "los km"),
@@ -111,14 +114,24 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
 
         <fieldset className="space-y-3">
           <legend className="label">Qué se hizo</legend>
-          <p className="text-xs text-ink/55">Un renglón por pieza y por lo que se le hizo: si de dos barras una se reparó y la otra se cambió, son dos renglones.</p>
+          <p className="text-xs text-ink/55">
+            Un renglón por pieza y por lo que se le hizo: si de dos barras una se reparó y la otra se cambió, son dos renglones. Si el trabajo no es de una pieza
+            (una soldadura, herrería), elegí «Trabajo» y escribí qué se hizo.
+          </p>
+          <div className="flex flex-wrap gap-2" aria-label="Trabajos comunes">
+            {TRABAJOS_COMUNES.map((t) => (
+              <button key={t} type="button" data-atajo-trabajo={t} onClick={() => agregarTrabajo(t)} className="btn btn-secondary min-h-[44px]">
+                + {t}
+              </button>
+            ))}
+          </div>
           {renglones.map((r, i) => (
             <div key={i} data-renglon className="space-y-3 border border-ink/15 bg-white p-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="label">Componente</span>
-                  <select data-componente className="input min-h-[44px]" value={r.componente} onChange={(e) => cambiar(i, { componente: e.target.value as IdDeComponente | "", pieza: "", cual: "" })}>
-                    <option value="">Elegir…</option>
+                  <select data-componente className="input min-h-[44px]" value={r.componente} onChange={(e) => cambiar(i, { componente: e.target.value as IdDeComponente | "", pieza: "", ...(r.accion === "trabajo" ? {} : { cual: "" }) })}>
+                    <option value="">{r.accion === "trabajo" ? "General / sin componente" : "Elegir…"}</option>
                     {componentes.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nombre}
@@ -126,6 +139,7 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
                     ))}
                   </select>
                 </label>
+                {r.accion !== "trabajo" && (
                 <label className="block">
                   <span className="label">Pieza</span>
                   <select data-pieza className="input min-h-[44px]" value={r.pieza} disabled={!r.componente} onChange={(e) => cambiar(i, { pieza: e.target.value })}>
@@ -137,14 +151,21 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
                     ))}
                   </select>
                 </label>
+                )}
               </div>
-              {r.pieza === PIEZA_OTROS && (
+              {r.accion === "trabajo" && (
+                <label className="block">
+                  <span className="label">¿Qué trabajo se hizo?</span>
+                  <input data-trabajo className="input min-h-[44px]" maxLength={80} value={r.cual} placeholder="Por ejemplo: soldadura de soporte de tanque" onChange={(e) => cambiar(i, { cual: e.target.value })} />
+                </label>
+              )}
+              {r.accion !== "trabajo" && r.pieza === PIEZA_OTROS && (
                 <label className="block">
                   <span className="label">¿Cuál?</span>
                   <input data-cual className="input min-h-[44px]" maxLength={80} value={r.cual} onChange={(e) => cambiar(i, { cual: e.target.value })} />
                 </label>
               )}
-              <div role="radiogroup" aria-label="Qué se le hizo" className="grid grid-cols-3 gap-px bg-ink/15">
+              <div role="radiogroup" aria-label="Qué se le hizo" className="grid grid-cols-2 gap-px bg-ink/15 sm:grid-cols-4">
                 {ACCIONES_DE_REPARACION.map((a) => (
                   <button
                     key={a.id}
@@ -152,7 +173,7 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
                     role="radio"
                     aria-checked={r.accion === a.id}
                     data-accion={a.id}
-                    onClick={() => cambiar(i, { accion: a.id })}
+                    onClick={() => cambiar(i, a.id === "trabajo" ? { accion: a.id, pieza: "" } : { accion: a.id, ...(r.accion === "trabajo" ? { cual: "" } : {}) })}
                     className={`min-h-[44px] px-2 font-cond text-[13px] font-semibold uppercase tracking-[0.06em] ${r.accion === a.id ? "bg-navy text-bg" : "bg-white text-ink/70"}`}
                   >
                     {a.texto}

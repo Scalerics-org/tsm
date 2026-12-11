@@ -149,6 +149,8 @@ export interface EntradaDeHistoria {
   mecanico: string;
   /** El service (en la base) del que salió. */
   serviceDbId?: number;
+  /** Un trabajo sin pieza (una soldadura, herrería): se ve en la historia del componente pero no cambia el estado de ninguna pieza. */
+  trabajo?: boolean;
 }
 export interface Componente {
   id: string;

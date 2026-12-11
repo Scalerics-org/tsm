@@ -6,11 +6,11 @@
 import type { Componente } from "@shared/taller/tipos";
 
 export type Pestana = "services" | "mecanica" | "mantenimiento" | "baterias" | "historial";
-export type Seccion = "ejes" | "motor" | "caja" | "diferencial" | "direccion" | "suspension" | "frenos" | "chasis" | "electricidad";
+export type Seccion = "ejes" | "motor" | "caja" | "diferencial" | "direccion" | "suspension" | "frenos" | "chasis" | "carroceria" | "electricidad";
 export type ParteDeEjes = "cubiertas" | "frenos" | "rodaje";
 
 /** En el orden de la planilla. Ejes siempre está, aunque el vehículo no tenga dibujo (el montacargas). */
-const ORDEN_DE_SECCIONES: Seccion[] = ["ejes", "motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "electricidad"];
+const ORDEN_DE_SECCIONES: Seccion[] = ["ejes", "motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "carroceria", "electricidad"];
 
 export function seccionesDelVehiculo(componentes: Pick<Componente, "id">[]): Seccion[] {
   return ORDEN_DE_SECCIONES.filter((s) => s === "ejes" || componentes.some((c) => c.id === s));

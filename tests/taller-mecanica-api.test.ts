@@ -68,6 +68,29 @@ describe("una reparación con dos renglones (el caso de Raúl: GTP 4238, barra d
   });
 });
 
+describe("un trabajo sin pieza junto a un renglón con pieza", () => {
+  it("se guarda: «General» sin componente más una pieza reparada, sin tipo y sin avisos", async () => {
+    const camionNuevo = await camion("GTP 7777");
+    const r = await api("POST", "/taller/services", "mecanico", {
+      truck_id: camionNuevo,
+      fecha: "2026-12-10",
+      km: 90_000,
+      tipos: [],
+      items: [
+        { seccion: "General", sujeto: "Trabajo", pieza: "Soldadura de soporte de tanque", accion: "hecho", obs: "" },
+        { seccion: "Dirección", sujeto: "", pieza: "Terminales", accion: "reparado", obs: "" },
+      ],
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.data.avisos).toEqual([]);
+    const s = ((await api("GET", `/taller/services?truck_id=${camionNuevo}`, "mecanico")).body.data as any[])[0];
+    expect(s.tipos).toBe("");
+    expect(s.items.map((i: any) => [i.seccion, i.sujeto, i.pieza, i.accion])).toEqual([
+      ["General", "Trabajo", "Soldadura de soporte de tanque", "hecho"],
+      ["Dirección", "", "Terminales", "reparado"],
+    ]);
+  });
+});
 describe("la reparación no es el «último service»", () => {
   it("un service común con menos km que la reparación NO avisa de km menor (la reparación no cuenta)", async () => {
     const antes = await api("POST", "/taller/services", "mecanico", { truck_id: ids.camion, fecha: "2026-06-01", km: 100_000, tipos: ["A"] });

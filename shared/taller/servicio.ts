@@ -120,7 +120,7 @@ export function seccionesDeService(v: Vehiculo): SeccionDeService[] {
     });
   }
 
-  for (const id of ["chasis", "electricidad"]) {
+  for (const id of ["chasis", "carroceria", "electricidad"]) {
     const c = componente(id);
     if (c) secciones.push({ id, nombre: c.nombre, grupos: [soloPiezas(piezasDeLaPlanilla(c))] });
   }

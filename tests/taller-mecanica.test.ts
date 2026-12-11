@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COMPONENTES_POR_TIPO, PLANTILLA_DE_COMPONENTES, componentesConHistoria, componentesSinHistoria } from "../shared/taller/componentes";
 import { pestanaDeLaUrl, seccionesDelVehiculo } from "../src/features/taller/ubicacion";
 import { seccionesDeService } from "../shared/taller/servicio";
-import { PIEZA_OTROS, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonVacio, reparacionesDelVehiculo, serviciosDeMantenimiento } from "../shared/taller/mecanica";
+import { PIEZA_OTROS, faltaEnElRenglon, itemsDeRenglones, piezasParaElegir, renglonDeTrabajo, renglonEnBlanco, renglonVacio, reparacionesDelVehiculo, serviciosDeMantenimiento } from "../shared/taller/mecanica";
 import { cuentaParaElProximo, esReparacion, proximoService, ultimoService, type ItemHecho, type Service, type Vehiculo } from "../shared/taller/tipos";
 
 /**
@@ -59,12 +59,12 @@ describe("una reparación suelta no es un service de mantenimiento", () => {
 
 describe("los componentes nuevos", () => {
   it("el camión suma Dirección, Suspensión y Frenos y mantiene los de hoy", () => {
-    expect(COMPONENTES_POR_TIPO.camion).toEqual(["motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "electricidad"]);
+    expect(COMPONENTES_POR_TIPO.camion).toEqual(["motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "carroceria", "electricidad"]);
   });
 
   it("los remolques suman Suspensión; el montacargas queda igual", () => {
-    expect(COMPONENTES_POR_TIPO.semirremolque).toEqual(["suspension", "chasis", "electricidad"]);
-    expect(COMPONENTES_POR_TIPO.acoplado).toEqual(["suspension", "chasis", "electricidad"]);
+    expect(COMPONENTES_POR_TIPO.semirremolque).toEqual(["suspension", "chasis", "carroceria", "electricidad"]);
+    expect(COMPONENTES_POR_TIPO.acoplado).toEqual(["suspension", "chasis", "carroceria", "electricidad"]);
     expect(COMPONENTES_POR_TIPO.montacargas).toEqual(["motor", "caja", "chasis", "electricidad"]);
   });
 
@@ -175,7 +175,65 @@ describe("la ficha: solapa Mecánica y secciones de Mantenimiento", () => {
   });
 
   it("un camión tiene las secciones de Dirección, Suspensión y Frenos, en orden de planilla", () => {
-    expect(seccionesDelVehiculo(componentesSinHistoria("camion"))).toEqual(["ejes", "motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "electricidad"]);
-    expect(seccionesDelVehiculo(componentesSinHistoria("semirremolque"))).toEqual(["ejes", "suspension", "chasis", "electricidad"]);
+    expect(seccionesDelVehiculo(componentesSinHistoria("camion"))).toEqual(["ejes", "motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "carroceria", "electricidad"]);
+    expect(seccionesDelVehiculo(componentesSinHistoria("semirremolque"))).toEqual(["ejes", "suspension", "chasis", "carroceria", "electricidad"]);
+  });
+});
+describe("un trabajo sin pieza (soldadura, herrería)", () => {
+  it("sin componente cae en «General»; con componente, en su sección; lleva la descripción en la pieza y no cambia nada", () => {
+    expect(itemsDeRenglones([renglonDeTrabajo("Soldadura de soporte de tanque")])).toEqual([
+      { seccion: "General", sujeto: "Trabajo", pieza: "Soldadura de soporte de tanque", accion: "hecho", obs: "" },
+    ]);
+    expect(itemsDeRenglones([renglonDeTrabajo("Herrería en paragolpes", "carroceria")])[0]).toMatchObject({ seccion: "Carrocería", sujeto: "Trabajo", pieza: "Herrería en paragolpes" });
+  });
+
+  it("pide la descripción, pero no pide componente ni pieza", () => {
+    expect(faltaEnElRenglon(renglonDeTrabajo(""))).toMatch(/qué trabajo/);
+    expect(faltaEnElRenglon(renglonDeTrabajo("   "))).toMatch(/qué trabajo/);
+    expect(faltaEnElRenglon(renglonDeTrabajo("Soldadura"))).toBeNull();
+  });
+
+  it("un renglón en blanco se reconoce (los atajos lo reemplazan)", () => {
+    expect(renglonEnBlanco(renglonVacio())).toBe(true);
+    expect(renglonEnBlanco(renglonDeTrabajo("Soldadura"))).toBe(false);
+  });
+
+  const trabajo = service(5, "2026-12-10", 129_500, [{ seccion: "Chasis", sujeto: "Trabajo", pieza: "Soldadura de soporte de tanque", accion: "hecho", obs: "" }], []);
+  const general = service(6, "2026-12-10", 129_500, [{ seccion: "General", sujeto: "Trabajo", pieza: "Herrería", accion: "hecho", obs: "" }], []);
+  const chasis = (c: ReturnType<typeof componentesConHistoria>) => c.find((x) => x.id === "chasis")!;
+
+  it("con componente aparece en su historia como un renglón suelto, sin tocar el estado de ninguna pieza", () => {
+    const c = chasis(componentesConHistoria("camion", [trabajo]));
+    expect(c.historia).toHaveLength(1);
+    expect(c.historia![0]).toMatchObject({ pieza: "Soldadura de soporte de tanque", trabajo: true });
+    expect(c.piezas.map((p) => p.nombre)).toEqual(["Ejes", "Chasis", "Otros"]);
+    expect(c.piezas.every((p) => p.condicion === "original")).toBe(true);
+  });
+
+  it("sin componente («General») no está en la historia de ninguno", () => {
+    const todos = componentesConHistoria("camion", [general]);
+    expect(todos.every((c) => (c.historia ?? []).length === 0)).toBe(true);
+  });
+
+  it("es una reparación: se lista en Mecánica y no mueve el próximo service", () => {
+    const v = vehiculo([service(1, "2026-06-01", 100_000, [], ["A"]), trabajo, general]);
+    expect(reparacionesDelVehiculo(v).map((s) => s.dbId)).toEqual([5, 6]);
+    expect(ultimoService(v)?.km).toBe(100_000);
+    expect(proximoService(v, "2026-12-11")?.km).toBe(125_000);
+  });
+});
+
+describe("Carrocería", () => {
+  it("camión y remolques la llevan, con paragolpes, guardabarros, cabina y otros", () => {
+    expect(PLANTILLA_DE_COMPONENTES.carroceria.piezas).toEqual(["Paragolpes", "Guardabarros", "Cabina", "Otros"]);
+    expect(COMPONENTES_POR_TIPO.montacargas).not.toContain("carroceria");
+  });
+
+  it("Cabina y Carrocería, que eran piezas de Chasis, se leen ahora en Carrocería", () => {
+    const vieja = service(7, "2026-09-01", 80_000, [item("Chasis", "Cabina", "reparado")], []);
+    const c = componentesConHistoria("camion", [vieja]);
+    const cab = c.find((x) => x.id === "carroceria")!.piezas.find((p) => p.nombre === "Cabina")!;
+    expect(cab).toMatchObject({ condicion: "reparado", fecha: "2026-09-01" });
+    expect(c.find((x) => x.id === "chasis")!.piezas.map((p) => p.nombre)).not.toContain("Cabina");
   });
 });

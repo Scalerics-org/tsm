@@ -12,7 +12,7 @@ import type { ColorDeVida } from "./vida-util";
  *   · «revisado» NO la cambia: sólo suma el «último control» (la pieza sigue original, reparada o nueva).
  */
 
-export type IdDeComponente = "motor" | "caja" | "diferencial" | "direccion" | "suspension" | "frenos" | "chasis" | "electricidad";
+export type IdDeComponente = "motor" | "caja" | "diferencial" | "direccion" | "suspension" | "frenos" | "chasis" | "carroceria" | "electricidad";
 
 export const PLANTILLA_DE_COMPONENTES: Record<IdDeComponente, { nombre: string; piezas: string[] }> = {
   motor: { nombre: "Motor", piezas: ["Alternador", "Arranque", "Correas", "Radiadores", "Otros"] },
@@ -22,15 +22,16 @@ export const PLANTILLA_DE_COMPONENTES: Record<IdDeComponente, { nombre: string; 
   suspension: { nombre: "Suspensión", piezas: ["Vejigas / pulmones", "Amortiguadores", "Elásticos", "Otros"] },
   // No es «Frenos y rodaje, por rueda» (esa sección sigue siendo por rueda): son las reparaciones sueltas de los frenos del camión.
   frenos: { nombre: "Frenos", piezas: ["Cintas / pastillas", "Campanas / discos", "Pulmones", "Otros"] },
-  chasis: { nombre: "Chasis", piezas: ["Cabina", "Ejes", "Chasis", "Carrocería", "Otros"] },
+  chasis: { nombre: "Chasis", piezas: ["Ejes", "Chasis", "Otros"] },
+  carroceria: { nombre: "Carrocería", piezas: ["Paragolpes", "Guardabarros", "Cabina", "Otros"] },
   electricidad: { nombre: "Electricidad", piezas: ["Instalación general"] },
 };
 
 /** Qué componentes lleva cada tipo de vehículo. */
 export const COMPONENTES_POR_TIPO: Record<TipoVehiculo, IdDeComponente[]> = {
-  camion: ["motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "electricidad"],
-  semirremolque: ["suspension", "chasis", "electricidad"],
-  acoplado: ["suspension", "chasis", "electricidad"],
+  camion: ["motor", "caja", "diferencial", "direccion", "suspension", "frenos", "chasis", "carroceria", "electricidad"],
+  semirremolque: ["suspension", "chasis", "carroceria", "electricidad"],
+  acoplado: ["suspension", "chasis", "carroceria", "electricidad"],
   montacargas: ["motor", "caja", "chasis", "electricidad"],
 };
 
@@ -40,7 +41,16 @@ export const COMPONENTES_POR_TIPO: Record<TipoVehiculo, IdDeComponente[]> = {
  */
 const PIEZAS_QUE_CAMBIARON_DE_COMPONENTE: Readonly<Record<string, IdDeComponente>> = {
   "Chasis|Barras de dirección": "direccion",
+  // Cabina y Carrocería eran piezas de Chasis: ahora son del componente Carrocería.
+  "Chasis|Cabina": "carroceria",
+  "Chasis|Carrocería": "carroceria",
 };
+
+/** El «sujeto» que marca un ítem como TRABAJO sin pieza (soldadura, herrería): la descripción va en la pieza y la acción guardada es «hecho». */
+export const SUJETO_DE_TRABAJO = "Trabajo";
+/** La sección de un trabajo que no es de ningún componente. */
+export const SECCION_GENERAL = "General";
+export const esTrabajo = (item: Pick<ItemHecho, "sujeto">) => item.sujeto === SUJETO_DE_TRABAJO;
 
 /** La «pieza» de un ítem que se refiere a todo el componente (un control general: «revisé la caja y está bien»). */
 export const TODO_EL_COMPONENTE = "Todo el componente";
@@ -116,6 +126,7 @@ function entradasDelComponente(componente: Componente, services: readonly Servic
         mecanico: s.mecanico,
         serviceDbId: s.dbId,
         deControl: control,
+        ...(esTrabajo(it) ? { trabajo: true } : {}),
       });
     }
   }
@@ -134,11 +145,12 @@ export function conHistoria(componentes: readonly Componente[], services: readon
     const delControl = (e: Entrada) => ({ fecha: e.fecha, alKm: e.km, obs: e.obs });
     const nombres = [...c.piezas.map((p) => p.nombre)];
     // Las piezas que sólo existen en los services, en el orden en que se hicieron por primera vez.
-    for (const e of [...entradas].reverse()) if (e.pieza !== TODO_EL_COMPONENTE && !nombres.includes(e.pieza)) nombres.push(e.pieza);
+    // (Un trabajo sin pieza no es una pieza: queda sólo en la historia del componente.)
+    for (const e of [...entradas].reverse()) if (!e.trabajo && e.pieza !== TODO_EL_COMPONENTE && !nombres.includes(e.pieza)) nombres.push(e.pieza);
 
     const piezas: PiezaDeComponente[] = nombres.map((nombre) => {
       const base = c.piezas.find((p) => p.nombre === nombre) ?? { nombre, condicion: "original" as CondicionPieza, alKm: 0, fecha: "", obs: "" };
-      const propias = entradas.filter((e) => e.pieza === nombre);
+      const propias = entradas.filter((e) => !e.trabajo && e.pieza === nombre);
       const cambio = propias.find((e) => CAMBIA_LA_CONDICION.includes(e.accion));
       const control = propias.find((e) => e.accion === "revisado");
       return {

@@ -47,6 +47,7 @@ const vehiculo = {
     service(1, "2026-06-01", 100_000, ["A"], []),
     service(2, "2026-10-01", 110_000, [], [item("Chasis", "Barras de dirección", "reparado", "la vieja")]),
     service(3, "2026-12-09", 129_000, [], [item("Dirección", "Barras de dirección", "reparado", "la izquierda"), item("Dirección", "Barras de dirección", "nuevo", "la derecha")]),
+    service(4, "2026-12-10", 129_500, [], [{ seccion: "Chasis", sujeto: "Trabajo", pieza: "Soldadura de soporte de tanque", accion: "hecho", obs: "" }]),
   ],
 } as unknown as Vehiculo;
 
@@ -59,9 +60,12 @@ beforeEach(() => {
 describe("solapa Mecánica", () => {
   it("lista las reparaciones, la más nueva primero, con sus dos renglones (reparada y nueva)", () => {
     const html = dentro(createElement(TabMecanica, { vehiculo }));
-    expect(html.match(/data-reparacion/g)).toHaveLength(2);
+    expect(html.match(/data-reparacion/g)).toHaveLength(3);
     expect(html.indexOf("la izquierda")).toBeLessThan(html.indexOf("la vieja"));
-    expect(html.match(/data-renglon-guardado/g)).toHaveLength(3);
+    expect(html.match(/data-renglon-guardado/g)).toHaveLength(4);
+    // El trabajo sin pieza se ve como un renglón más: «Trabajo · descripción · componente».
+    expect(html).toContain("Soldadura de soporte de tanque");
+    expect(html).toContain("Trabajo");
     expect(html).toContain("Reparada");
     expect(html).toContain("Nueva");
     expect(html).not.toContain("service/db-1");
@@ -82,6 +86,7 @@ describe("solapa Services", () => {
     expect(html).toContain("service/db-1");
     expect(html).not.toContain("service/db-2");
     expect(html).not.toContain("service/db-3");
+    expect(html).not.toContain("service/db-4");
   });
 });
 
@@ -94,6 +99,13 @@ describe("«Nueva reparación»", () => {
     expect(html).toContain("Guardar reparación");
     // No hay paso de tipos de service.
     expect(html).not.toContain("Tipos de service");
+  });
+
+  it("tiene los atajos de un toque para Soldadura y Herrería, y la opción «Trabajo»", () => {
+    const html = dentro(createElement(NuevaReparacion, { vehiculo }), "/panel/taller/GTP-4238/nueva-reparacion");
+    expect(html).toContain('data-atajo-trabajo="Soldadura"');
+    expect(html).toContain('data-atajo-trabajo="Herrería"');
+    expect(html).toContain('data-accion="trabajo"');
   });
 
   it("sin componente pedido arranca vacío y no se puede guardar", () => {

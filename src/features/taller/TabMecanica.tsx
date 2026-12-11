@@ -3,6 +3,7 @@ import { Corners } from "../../components/ui";
 import { usePuedeCargarTaller } from "../../lib/auth";
 import { fmtDate } from "../../lib/format";
 import { enLaDireccion } from "./datos";
+import { esTrabajo } from "@shared/taller/componentes";
 import { reparacionesDelVehiculo } from "@shared/taller/mecanica";
 import { fmtUso, type Service, type Vehiculo } from "@shared/taller/tipos";
 
@@ -66,7 +67,7 @@ function Reparacion({ s, v }: { s: Service; v: Vehiculo }) {
         <ul className="mt-2 space-y-1">
           {s.items.map((i, k) => (
             <li key={k} data-renglon-guardado className="flex flex-wrap items-baseline gap-x-2 text-sm">
-              <span className={`border px-1.5 font-cond text-[11px] font-semibold uppercase tracking-[0.06em] ${COLOR_DE_ACCION[i.accion] ?? ""}`}>{TEXTO_DE_ACCION[i.accion] ?? i.accion}</span>
+              <span className={`border px-1.5 font-cond text-[11px] font-semibold uppercase tracking-[0.06em] ${esTrabajo(i) ? COLOR_DE_ACCION.hecho : (COLOR_DE_ACCION[i.accion] ?? "")}`}>{esTrabajo(i) ? "Trabajo" : (TEXTO_DE_ACCION[i.accion] ?? i.accion)}</span>
               <span className="font-semibold">{i.pieza}</span>
               <span className="text-ink/55">{i.seccion}</span>
               {i.obs && <span className="text-ink/65">· {i.obs}</span>}

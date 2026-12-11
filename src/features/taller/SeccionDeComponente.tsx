@@ -129,7 +129,7 @@ function HistoriaDelComponente({ historia, vehiculo }: { historia: EntradaDeHist
             <li key={`${e.serviceDbId}-${e.pieza}-${i}`} className="px-4 py-2.5 text-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="font-semibold">
-                  {control ? `Control ✓ ${diaYMes(e.fecha)}` : TEXTO_DE_ACCION[e.accion] ?? e.accion}
+                  {control ? `Control ✓ ${diaYMes(e.fecha)}` : e.trabajo ? "Trabajo" : TEXTO_DE_ACCION[e.accion] ?? e.accion}
                   <span className="font-normal text-ink/65"> · {e.pieza}</span>
                 </span>
                 <span className="text-xs tabular-nums text-ink/55">
