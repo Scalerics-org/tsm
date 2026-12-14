@@ -120,7 +120,7 @@ function Posicion({ p, datos, puede, hoy, onPoner, onSacar }: { p: PosicionDeBat
           </div>
         )}
       </div>
-      {!puesta && datos.baterias.filter((b) => b.estado === "stock").length === 0 && puede && <p className="mt-1 text-xs text-ink/50">No hay baterías en stock: se cargan en Stock → Baterías.</p>}
+      {!puesta && datos.baterias.filter((b) => b.estado === "stock").length === 0 && puede && <p className="mt-1 text-xs text-ink/50">Sin baterías en stock: podés cargar la que ya está puesta o darlas de alta en Stock → Baterías.</p>}
     </section>
   );
 }
