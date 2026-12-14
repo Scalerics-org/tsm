@@ -59,6 +59,8 @@ export interface Insumo {
   activo: boolean;
   /** Lo que hay: la suma de sus movimientos. Puede ser negativa. */
   existencia: number;
+  /** El último precio en US$ por unidad (filtros) o por litro (aceites); `null` = sin precio. No lo ve el encargado (`precios.ts`). */
+  precio_usd?: number | null;
 }
 
 /** "Mann W 962" / "LF3000": la marca (si hay) y el modelo. */

@@ -1,3 +1,5 @@
+import type { CostoDeService } from "./costo-de-service";
+
 /** Un service como lo guarda y lo devuelve la base (migración 0064). */
 export interface ItemDeServiceDb {
   id: number;
@@ -41,6 +43,8 @@ export interface ServiceDb {
   version: number;
   created_at: string;
   items: ItemDeServiceDb[];
+  /** Lo que costó (`costo-de-service.ts`). Va sólo a quien ve precios: al encargado se le saca en el servidor. */
+  costo?: CostoDeService;
 }
 
 /** "Miguel", "Miguel y Chelo", "Miguel, Chelo y Ana": los nombres de los mecánicos como se leen. */

@@ -21,6 +21,12 @@ export function sinPrecio<T extends { precio_usd?: unknown }>(x: T): Omit<T, "pr
   return resto;
 }
 
+/** Un service sin su costo: para el encargado. */
+export function sinCosto<T extends { costo?: unknown }>(x: T): Omit<T, "costo"> {
+  const { costo: _costo, ...resto } = x;
+  return resto;
+}
+
 /** Lo que una respuesta lleva según quién la pide: con el precio para quien lo ve, sin él para el resto. */
 export function segunQuienMira<T extends { precio_usd?: unknown }>(rol: string | null | undefined, filas: T[]): (T | Omit<T, "precio_usd">)[] {
   return puedeVerPrecios(rol) ? filas : filas.map(sinPrecio);

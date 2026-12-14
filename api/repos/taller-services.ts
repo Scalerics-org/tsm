@@ -3,6 +3,7 @@ import { CANDADO_VACIO, candado, comoConflicto as conflictoDeCubiertas, sentenci
 import { nombresDeMecanicos, type ItemDeServiceDb, type MecanicoDeServiceDb, type ServiceDb } from "../../shared/taller/services-db";
 import type { ClaseDeInsumo, Insumo, UnidadDeInsumo } from "../../shared/taller/insumos";
 import type { ContextoDeService, ServicioPlaneado } from "../../shared/taller/services-plan";
+import { costoDeService, type UsoConPrecio } from "../../shared/taller/costo-de-service";
 
 /**
  * La base de los services, los insumos y los mecánicos del Taller (migración 0064). Igual que las cubiertas
@@ -68,7 +69,8 @@ interface FilaDeInsumo extends Omit<Insumo, "activo"> {
 }
 
 const SELECT_INSUMOS = `SELECT i.id, i.clase, i.tipo, i.marca, i.modelo, i.unidad, i.activo,
-                               ROUND(COALESCE((SELECT SUM(m.cantidad) FROM insumo_movimientos m WHERE m.insumo_id = i.id), 0), 2) AS existencia
+                               ROUND(COALESCE((SELECT SUM(m.cantidad) FROM insumo_movimientos m WHERE m.insumo_id = i.id), 0), 2) AS existencia,
+                               i.precio_usd
                           FROM insumos i`;
 
 const comoInsumo = (f: FilaDeInsumo): Insumo => ({ ...f, activo: f.activo === 1 });
@@ -90,15 +92,25 @@ export interface DatosDeInsumo {
   marca: string;
   modelo: string;
   unidad: UnidadDeInsumo;
+  /** El último precio en US$; `null` = sin precio. Sólo lo manda quien puede editar precios. */
+  precio_usd?: number | null;
 }
 
 export async function crearInsumo(db: D1Database, d: DatosDeInsumo): Promise<number> {
-  const r = await db.prepare("INSERT INTO insumos (clase, tipo, marca, modelo, unidad) VALUES (?, ?, ?, ?, ?)").bind(d.clase, d.tipo, d.marca, d.modelo, d.unidad).run();
+  const r = await db
+    .prepare("INSERT INTO insumos (clase, tipo, marca, modelo, unidad, precio_usd) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(d.clase, d.tipo, d.marca, d.modelo, d.unidad, d.precio_usd ?? null)
+    .run();
   return r.meta.last_row_id as number;
 }
 
-export async function editarInsumo(db: D1Database, id: number, d: { marca: string; modelo: string; activo: boolean }): Promise<void> {
-  await db.prepare("UPDATE insumos SET marca = ?, modelo = ?, activo = ? WHERE id = ?").bind(d.marca, d.modelo, d.activo ? 1 : 0, id).run();
+/** `precio_usd` ausente (`undefined`) deja el precio como está; `null` lo borra. */
+export async function editarInsumo(db: D1Database, id: number, d: { marca: string; modelo: string; activo: boolean; precio_usd?: number | null }): Promise<void> {
+  if (d.precio_usd === undefined) {
+    await db.prepare("UPDATE insumos SET marca = ?, modelo = ?, activo = ? WHERE id = ?").bind(d.marca, d.modelo, d.activo ? 1 : 0, id).run();
+    return;
+  }
+  await db.prepare("UPDATE insumos SET marca = ?, modelo = ?, activo = ?, precio_usd = ? WHERE id = ?").bind(d.marca, d.modelo, d.activo ? 1 : 0, d.precio_usd, id).run();
 }
 
 export interface MovimientoDeInsumo {
@@ -108,26 +120,35 @@ export interface MovimientoDeInsumo {
   obs: string;
   service_id: number | null;
   truck_id: number | null;
+  /** El precio unitario de esa fila (la compra: lo pagado; el uso: el precio vigente al guardar). No lo ve el encargado. */
+  precio_usd?: number | null;
 }
 
 export async function movimientosDeInsumo(db: D1Database, insumoId: number): Promise<MovimientoDeInsumo[]> {
   const { results } = await db
-    .prepare("SELECT id, fecha, cantidad, obs, service_id, truck_id FROM insumo_movimientos WHERE insumo_id = ? ORDER BY fecha DESC, id DESC LIMIT 200")
+    .prepare("SELECT id, fecha, cantidad, obs, service_id, truck_id, precio_usd FROM insumo_movimientos WHERE insumo_id = ? ORDER BY fecha DESC, id DESC LIMIT 200")
     .bind(insumoId)
     .all<MovimientoDeInsumo>();
   return results ?? [];
 }
 
-/** Una compra (+) o un ajuste (±) del stock. Los usos los escribe el service. */
+/**
+ * Una compra (+) o un ajuste (±) del stock. Los usos los escribe el service. Una compra con `precio_usd` guarda el precio en el
+ * movimiento Y actualiza el último precio del modelo, en el mismo batch.
+ */
 export async function moverStock(
   db: D1Database,
-  m: { insumo_id: number; fecha: string; cantidad: number; obs: string },
+  m: { insumo_id: number; fecha: string; cantidad: number; obs: string; precio_usd?: number | null },
   usuarioId: number | null,
 ): Promise<void> {
-  await db
-    .prepare("INSERT INTO insumo_movimientos (insumo_id, fecha, cantidad, obs, created_by) VALUES (?, ?, ?, ?, ?)")
-    .bind(m.insumo_id, m.fecha, m.cantidad, m.obs, usuarioId)
-    .run();
+  const precio = m.precio_usd ?? null;
+  const sentencias = [
+    db
+      .prepare("INSERT INTO insumo_movimientos (insumo_id, fecha, cantidad, obs, precio_usd, created_by) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(m.insumo_id, m.fecha, m.cantidad, m.obs, precio, usuarioId),
+    ...(precio == null ? [] : [db.prepare("UPDATE insumos SET precio_usd = ? WHERE id = ?").bind(precio, m.insumo_id)]),
+  ];
+  await db.batch(sentencias);
 }
 
 // ── Qué insumo usa cada camión ──
@@ -219,9 +240,24 @@ async function mecanicosDe(db: D1Database, filas: FilaDeService[], donde: { sql:
   return porService;
 }
 
+/** Las salidas de stock de esos services con el precio que quedó guardado en cada una. */
+async function usosConPrecio(db: D1Database, donde: { sql: string; valores: unknown[] }): Promise<UsoConPrecio[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT m.service_id, m.insumo_id, -m.cantidad AS cantidad, m.precio_usd, i.tipo
+         FROM insumo_movimientos m JOIN insumos i ON i.id = m.insumo_id
+        WHERE m.cantidad < 0 AND m.service_id IN (SELECT s.id FROM taller_services s ${donde.sql}) ORDER BY m.id`,
+    )
+    .bind(...donde.valores)
+    .all<UsoConPrecio>();
+  return results ?? [];
+}
+
 async function conItems(db: D1Database, filas: FilaDeService[], donde: { sql: string; valores: unknown[] }): Promise<ServiceDb[]> {
   if (filas.length === 0) return [];
   const mecanicos = await mecanicosDe(db, filas, donde);
+  const usosPorService = new Map<number, UsoConPrecio[]>();
+  for (const u of await usosConPrecio(db, donde)) usosPorService.set(u.service_id, [...(usosPorService.get(u.service_id) ?? []), u]);
   const { results } = await db
     .prepare(`SELECT id, service_id, seccion, sujeto, pieza, accion, posicion, medida, obs, insumo_id, cantidad, fuera_del_tipo
                 FROM taller_service_items WHERE service_id IN (SELECT s.id FROM taller_services s ${donde.sql}) ORDER BY id`)
@@ -231,7 +267,7 @@ async function conItems(db: D1Database, filas: FilaDeService[], donde: { sql: st
   for (const { service_id, ...item } of results ?? []) porService.set(service_id, [...(porService.get(service_id) ?? []), item]);
   return filas.map((s) => {
     const quienes = mecanicos.get(s.id) ?? [];
-    return { ...s, mecanico: nombresDeMecanicos(quienes.map((m) => m.nombre)), mecanicos: quienes, items: porService.get(s.id) ?? [] };
+    return { ...s, mecanico: nombresDeMecanicos(quienes.map((m) => m.nombre)), mecanicos: quienes, items: porService.get(s.id) ?? [], costo: costoDeService(usosPorService.get(s.id) ?? []) };
   });
 }
 
@@ -283,12 +319,23 @@ export async function contextoDeService(
 
 // 100 parámetros como mucho por sentencia en D1: 10 ítems × 10 = 100 no entra, por eso de a 8.
 const ITEMS_POR_SENTENCIA = 8;
-const USOS_POR_SENTENCIA = 12;
+const USOS_POR_SENTENCIA = 10;
 
 /** El id del service: el número si ya existe, o el recién insertado en este mismo batch (el mayor, que es el de la sentencia anterior). */
 const idSql = (id: number | null) => (id == null ? "(SELECT MAX(id) FROM taller_services)" : String(Math.trunc(id)));
 
-function sentenciasDeHijos(db: D1Database, plan: ServicioPlaneado, id: number | null, usuarioId: number | null, conRepuestos = false): D1PreparedStatement[] {
+/**
+ * `preciosViejos`: al EDITAR un service, el precio con el que ya habían quedado sus usos (insumo → precio, puede ser `null`): se
+ * conserva, así editar la cantidad no vuelve a valuar el service a precios de hoy. Un insumo que no estaba se valúa al precio vigente.
+ */
+function sentenciasDeHijos(
+  db: D1Database,
+  plan: ServicioPlaneado,
+  id: number | null,
+  usuarioId: number | null,
+  conRepuestos = false,
+  preciosViejos?: ReadonlyMap<number, number | null>,
+): D1PreparedStatement[] {
   const sentencias: D1PreparedStatement[] = [];
   if (plan.mecanicos.length > 0) {
     sentencias.push(
@@ -313,10 +360,11 @@ function sentenciasDeHijos(db: D1Database, plan: ServicioPlaneado, id: number | 
     sentencias.push(
       db
         .prepare(
-          `INSERT INTO insumo_movimientos (insumo_id, fecha, cantidad, obs, service_id, truck_id, created_by)
-           VALUES ${tanda.map(() => `(?, ?, ?, ?, ${idSql(id)}, ?, ?)`).join(", ")}`,
+          // El precio unitario se copia ACÁ, en la misma sentencia (INSERT … SELECT del último precio): nadie puede cambiarlo entre medio.
+          `INSERT INTO insumo_movimientos (insumo_id, fecha, cantidad, obs, service_id, truck_id, created_by, precio_usd)
+           VALUES ${tanda.map((u) => `(?, ?, ?, ?, ${idSql(id)}, ?, ?, ${preciosViejos?.has(u.insumo_id) ? "?" : `(SELECT precio_usd FROM insumos WHERE id = ${Math.trunc(u.insumo_id)})`})`).join(", ")}`,
         )
-        .bind(...tanda.flatMap((u) => [u.insumo_id, u.fecha, u.cantidad, u.obs, u.truck_id, usuarioId])),
+        .bind(...tanda.flatMap((u) => [u.insumo_id, u.fecha, u.cantidad, u.obs, u.truck_id, usuarioId, ...(preciosViejos?.has(u.insumo_id) ? [preciosViejos.get(u.insumo_id) ?? null] : [])])),
     );
   }
   // Lo que sale de Repuestos, ligado al service (service_id) para poder devolverlo si el service se borra.
@@ -427,6 +475,10 @@ const CANDADO_DE_SERVICE = "INSERT INTO taller_candado (ok) SELECT CASE WHEN EXI
  */
 export async function editarService(db: D1Database, id: number, version: number, plan: ServicioPlaneado, usuarioId: number | null, conservarCubiertas = false): Promise<void> {
   const f = plan.fila;
+  // El precio con el que ya habían quedado los usos de este service. Si otra persona lo cambia entre esta lectura y el batch, el candado de versión lo frena.
+  const { results: viejos } = await db.prepare("SELECT insumo_id, precio_usd FROM insumo_movimientos WHERE service_id = ? AND cantidad < 0 ORDER BY id").bind(id).all<{ insumo_id: number; precio_usd: number | null }>();
+  const preciosViejos = new Map<number, number | null>();
+  for (const v of viejos ?? []) if (!preciosViejos.has(v.insumo_id) || preciosViejos.get(v.insumo_id) == null) preciosViejos.set(v.insumo_id, v.precio_usd);
   await correr(db, [
     db.prepare(CANDADO_DE_SERVICE).bind(id, version),
     db
@@ -439,7 +491,7 @@ export async function editarService(db: D1Database, id: number, version: number,
     db.prepare(conservarCubiertas ? "DELETE FROM taller_service_items WHERE service_id = ? AND seccion <> 'Cubiertas'" : "DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM insumo_movimientos WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM taller_service_mecanicos WHERE service_id = ?").bind(id),
-    ...sentenciasDeHijos(db, plan, id, usuarioId),
+    ...sentenciasDeHijos(db, plan, id, usuarioId, false, preciosViejos),
   ]);
 }
 

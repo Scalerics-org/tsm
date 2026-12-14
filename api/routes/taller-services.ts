@@ -10,7 +10,8 @@ import { ErrorDePlan, MENSAJE_DE_CONCURRENCIA } from "../../shared/taller/cubier
 import * as repoCubiertas from "../repos/taller-cubiertas";
 import { disposicionDeCamion } from "../../shared/taller/flota-real";
 import { normalizarCodigo } from "../../shared/taller/cubiertas-db";
-import { puedeEditarPrecios, sinPrecio } from "../../shared/taller/precios";
+import { puedeEditarPrecios, puedeVerPrecios, segunQuienMira, sinCosto, sinPrecio } from "../../shared/taller/precios";
+import { precioEscrito } from "../../shared/taller/costo-por-km";
 import { SECCION_CUBIERTAS, etiquetaDeService, planearCubiertasDelService, posicionesDelanteras, type AccionDePosicion, type CubiertasDelServicePlaneadas } from "../../shared/taller/service-cubiertas";
 import { esFechaDeDia } from "../../shared/taller/cubiertas-db";
 import { kmDeCargaEnRemolque } from "../../shared/taller/equipos";
@@ -84,6 +85,19 @@ async function cubiertasDelService(c: Ctx, b: Record<string, any>, accionesPedid
 
 const texto = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
 
+const rolDe = (c: Ctx) => c.get("user").role;
+
+/** Un insumo como lo ve quien lo pide: con su precio sólo si puede verlo. */
+const insumoParaMirar = <T extends { precio_usd?: unknown }>(c: Ctx, i: T | null) => (i && !puedeVerPrecios(rolDe(c)) ? sinPrecio(i) : i);
+
+/** El precio que mandó quien escribe: `undefined` = no se toca, `null` = sin precio, número = ese. Al que no puede editar precios se le ignora. */
+function precioDelCuerpo(c: Ctx, b: Record<string, any> | null): number | null | undefined {
+  if (!b || !("precio_usd" in b) || !puedeEditarPrecios(rolDe(c))) return undefined;
+  const p = precioEscrito(b.precio_usd);
+  if (p === undefined) throw new ErrorDePlan(400, "El precio tiene que ser un número de dólares, cero o más.");
+  return p;
+}
+
 // ── Mecánicos ──
 
 taller.get("/mecanicos", requireRole(...VER), async (c) => ok(c, await repo.listMecanicos(c.env.DB)));
@@ -117,7 +131,7 @@ taller.patch("/mecanicos/:id", requireRole(...PUEDEN), async (c) => {
 
 // ── Insumos: modelos de filtro y tipos de aceite, con lo que hay ──
 
-taller.get("/insumos", requireRole(...VER), async (c) => ok(c, await repo.listInsumos(c.env.DB)));
+taller.get("/insumos", requireRole(...VER), async (c) => ok(c, segunQuienMira(rolDe(c), await repo.listInsumos(c.env.DB))));
 
 taller.post("/insumos", requireRole(...PUEDEN), async (c) => {
   const b = await cuerpo(c);
@@ -127,8 +141,12 @@ taller.post("/insumos", requireRole(...PUEDEN), async (c) => {
   if (!modelo) return fail(c, "Falta el modelo.", 400);
   const marca = texto(b?.marca);
   if (modelo.length > 80 || marca.length > 80) return fail(c, "La marca o el modelo son demasiado largos (hasta 80 letras).", 400);
-  const id = await repo.crearInsumo(c.env.DB, { clase: tipo.clase, tipo: tipo.id, marca, modelo, unidad: tipo.unidad });
-  return ok(c, await repo.getInsumo(c.env.DB, id), 201);
+  try {
+    const id = await repo.crearInsumo(c.env.DB, { clase: tipo.clase, tipo: tipo.id, marca, modelo, unidad: tipo.unidad, precio_usd: precioDelCuerpo(c, b) });
+    return ok(c, insumoParaMirar(c, await repo.getInsumo(c.env.DB, id)), 201);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
 });
 
 taller.patch("/insumos/:id", requireRole(...PUEDEN), async (c) => {
@@ -139,14 +157,18 @@ taller.patch("/insumos/:id", requireRole(...PUEDEN), async (c) => {
   const modelo = b && "modelo" in b ? texto(b.modelo) : actual.modelo;
   const marca = b && "marca" in b ? texto(b.marca) : actual.marca;
   if (!modelo || modelo.length > 80 || marca.length > 80) return fail(c, "La marca o el modelo no son válidos.", 400);
-  await repo.editarInsumo(c.env.DB, id, { marca, modelo, activo: b?.activo == null ? actual.activo : !!b.activo });
-  return ok(c, await repo.getInsumo(c.env.DB, id));
+  try {
+    await repo.editarInsumo(c.env.DB, id, { marca, modelo, activo: b?.activo == null ? actual.activo : !!b.activo, precio_usd: precioDelCuerpo(c, b) });
+    return ok(c, insumoParaMirar(c, await repo.getInsumo(c.env.DB, id)));
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
 });
 
 taller.get("/insumos/:id/movimientos", requireRole(...VER), async (c) => {
   const id = idDeLaRuta(c);
   if (id == null || !(await repo.getInsumo(c.env.DB, id))) return fail(c, "El insumo no existe.", 404);
-  return ok(c, await repo.movimientosDeInsumo(c.env.DB, id));
+  return ok(c, segunQuienMira(rolDe(c), await repo.movimientosDeInsumo(c.env.DB, id)));
 });
 
 // Una compra (suma) o un ajuste (suma o resta, para corregir el conteo) del stock. Los usos los escribe el service.
@@ -170,8 +192,14 @@ taller.post("/insumos/:id/movimientos", requireRole(...PUEDEN), async (c) => {
   }
   const obs = texto(b?.obs).slice(0, 500);
   if (tipo === "ajuste" && !obs) return fail(c, "Contá por qué se ajusta (por ejemplo «conteo del depósito»).", 400);
-  await repo.moverStock(c.env.DB, { insumo_id: id, fecha, cantidad, obs: obs || "Compra" }, c.get("user").id);
-  return ok(c, await repo.getInsumo(c.env.DB, id), 201);
+  try {
+    // El precio sólo viaja con una compra: un ajuste no cuesta nada.
+    const precio = tipo === "compra" ? precioDelCuerpo(c, b) : undefined;
+    await repo.moverStock(c.env.DB, { insumo_id: id, fecha, cantidad, obs: obs || "Compra", precio_usd: precio }, c.get("user").id);
+    return ok(c, insumoParaMirar(c, await repo.getInsumo(c.env.DB, id)), 201);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
 });
 
 // ── Qué insumo usa cada camión ──
@@ -234,13 +262,14 @@ taller.get("/services", requireRole(...VER), async (c) => {
   const q = c.req.query("truck_id");
   const truckId = q == null ? undefined : Number(q);
   if (truckId !== undefined && (!Number.isInteger(truckId) || truckId <= 0)) return fail(c, "El camión no es válido.", 400);
-  return ok(c, await repo.listServices(c.env.DB, truckId));
+  const services = await repo.listServices(c.env.DB, truckId);
+  return ok(c, puedeVerPrecios(rolDe(c)) ? services : services.map(sinCosto));
 });
 
 taller.get("/services/:id", requireRole(...VER), async (c) => {
   const id = idDeLaRuta(c);
   const s = id != null ? await repo.getService(c.env.DB, id) : null;
-  return s ? ok(c, s) : fail(c, "El service no existe.", 404);
+  return s ? ok(c, puedeVerPrecios(rolDe(c)) ? s : sinCosto(s)) : fail(c, "El service no existe.", 404);
 });
 
 taller.post("/services", requireRole(...PUEDEN), async (c) => {
