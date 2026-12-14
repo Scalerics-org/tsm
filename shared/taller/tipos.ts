@@ -10,6 +10,7 @@ import {
   type Posicion,
 } from "./disposicion";
 import { estadoPorKm, pctDeUsoPorKm, type ColorDeVida } from "./vida-util";
+import type { CostoDeService } from "./costo-de-service";
 
 /** Los códigos de los tipos de service reales (qué incluye cada uno está en `tipos-de-service.ts`). */
 export type CodigoDeService = "A" | "B" | "C" | "D" | "V" | "BC" | "R" | "N" | "RB" | "NB" | "CT";
@@ -121,6 +122,8 @@ export interface Service {
   mecanicos?: string[];
   obs: string;
   items: ItemHecho[];
+  /** Lo que costó (filtros y aceites a los precios guardados). Sólo lo reciben quienes ven precios. */
+  costo?: CostoDeService;
 }
 
 export type TipoVehiculo = "camion" | "semirremolque" | "acoplado" | "montacargas";

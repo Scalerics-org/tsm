@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { mensajeDe } from "../../lib/api";
-import { usePuedeCargarTaller } from "../../lib/auth";
+import { usePuedeCargarTaller, usePuedeVerPrecios } from "../../lib/auth";
+import { textoDelCosto } from "@shared/taller/costo-de-service";
 import { borrarServiceDeLaBase, useServices } from "./services-api";
 import { fmtCantidad, nombreDeInsumo } from "@shared/taller/insumos";
 import { Corners } from "../../components/ui";
@@ -19,6 +20,7 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
   const navigate = useNavigate();
   const { insumos } = useServices();
   const puede = usePuedeCargarTaller();
+  const veLosPrecios = usePuedeVerPrecios();
   const [error, setError] = useState("");
   const s = vehiculo.services.find((x) => x.id === id);
   const volver = `/panel/taller/${enLaDireccion(vehiculo.patente)}?tab=services`;
@@ -72,6 +74,7 @@ export function ServiceGuardado({ vehiculo }: { vehiculo: Vehiculo }) {
         <Cabecera titulo={vehiculo.unidad === "h" ? "Horas" : "Km"} valor={fmtUso(vehiculo, s.km)} />
         <Cabecera titulo={(s.mecanicos?.length ?? 0) > 1 ? "Mecánicos" : "Mecánico"} valor={s.mecanico || "—"} />
         <Cabecera titulo={vehiculo.unidad === "h" ? "Operador" : "Chofer"} valor={s.chofer || "—"} />
+        {veLosPrecios && textoDelCosto(s.costo) && <Cabecera titulo="Costo de filtros y aceites" valor={textoDelCosto(s.costo)!.replace(/^Costo /, "")} />}
         <Corners />
       </dl>
 

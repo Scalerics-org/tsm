@@ -94,6 +94,7 @@ export const serviceDePantalla = (s: ServiceDb): Service => ({
   mecanicos: s.mecanicos.map((m) => m.nombre),
   obs: s.obs,
   items: s.items.map(itemDePantalla),
+  costo: s.costo,
 });
 
 /** El vehículo con los services que dice la base (los suyos: por id de camión). Los vehículos sin id quedan como están. */
@@ -171,12 +172,13 @@ export const crearMecanico = (nombre: string) => escribir(() => api.post<Mecanic
 export const editarMecanico = (id: number, cambios: { nombre?: string; activo?: boolean }) =>
   escribir(() => api.patch<MecanicoDeLaBase>(`/taller/mecanicos/${id}`, cambios));
 
-export const crearInsumo = (d: { tipo: string; marca: string; modelo: string }) => escribir(() => api.post<Insumo>("/taller/insumos", d));
-export const editarInsumo = (id: number, cambios: { marca?: string; modelo?: string; activo?: boolean }) => escribir(() => api.patch<Insumo>(`/taller/insumos/${id}`, cambios));
-export const moverStockDeInsumo = (id: number, m: { tipo: "compra" | "ajuste"; cantidad: number; fecha?: string; obs?: string }) =>
+/** `precio_usd`: sólo lo manda quien edita precios; `null` borra el precio, sin la clave no se toca. */
+export const crearInsumo = (d: { tipo: string; marca: string; modelo: string; precio_usd?: number | null }) => escribir(() => api.post<Insumo>("/taller/insumos", d));
+export const editarInsumo = (id: number, cambios: { marca?: string; modelo?: string; activo?: boolean; precio_usd?: number | null }) => escribir(() => api.patch<Insumo>(`/taller/insumos/${id}`, cambios));
+export const moverStockDeInsumo = (id: number, m: { tipo: "compra" | "ajuste"; cantidad: number; fecha?: string; obs?: string; precio_usd?: number | null }) =>
   escribir(() => api.post<Insumo>(`/taller/insumos/${id}/movimientos`, m));
 export const movimientosDelInsumo = (id: number) =>
-  api.get<{ id: number; fecha: string; cantidad: number; obs: string; service_id: number | null; truck_id: number | null }[]>(`/taller/insumos/${id}/movimientos`);
+  api.get<{ id: number; fecha: string; cantidad: number; obs: string; service_id: number | null; truck_id: number | null; precio_usd?: number | null }[]>(`/taller/insumos/${id}/movimientos`);
 
 /** Deja las matrículas que usan este modelo igual a la lista (las que ya tenían otro modelo de ese tipo pasan a este). */
 export const asignarCamionesAlModelo = (insumoId: number, truckIds: number[]) =>

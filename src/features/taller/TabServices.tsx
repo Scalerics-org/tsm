@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { Corners } from "../../components/ui";
-import { usePuedeCargarTaller } from "../../lib/auth";
+import { usePuedeCargarTaller, usePuedeVerPrecios } from "../../lib/auth";
+import { CostoPorKmDeMantenimiento } from "./CostoPorKmDeMantenimiento";
+import { textoDelCosto } from "@shared/taller/costo-de-service";
 import { fmtDate } from "../../lib/format";
 import { enLaDireccion } from "./datos";
 import { hoyEnUruguay } from "@shared/vencimientos";
@@ -56,6 +58,7 @@ export function BotonNuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
 }
 
 export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
+  const veLosPrecios = usePuedeVerPrecios();
   const ultimo = ultimoService(vehiculo);
   // Las reparaciones sueltas están en la solapa Mecánica: acá sólo el mantenimiento.
   const orden = serviciosDeMantenimiento(vehiculo);
@@ -138,6 +141,8 @@ export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
         </div>
       )}
 
+      {veLosPrecios && <CostoPorKmDeMantenimiento truckId={vehiculo.id} />}
+
       <section className="panel">
         <Corners />
         <h2 className="border-b border-ink/10 px-4 py-3 font-cond text-lg">Tipos de service</h2>
@@ -188,7 +193,7 @@ export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="font-cond text-[11px] uppercase tracking-[0.12em] text-ink/50">
-                  {["Fecha", "Tipos", vehiculo.unidad === "h" ? "Horas" : "Km", vehiculo.unidad === "h" ? "Operador" : "Chofer", "Mecánico", "Qué se hizo"].map((c) => (
+                  {["Fecha", "Tipos", vehiculo.unidad === "h" ? "Horas" : "Km", vehiculo.unidad === "h" ? "Operador" : "Chofer", "Mecánico", "Qué se hizo", ...(veLosPrecios ? ["Costo"] : [])].map((c) => (
                     <th key={c} className="px-4 py-2 font-semibold">
                       {c}
                     </th>
@@ -210,6 +215,11 @@ export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
                     <td className="px-4 py-3">{s.chofer}</td>
                     <td className="px-4 py-3">{s.mecanico}</td>
                     <td className="px-4 py-3 text-ink/65">{resumenDeItems(s)}</td>
+                    {veLosPrecios && (
+                      <td data-costo-del-service className="px-4 py-3 text-ink/75">
+                        {textoDelCosto(s.costo) ?? "—"}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -239,6 +249,8 @@ export function resumenDeItems(s: Service): string {
 }
 
 function FilaDeService({ s, v }: { s: Service; v: Vehiculo }) {
+  const veLosPrecios = usePuedeVerPrecios();
+  const costo = veLosPrecios ? textoDelCosto(s.costo) : null;
   return (
     <li>
       <Link to={`/panel/taller/${enLaDireccion(v.patente)}/service/${s.id}`} className="block min-h-[44px] px-4 py-3 active:bg-brand-100">
@@ -253,6 +265,11 @@ function FilaDeService({ s, v }: { s: Service; v: Vehiculo }) {
           {v.unidad === "h" ? "Operador" : "Chofer"} {s.chofer} · Mecánico {s.mecanico}
         </div>
         <div className="mt-0.5 text-sm text-ink/65">{resumenDeItems(s)}</div>
+        {costo && (
+          <div data-costo-del-service className="mt-0.5 text-sm font-semibold text-ink/80">
+            {costo}
+          </div>
+        )}
       </Link>
     </li>
   );

@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { mensajeDe } from "../../lib/api";
-import { usePuedeCargarTaller } from "../../lib/auth";
+import { usePuedeCargarTaller, usePuedeEditarPrecios, usePuedeVerPrecios } from "../../lib/auth";
+import { fmtPrecioUsd, precioEscrito } from "@shared/taller/costo-por-km";
 import { fmtDate } from "../../lib/format";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { MatriculasDelModelo, resumenDeMatriculas, usePatentesDelModelo } from "./MatriculasDelModelo";
 import { crearInsumo, editarInsumo, moverStockDeInsumo, movimientosDelInsumo, useServices } from "./services-api";
 import { fmtCantidad, nombreDeInsumo, tiposDeLaClase, type ClaseDeInsumo, type Insumo } from "@shared/taller/insumos";
+
+const MENSAJE_PRECIO = "El precio tiene que ser un número de dólares (por ejemplo 18,40).";
 
 /**
  * El stock de aceites y líquidos o de filtros, de la base: cada tipo con sus modelos, lo que hay de cada uno (rojo si quedó en
@@ -73,13 +76,17 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
   const [tipo, setTipo] = useState(tipos[0]?.id ?? "");
   const [marca, setMarca] = useState("");
   const [modelo, setModelo] = useState("");
+  const [precio, setPrecio] = useState("");
+  const editaPrecios = usePuedeEditarPrecios();
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   async function guardar() {
+    const p = editaPrecios ? precioEscrito(precio) : null;
+    if (p === undefined) return setError(MENSAJE_PRECIO);
     setGuardando(true);
     setError("");
     try {
-      const nuevo = await crearInsumo({ tipo, marca: marca.trim(), modelo: modelo.trim() });
+      const nuevo = await crearInsumo({ tipo, marca: marca.trim(), modelo: modelo.trim(), ...(p != null ? { precio_usd: p } : {}) });
       onListo(nuevo);
     } catch (e) {
       setError(mensajeDe(e, "No se pudo guardar."));
@@ -106,6 +113,12 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
         <span className="label">Modelo</span>
         <input className="input min-h-[44px]" value={modelo} onChange={(e) => setModelo(e.target.value)} />
       </label>
+      {editaPrecios && (
+        <label className="block">
+          <span className="label">Precio US$ {clase === "aceite" ? "por litro" : "por unidad"} (opcional)</span>
+          <input data-precio-del-insumo-nuevo inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} />
+        </label>
+      )}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
         <button type="button" data-guardar-insumo disabled={!modelo.trim() || guardando} onClick={() => void guardar()} className="btn btn-primary min-h-[44px]">
           Guardar
@@ -119,12 +132,14 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
   );
 }
 
-type Accion = "compra" | "ajuste" | "historial" | "matriculas" | null;
+type Accion = "compra" | "ajuste" | "historial" | "matriculas" | "precio" | null;
 
 function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
   const [accion, setAccion] = useState<Accion>(null);
   const negativo = insumo.existencia < 0;
   const patentes = usePatentesDelModelo(insumo.id);
+  const veLosPrecios = usePuedeVerPrecios();
+  const editaPrecios = usePuedeEditarPrecios();
   return (
     <li data-insumo={insumo.id} className={insumo.activo ? "" : "opacity-60"}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
@@ -139,6 +154,17 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
           <div data-matriculas-que-lo-usan className="text-xs text-ink/60">
             {patentes.length === 0 ? "Ninguna matrícula lo usa todavía." : `Lo ${patentes.length === 1 ? "usa" : "usan"} ${patentes.length}: ${resumenDeMatriculas(patentes)}`}
           </div>
+          {veLosPrecios && (
+            <div data-precio-del-insumo={insumo.id} className="text-xs text-ink/70">
+              {insumo.precio_usd == null ? (
+                "Sin precio"
+              ) : (
+                <>
+                  Último precio: <b className="font-cond text-sm tabular-nums">{fmtPrecioUsd(insumo.precio_usd)}</b> {insumo.unidad === "L" ? "por litro" : "por unidad"}
+                </>
+              )}
+            </div>
+          )}
           {negativo && <div className="text-xs text-st-redTx">En negativo: se usó más de lo cargado. Se corrige con una compra o un ajuste.</div>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -147,6 +173,11 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
               {a}
             </button>
           ))}
+          {editaPrecios && (
+            <button type="button" data-accion="precio" onClick={() => setAccion(accion === "precio" ? null : "precio")} className="btn btn-secondary min-h-[44px]">
+              Precio
+            </button>
+          )}
           {puede && insumo.activo && (
             <button type="button" data-accion="matriculas" onClick={() => setAccion(accion === "matriculas" ? null : "matriculas")} className="btn btn-secondary min-h-[44px]">
               Matrículas
@@ -160,6 +191,7 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
         </div>
       </div>
       {(accion === "compra" || accion === "ajuste") && <FormularioDeMovimiento insumo={insumo} tipo={accion} onListo={() => setAccion(null)} />}
+      {accion === "precio" && <FormularioDePrecio insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "historial" && <Historial insumo={insumo} />}
       {accion === "matriculas" && <MatriculasDelModelo insumo={insumo} onListo={() => setAccion(null)} />}
     </li>
@@ -170,13 +202,17 @@ function FormularioDeMovimiento({ insumo, tipo, onListo }: { insumo: Insumo; tip
   const [cantidad, setCantidad] = useState("");
   const [fecha, setFecha] = useState(hoyEnUruguay());
   const [obs, setObs] = useState("");
+  const [precio, setPrecio] = useState("");
+  const editaPrecios = usePuedeEditarPrecios();
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   async function guardar() {
+    const p = editaPrecios && tipo === "compra" ? precioEscrito(precio) : null;
+    if (p === undefined) return setError(MENSAJE_PRECIO);
     setGuardando(true);
     setError("");
     try {
-      await moverStockDeInsumo(insumo.id, { tipo, cantidad: Number(cantidad.replace(",", ".")), fecha, obs: obs.trim() });
+      await moverStockDeInsumo(insumo.id, { tipo, cantidad: Number(cantidad.replace(",", ".")), fecha, obs: obs.trim(), ...(p != null ? { precio_usd: p } : {}) });
       onListo();
     } catch (e) {
       setError(mensajeDe(e, "No se pudo guardar."));
@@ -197,6 +233,13 @@ function FormularioDeMovimiento({ insumo, tipo, onListo }: { insumo: Insumo; tip
         <span className="label">{tipo === "compra" ? "Proveedor o nota (opcional)" : "Por qué se ajusta"}</span>
         <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />
       </label>
+      {editaPrecios && tipo === "compra" && (
+        <label className="block">
+          <span className="label">Precio US$ {insumo.unidad === "L" ? "por litro" : "por unidad"} (opcional)</span>
+          <input data-precio-de-la-compra inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} />
+          <span className="mt-0.5 block text-xs text-ink/55">Si lo ponés, pasa a ser el último precio de este modelo.</span>
+        </label>
+      )}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
         <button type="button" data-guardar-movimiento disabled={!cantidad.trim() || guardando} onClick={() => void guardar()} className="btn btn-primary min-h-[44px]">
           Guardar {tipo}
@@ -207,7 +250,43 @@ function FormularioDeMovimiento({ insumo, tipo, onListo }: { insumo: Insumo; tip
   );
 }
 
+/** Corregir el último precio de un modelo (por unidad o por litro). Vacío lo deja sin precio. No cambia el costo de los services ya cargados. */
+function FormularioDePrecio({ insumo, onListo }: { insumo: Insumo; onListo: () => void }) {
+  const [precio, setPrecio] = useState(insumo.precio_usd == null ? "" : String(insumo.precio_usd).replace(".", ","));
+  const [error, setError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  async function guardar() {
+    const p = precioEscrito(precio);
+    if (p === undefined) return setError(MENSAJE_PRECIO);
+    setGuardando(true);
+    setError("");
+    try {
+      await editarInsumo(insumo.id, { precio_usd: p });
+      onListo();
+    } catch (e) {
+      setError(mensajeDe(e, "No se pudo guardar."));
+      setGuardando(false);
+    }
+  }
+  return (
+    <div className="grid gap-3 border-t border-ink/10 bg-surface/40 px-4 py-3 sm:grid-cols-3">
+      <label className="block">
+        <span className="label">Último precio US$ {insumo.unidad === "L" ? "por litro" : "por unidad"}</span>
+        <input data-precio-del-modelo inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} />
+        <span className="mt-0.5 block text-xs text-ink/55">Los services ya cargados conservan el precio que tenían. Vacío = sin precio.</span>
+      </label>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+        <button type="button" data-guardar-precio disabled={guardando} onClick={() => void guardar()} className="btn btn-primary min-h-[44px]">
+          Guardar precio
+        </button>
+        {error && <span role="alert" className="text-sm text-st-redTx">{error}</span>}
+      </div>
+    </div>
+  );
+}
+
 function Historial({ insumo }: { insumo: Insumo }) {
+  const veLosPrecios = usePuedeVerPrecios();
   const [movs, setMovs] = useState<Awaited<ReturnType<typeof movimientosDelInsumo>> | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -234,6 +313,7 @@ function Historial({ insumo }: { insumo: Insumo }) {
               </b>
               {m.obs ? ` · ${m.obs}` : ""}
               {m.service_id != null ? " · service" : ""}
+              {veLosPrecios && m.precio_usd != null ? ` · ${fmtPrecioUsd(m.precio_usd)} ${insumo.unidad === "L" ? "por litro" : "por unidad"}` : ""}
             </li>
           ))}
         </ul>
