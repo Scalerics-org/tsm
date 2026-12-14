@@ -60,6 +60,24 @@ export interface PedidoDePoner {
 }
 export const ponerBateria = (p: PedidoDePoner) => escribir(() => api.post<{ ok: boolean }>("/taller/baterias/poner", p));
 
+/** Una batería que ya está puesta y nunca pasó por Stock: un solo guardado (el modelo, si es nuevo, la batería y la puesta). */
+export interface PedidoDeYaPuesta {
+  modelo_id?: number;
+  modelo_nuevo?: { marca: string; modelo: string; amperes: number; garantia_meses: number };
+  truck_id: number;
+  posicion: number;
+  fecha: string;
+  codigo?: string;
+  fecha_compra?: string;
+  precio_usd?: number;
+  donde?: string;
+  mecanico_id?: number;
+  mecanico_texto?: string;
+  driver_id?: number;
+  chofer_texto?: string;
+}
+export const cargarBateriaYaPuesta = (p: PedidoDeYaPuesta) => escribir(() => api.post<{ ok: boolean }>("/taller/baterias/ya-puesta", p));
+
 export interface PedidoDeSalida {
   bateria_id: number;
   fecha: string;
