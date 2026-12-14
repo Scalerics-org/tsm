@@ -1,4 +1,6 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyConRecarga } from "./lib/recarga-por-version";
+import { PantallaNoCargo } from "./components/PantallaNoCargo";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { LIBRETA_TIPO, ROLES, type Role } from "@shared/domain";
@@ -48,7 +50,10 @@ function RequireRole({ roles, children }: { roles: Role[]; children: JSX.Element
 }
 
 // La maqueta del Taller carga aparte (lazy): no engorda lo que baja el celular del chofer ni la oficina que no la abre.
-const TallerMaqueta = lazy(() => import("./features/taller/TallerMaqueta").then((m) => ({ default: m.TallerMaqueta })));
+// Si se despliega con la app abierta, ese chunk ya no existe: `lazyConRecarga` recarga una vez (SCAL-286).
+const TallerMaqueta = lazyConRecarga(() =>
+  import("./features/taller/TallerMaqueta").then((m) => ({ default: m.TallerMaqueta })),
+);
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -112,9 +117,11 @@ export default function App() {
           path="/panel/taller/*"
           element={
             <RequireRole roles={TALLER}>
-              <Suspense fallback={<Spinner size={28} />}>
-                <TallerMaqueta />
-              </Suspense>
+              <PantallaNoCargo>
+                <Suspense fallback={<Spinner size={28} />}>
+                  <TallerMaqueta />
+                </Suspense>
+              </PantallaNoCargo>
             </RequireRole>
           }
         />
