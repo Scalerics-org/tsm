@@ -59,6 +59,7 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "POST", ruta: /^\/api\/taller\/baterias\/modelos$/, porque: "dar de alta un modelo de batería" },
   { metodo: "POST", ruta: /^\/api\/taller\/baterias$/, porque: "cargar al stock una o varias baterías de un modelo" },
   { metodo: "POST", ruta: /^\/api\/taller\/baterias\/poner$/, porque: "poner una batería de stock en un vehículo" },
+  { metodo: "POST", ruta: /^\/api\/taller\/baterias\/ya-puesta$/, porque: "cargar una batería que ya está puesta en un vehículo, sin pasar por Stock" },
   { metodo: "POST", ruta: /^\/api\/taller\/baterias\/sacar$/, porque: "sacar una batería de un vehículo y dejarla en stock" },
   { metodo: "POST", ruta: /^\/api\/taller\/baterias\/baja$/, porque: "dar de baja una batería, con su motivo" },
   { metodo: "POST", ruta: /^\/api\/taller\/baterias\/cantidad$/, porque: "cambiar cuántas baterías lleva un vehículo" },

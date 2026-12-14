@@ -278,6 +278,7 @@ describe("la lista blanca del mecánico", () => {
       "POST ^\\/api\\/taller\\/baterias\\/modelos$",
       "POST ^\\/api\\/taller\\/baterias$",
       "POST ^\\/api\\/taller\\/baterias\\/poner$",
+      "POST ^\\/api\\/taller\\/baterias\\/ya-puesta$",
       "POST ^\\/api\\/taller\\/baterias\\/sacar$",
       "POST ^\\/api\\/taller\\/baterias\\/baja$",
       "POST ^\\/api\\/taller\\/baterias\\/cantidad$",

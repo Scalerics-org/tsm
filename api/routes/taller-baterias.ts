@@ -6,7 +6,7 @@ import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permis
 import { puedeEditarPrecios, segunQuienMira } from "../../shared/taller/precios";
 import { ErrorDePlan } from "../../shared/taller/cubiertas-plan";
 import { hoyEnUruguay } from "../../shared/vencimientos";
-import { cambiarCantidad, crearModelo, darDeAlta, listarBaterias, ponerBateria, sacarBateria, validarAlta, validarModelo } from "../repos/taller-baterias";
+import { cambiarCantidad, cargarYaPuesta, crearModelo, darDeAlta, listarBaterias, ponerBateria, sacarBateria, validarAlta, validarModelo } from "../repos/taller-baterias";
 
 /**
  * Baterías del Taller (SCAL-235): modelos, stock, qué lleva cada vehículo y la historia de cada puesta. Escriben el administrador, el
@@ -79,6 +79,19 @@ baterias.post("/baterias/poner", requireRole(...ESCRIBEN_EN_EL_TALLER), async (c
       hoyEnUruguay(),
       c.get("user").id,
     );
+    return ok(c, { ok: true }, 201);
+  } catch (e) {
+    return respuestaDeError(c, e);
+  }
+});
+
+// POST /api/taller/baterias/ya-puesta — carga una batería que ya está puesta en un vehículo (modelo existente o nuevo), en un solo guardado.
+baterias.post("/baterias/ya-puesta", requireRole(...ESCRIBEN_EN_EL_TALLER), async (c) => {
+  const b = await cuerpo(c);
+  if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  try {
+    const user = c.get("user");
+    await cargarYaPuesta(c.env.DB, b, hoyEnUruguay(), puedeEditarPrecios(user.role), user.id);
     return ok(c, { ok: true }, 201);
   } catch (e) {
     return respuestaDeError(c, e);

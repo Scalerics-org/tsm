@@ -60,6 +60,7 @@ const ESCRITURAS: [string, string][] = [
   ["POST", "/taller/baterias/modelos"],
   ["POST", "/taller/baterias"],
   ["POST", "/taller/baterias/poner"],
+  ["POST", "/taller/baterias/ya-puesta"],
   ["POST", "/taller/baterias/sacar"],
   ["POST", "/taller/baterias/baja"],
   ["POST", "/taller/baterias/cantidad"],

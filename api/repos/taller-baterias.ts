@@ -6,6 +6,7 @@ import {
   cantidadDeBaterias,
   planearPoner,
   planearSalida,
+  planearYaPuesta,
   validarCantidad,
   type BateriaParaPlanear,
   type IntencionDePoner,
@@ -237,6 +238,50 @@ export async function sacarBateria(db: D1Database, i: IntencionDeSalida, hoy: st
     db
       .prepare("UPDATE baterias SET estado = ?, obs = CASE WHEN ? = 1 THEN ? ELSE obs END, version = version + 1, updated_at = datetime('now') WHERE id = ?")
       .bind(plan.destino, plan.cerrar ? 0 : 1, plan.motivo, plan.bateria_id),
+    db.prepare(CANDADO_VACIO),
+  );
+  await correr(db, sentencias);
+  return plan;
+}
+
+// ── Cargar una que ya está puesta ──
+
+/**
+ * UN solo `db.batch`: el modelo (si es nuevo), la batería (ya en estado «puesta») y su puesta abierta. Si la posición se ocupó entre
+ * tanto, el índice único la rechaza y no queda nada (ni el modelo). Usa `last_insert_rowid()` entre sentencias del mismo batch.
+ */
+export async function cargarYaPuesta(db: D1Database, b: Record<string, any>, hoy: string, puedeElPrecio: boolean, usuarioId: number | null) {
+  const nuevo = b.modelo_nuevo && typeof b.modelo_nuevo === "object" ? validarModelo(b.modelo_nuevo) : null;
+  if (nuevo && b.modelo_id != null) throw new ErrorDePlan(400, "Elegí un modelo de la lista o cargá uno nuevo, no los dos.");
+  if (!nuevo) {
+    if (typeof b.modelo_id !== "number" || !Number.isInteger(b.modelo_id)) throw new ErrorDePlan(400, "Falta elegir el modelo de batería (o cargar uno nuevo).");
+    const m = await db.prepare("SELECT activo FROM bateria_modelos WHERE id = ?").bind(b.modelo_id).first<{ activo: number }>();
+    if (!m) throw new ErrorDePlan(404, "Ese modelo de batería no existe.");
+    if (!m.activo) throw new ErrorDePlan(400, "Ese modelo de batería está dado de baja.");
+  }
+  const alta = validarAlta({ modelo_id: typeof b.modelo_id === "number" ? b.modelo_id : 0, codigo: b.codigo, fecha_compra: b.fecha_compra, proveedor: b.proveedor, precio_usd: b.precio_usd, cantidad: 1 }, hoy, puedeElPrecio);
+  if (typeof b.truck_id !== "number" || !Number.isInteger(b.truck_id)) throw new ErrorDePlan(400, "Falta decir de qué vehículo.");
+  const camion = await db.prepare("SELECT clase, baterias_cantidad FROM trucks WHERE id = ?").bind(b.truck_id).first<{ clase: string | null; baterias_cantidad: number | null }>();
+  if (!camion) throw new ErrorDePlan(404, "El vehículo no existe.");
+  const { results } = await db.prepare("SELECT posicion FROM bateria_puestas WHERE truck_id = ? AND hasta IS NULL").bind(b.truck_id).all<{ posicion: number }>();
+  const plan = planearYaPuesta(
+    { cantidadDelVehiculo: cantidadDeBaterias(camion.clase, camion.baterias_cantidad), ocupadas: (results ?? []).map((r) => r.posicion), hoy },
+    { truck_id: b.truck_id, posicion: b.posicion, fecha: b.fecha, fecha_compra: alta.fecha_compra, donde: b.donde, mecanico_id: b.mecanico_id, mecanico_texto: b.mecanico_texto, driver_id: b.driver_id, chofer_texto: b.chofer_texto },
+  );
+  await existe(db, "mecanicos", plan.mecanico.id, "Ese mecánico no existe.");
+  await existe(db, "drivers", plan.chofer.id, "Ese chofer no existe.");
+  const sentencias: D1PreparedStatement[] = [];
+  if (nuevo) sentencias.push(db.prepare("INSERT INTO bateria_modelos (marca, modelo, amperes, garantia_meses) VALUES (?, ?, ?, ?)").bind(nuevo.marca, nuevo.modelo, nuevo.amperes, nuevo.garantia_meses));
+  sentencias.push(
+    db
+      .prepare(`INSERT INTO baterias (modelo_id, codigo, codigo_clave, fecha_compra, proveedor, precio_usd, estado, created_by) VALUES (${nuevo ? "last_insert_rowid()" : "?"}, ?, ?, ?, ?, ?, 'puesta', ?)`)
+      .bind(...(nuevo ? [] : [alta.modelo_id]), alta.codigo, alta.codigo ? claveDelCodigo(alta.codigo) : null, alta.fecha_compra, alta.proveedor, alta.precio_usd, usuarioId),
+    db
+      .prepare(
+        `INSERT INTO bateria_puestas (bateria_id, truck_id, posicion, desde, donde, mecanico_id, mecanico_texto, driver_id, chofer_texto, created_by)
+         VALUES (last_insert_rowid(), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(plan.truck_id, plan.posicion, plan.desde, plan.donde, plan.mecanico.id, plan.mecanico.texto, plan.chofer.id, plan.chofer.texto, usuarioId),
     db.prepare(CANDADO_VACIO),
   );
   await correr(db, sentencias);

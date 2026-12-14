@@ -186,6 +186,55 @@ export function planearPoner(ctx: ContextoDePoner, i: IntencionDePoner): PlanDeP
 
 export const MENSAJE_BATERIA_CAMBIO = "Otra persona cambió esa batería; recargá y probá de nuevo.";
 
+// ── Cargar una batería que YA ESTÁ puesta (Raúl, 14/12: la del camión que no pasó nunca por Stock) ──
+
+export interface IntencionDeYaPuesta {
+  truck_id: number;
+  posicion: number;
+  /** El día en que se puso (puede ser viejo, no futuro). */
+  fecha: unknown;
+  /** La compra, si se sabe: si no, la garantía corre desde la colocación. */
+  fecha_compra?: string | null;
+  donde?: unknown;
+  mecanico_id?: unknown;
+  mecanico_texto?: unknown;
+  driver_id?: unknown;
+  chofer_texto?: unknown;
+}
+
+export interface ContextoDeYaPuesta {
+  /** Cuántas lleva ese vehículo (`cantidadDeBaterias`). */
+  cantidadDelVehiculo: number;
+  ocupadas: readonly number[];
+  hoy: string;
+}
+
+export interface PlanDeYaPuesta {
+  truck_id: number;
+  posicion: number;
+  desde: string;
+  donde: string;
+  mecanico: PersonaDeLaPuesta;
+  chofer: PersonaDeLaPuesta;
+}
+
+/**
+ * Lo mismo que poner una de stock (posición libre dentro de las que lleva el vehículo, día no futuro, quién y dónde) pero sin batería
+ * previa. Una compra posterior a la colocación no tiene sentido: la batería se compró antes de ponerla.
+ */
+export function planearYaPuesta(ctx: ContextoDeYaPuesta, i: IntencionDeYaPuesta): PlanDeYaPuesta {
+  if (ctx.cantidadDelVehiculo <= 0) throw new ErrorDePlan(400, "Este vehículo no lleva baterías: cambiá cuántas lleva antes de cargar una.");
+  if (!Number.isInteger(i.posicion) || i.posicion < 1 || i.posicion > ctx.cantidadDelVehiculo) {
+    throw new ErrorDePlan(400, `La posición tiene que ser de 1 a ${ctx.cantidadDelVehiculo}: es lo que lleva este vehículo.`);
+  }
+  if (ctx.ocupadas.includes(i.posicion)) throw new ErrorDePlan(409, `La posición ${i.posicion} ya tiene una batería puesta: sacala primero.`);
+  const donde = texto(i.donde);
+  if (donde.length > MAX_TEXTO) throw new ErrorDePlan(400, `«Dónde» es demasiado largo (hasta ${MAX_TEXTO} letras).`);
+  const desde = dia(i.fecha, "la fecha de colocación", ctx.hoy);
+  if (i.fecha_compra != null && i.fecha_compra > desde) throw new ErrorDePlan(400, "La fecha de compra no puede ser posterior a la de colocación.");
+  return { truck_id: i.truck_id, posicion: i.posicion, desde, donde, mecanico: persona(i.mecanico_id, i.mecanico_texto, "del mecánico"), chofer: persona(i.driver_id, i.chofer_texto, "del chofer") };
+}
+
 export interface IntencionDeSalida {
   bateria_id: number;
   destino: unknown;
