@@ -33,7 +33,11 @@ const LECTURAS = [
   "/taller/camiones/:camion/insumos",
   "/taller/services",
   "/taller/services/:service",
+  "/taller/costo-mantenimiento",
 ];
+
+// Lecturas que sólo existen para quien ve precios: el encargado no las recibe (403) en lugar de recibirlas sin el precio.
+const SOLO_CON_PRECIOS = ["/taller/costo-mantenimiento"];
 
 // Las escrituras del Taller: el lector recibe 403 en todas.
 const ESCRITURAS: [string, string][] = [
@@ -138,10 +142,18 @@ describe("el lector mira el Taller entero", () => {
   });
 
   it("el encargado sigue sin recibir el precio en ninguna de esas lecturas", async () => {
-    for (const ruta of LECTURAS) {
+    for (const ruta of LECTURAS.filter((r) => !SOLO_CON_PRECIOS.includes(r))) {
       const r = await api("GET", concreta(ruta), "encargado");
       expect(r.status, ruta).toBe(200);
       expect(r.texto, ruta).not.toContain("precio");
+    }
+  });
+
+  it("y las lecturas que son sólo de precios (el costo de mantenimiento) le dan 403 al encargado, sin datos", async () => {
+    for (const ruta of SOLO_CON_PRECIOS) {
+      const r = await api("GET", concreta(ruta), "encargado");
+      expect(r.status, ruta).toBe(403);
+      expect(r.texto, ruta).not.toContain("usd");
     }
   });
 });

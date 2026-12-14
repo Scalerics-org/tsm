@@ -5,7 +5,8 @@ import { requireAuth, requireRole } from "../middleware/auth";
 import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { hoyEnUruguay } from "../../shared/vencimientos";
 import * as repo from "../repos/taller-services";
-import { getTruck } from "../repos/trucks";
+import { getTruck, listTrucks } from "../repos/trucks";
+import { costoDeMantenimiento, promedio } from "../../shared/taller/costo-mantenimiento";
 import { ErrorDePlan, MENSAJE_DE_CONCURRENCIA } from "../../shared/taller/cubiertas-plan";
 import * as repoCubiertas from "../repos/taller-cubiertas";
 import { disposicionDeCamion } from "../../shared/taller/flota-real";
@@ -254,6 +255,23 @@ taller.put("/insumos/:id/camiones", requireRole(...PUEDEN), async (c) => {
   if (!insumo.activo && ids.length > 0) return fail(c, "El modelo está de baja: no se le pueden asignar matrículas.", 400);
   const cambiaron = await repo.asignarCamionesAlInsumo(c.env.DB, id, insumo.tipo, ids);
   return ok(c, { asignaciones: await repo.listAsignaciones(c.env.DB), cambiaron });
+});
+
+// ── Costo de mantenimiento por km (filtros y aceites): real y estimado, por vehículo y el promedio de la flota ──
+
+// Sólo lo ven quienes ven precios (administrador, mecánico y lector): el encargado recibe 403. Se calcula entero acá: la pantalla sólo lo muestra.
+taller.get("/costo-mantenimiento", requireRole(...VER), async (c) => {
+  if (!puedeVerPrecios(rolDe(c))) return fail(c, "No tenés acceso a los precios.", 403);
+  const [camiones, services, insumos] = await Promise.all([listTrucks(c.env.DB), repo.listServices(c.env.DB), repo.listInsumos(c.env.DB)]);
+  const vigentes = insumos.map((i) => ({ id: i.id, tipo: i.tipo, precio_usd: i.precio_usd ?? null }));
+  const porCamion = new Map<number, typeof services>();
+  for (const s of services) porCamion.set(s.truck_id, [...(porCamion.get(s.truck_id) ?? []), s]);
+  const filas = camiones.map((t) => {
+    const base = disposicionDeCamion(t).intervaloServiceKm;
+    const cada = base == null ? null : (t.intervalo_service_km ?? base);
+    return { truck_id: t.id, patente: t.plate, ...costoDeMantenimiento(porCamion.get(t.id) ?? [], cada, vigentes) };
+  });
+  return ok(c, { camiones: filas, promedio_real: promedio(filas.map((f) => f.real.usd_por_km)), promedio_estimado: promedio(filas.map((f) => f.estimado.usd_por_km)) });
 });
 
 // ── Services ──

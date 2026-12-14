@@ -71,6 +71,7 @@ export const LO_QUE_MIRA_EL_LECTOR: PedidoPermitido[] = [
   { metodo: "GET", ruta: /^\/api\/taller\/asignaciones$/, porque: "qué insumo usa cada camión" },
   { metodo: "GET", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "qué insumo usa un camión" },
   { metodo: "GET", ruta: /^\/api\/taller\/services$/, porque: "los services, con sus ítems" },
+  { metodo: "GET", ruta: /^\/api\/taller\/costo-mantenimiento$/, porque: "el costo por km de mantenimiento (real y estimado) de cada vehículo y el promedio de la flota; con precios, que el lector sí ve" },
   { metodo: "GET", ruta: /^\/api\/taller\/services\/\d+$/, porque: "un service" },
 
   // Los avisos en su celular. Escriben, pero sólo su propia suscripción.
