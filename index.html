@@ -22,6 +22,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>TSM · Logística</title>
+
+    <!-- Antes que la app: recarga una vez si el script de entrada falla justo después de un deploy (SCAL-291).
+         Es un archivo aparte y no un script en línea porque la política de contenido sólo permite 'self'. -->
+    <script src="/arranque.js"></script>
   </head>
   <body>
     <div id="root"></div>
