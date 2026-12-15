@@ -49,7 +49,7 @@ export function TallerMaqueta() {
               to={String(to)}
               end={Boolean(exacto)}
               className={({ isActive }) =>
-                `flex min-h-[44px] items-center border-b-[3px] px-3 font-cond text-[14px] font-semibold uppercase tracking-[0.1em] ${
+                `flex min-h-[44px] items-center border-b-[3px] px-2 font-cond sm:px-3 text-[14px] font-semibold uppercase tracking-[0.1em] ${
                   isActive ? "border-brand text-ink" : "border-transparent text-ink/55 hover:text-ink"
                 }`
               }
