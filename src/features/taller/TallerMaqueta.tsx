@@ -21,6 +21,7 @@ import { NuevaReparacion } from "./NuevaReparacion";
 import { TabBaterias } from "./TabBaterias";
 import { Solapas } from "./Solapas";
 import { StockPage } from "./StockPage";
+import { GomeriaPage } from "./GomeriaPage";
 import { pestanaDeLaUrl, type Pestana } from "./ubicacion";
 import { fmtUso, type Vehiculo } from "@shared/taller/tipos";
 
@@ -39,6 +40,7 @@ export function TallerMaqueta() {
         <nav aria-label="Taller" className="flex">
           {[
             ["/panel/taller", "Flota", true],
+            ["/panel/taller/gomeria", "Gomería", false],
             ["/panel/taller/stock", "Stock", false],
             ["/panel/taller/mecanicos", "Mecánicos", false],
           ].map(([to, texto, exacto]) => (
@@ -62,6 +64,7 @@ export function TallerMaqueta() {
       <ImportarDeLaMaqueta />
       <Routes>
         <Route index element={<FlotaPage />} />
+        <Route path="gomeria" element={<GomeriaPage />} />
         <Route path="stock" element={<StockPage />} />
         <Route path="mecanicos" element={<MecanicosPage />} />
         <Route path=":patente" element={<FichaDelVehiculo />} />
