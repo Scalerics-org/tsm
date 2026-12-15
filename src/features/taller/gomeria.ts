@@ -137,5 +137,8 @@ export function listaDeGomeria(filas: readonly FilaDeGomeria[], filtro: FiltroDe
     (filtro === "bajas" && f.lugar === "baja") ||
     (filtro === "por_cambiar" && esPorCambiar(f));
   const lista = filas.filter((f) => donde(f) && coincideConLaBusqueda(f, busqueda));
-  return filtro === "por_cambiar" ? [...lista].sort((a, b) => b.totalKm - a.totalKm) : lista;
+  // Los umbrales dependen de la clase de eje: una roja de dirección puede tener menos km que una amarilla de tracción.
+  // Por eso primero va el color (rojo antes que amarillo) y, dentro de cada color, la más gastada.
+  const pesoDelColor = (f: FilaDeGomeria) => (f.color === "rojo" ? 0 : 1);
+  return filtro === "por_cambiar" ? [...lista].sort((a, b) => pesoDelColor(a) - pesoDelColor(b) || b.totalKm - a.totalKm) : lista;
 }

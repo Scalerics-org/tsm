@@ -131,6 +131,19 @@ describe("los filtros", () => {
     expect(r[0].totalKm).toBeGreaterThan(r[1].totalKm);
   });
 
+  it("«Por cambiar»: el rojo va antes que el amarillo aunque tenga menos km (los umbrales cambian según el eje)", () => {
+    const resto = lugares.find((l) => l.clase === "resto");
+    const traccion = lugares.find((l) => l.clase === "traccion");
+    if (!resto || !traccion) throw new Error("hace falta un camión con ejes de tracción y de los otros");
+    const v = { ...base, patente: "GTP 1", cubiertas: [puesta(traccion.numero, "AMARILLA", 160_000, "t1"), puesta(resto.numero, "ROJA", 141_000, "r1")] } as Vehiculo;
+    const r = listaDeGomeria(filasDeGomeria([v], [], []), "por_cambiar", "");
+    expect(r.map((f) => [f.codigo, f.color])).toEqual([
+      ["ROJA", "rojo"],
+      ["AMARILLA", "ambar"],
+    ]);
+    expect(r[0].totalKm).toBeLessThan(r[1].totalKm);
+  });
+
   it("el filtro y la búsqueda se combinan", () => {
     expect(listaDeGomeria(lista, "puestas", "tsm 07")).toEqual([]);
     expect(codigos(listaDeGomeria(lista, "por_cambiar", "4325"))).toEqual(["TSM 02", "—"]);
