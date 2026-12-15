@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { nombreYMedida } from "./datos-extra";
 import { usePuedeEditarPrecios } from "../../lib/auth";
 import { fmtDate } from "../../lib/format";
 import { mensajeDe } from "../../lib/api";
@@ -99,7 +100,7 @@ function DatosDeLaCubierta({ c }: { c: CubiertaConRecorrido }) {
           <select className="input min-h-[44px]" value={modeloId} onChange={(e) => setModeloId(e.target.value)}>
             {modelos.map((m) => (
               <option key={m.id} value={String(m.id)}>
-                {m.nombre} · {m.medida}
+                {nombreYMedida(m.nombre, m.medida)}
               </option>
             ))}
             {!modelos.some((m) => m.id === c.modelo_id) && <option value={String(c.modelo_id)}>{`Modelo ${c.modelo_id}`}</option>}

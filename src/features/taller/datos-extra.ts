@@ -170,3 +170,6 @@ export const FILTROS_DE_EJEMPLO: ItemDeStock[] = [
 ];
 
 export const nombreDelModelo = (id: string) => MODELOS[id]?.nombre ?? id;
+
+/** "Modelo · medida", y sólo "Modelo" si el modelo no tiene medida cargada (nada de un "·" suelto). */
+export const nombreYMedida = (nombre: string, medida?: string | null) => (medida ? `${nombre} · ${medida}` : nombre);

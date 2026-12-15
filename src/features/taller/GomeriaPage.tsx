@@ -141,7 +141,7 @@ export function GomeriaPage() {
                   <Codigo codigo={f.codigo} />
                 </span>
                 <span className="block text-sm text-ink/70">
-                  {nombreDelModelo(f.modeloId)} <span className="text-ink/50">· {MODELOS[f.modeloId]?.medida}</span>
+                  {nombreDelModelo(f.modeloId)}{MODELOS[f.modeloId]?.medida && <span className="text-ink/50"> · {MODELOS[f.modeloId]?.medida}</span>}
                 </span>
               </span>
               <span className="flex flex-none items-center gap-2">

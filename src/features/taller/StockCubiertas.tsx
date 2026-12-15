@@ -207,7 +207,7 @@ export function StockCubiertas() {
                 <EstadoStock estado={c.estado} color={c.color} />
               </div>
               <div className="text-sm text-ink/75">
-                {nombreDelModelo(c.modeloId)} <span className="text-ink/50">· {MODELOS[c.modeloId]?.medida}</span>
+                {nombreDelModelo(c.modeloId)}{MODELOS[c.modeloId]?.medida && <span className="text-ink/50"> · {MODELOS[c.modeloId]?.medida}</span>}
               </div>
               {(c.desde || c.proveedor) && (
                 <div className="text-xs text-ink/55">

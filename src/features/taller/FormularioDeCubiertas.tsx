@@ -1,4 +1,5 @@
 import { usePuedeEditarPrecios } from "../../lib/auth";
+import { nombreYMedida } from "./datos-extra";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import type { CubiertaEnStock } from "@shared/taller/tipos";
@@ -110,7 +111,7 @@ export function FormularioDeAltaDeCubiertas({
           <select className="input min-h-[44px]" value={datos.modeloId} onChange={(e) => cambiar({ modeloId: e.target.value })}>
             {modelos.map((m) => (
               <option key={m.id} value={String(m.id)}>
-                {m.nombre} · {m.medida}
+                {nombreYMedida(m.nombre, m.medida)}
               </option>
             ))}
           </select>
@@ -260,7 +261,7 @@ export function FormularioDeEdicionDeCubierta({
           <select className="input min-h-[44px]" value={modeloId} onChange={(e) => setModeloId(e.target.value)}>
             {modelos.map((m) => (
               <option key={m.id} value={String(m.id)}>
-                {m.nombre} · {m.medida}
+                {nombreYMedida(m.nombre, m.medida)}
               </option>
             ))}
             {!modelos.some((m) => String(m.id) === c.modeloId) && <option value={c.modeloId}>{c.modeloId}</option>}

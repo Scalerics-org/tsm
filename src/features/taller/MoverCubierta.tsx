@@ -1,4 +1,5 @@
 import { usePuedeEditarPrecios } from "../../lib/auth";
+import { nombreYMedida } from "./datos-extra";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { comparable } from "./patentes";
@@ -149,7 +150,7 @@ function ElegirReemplazo({
             <select className="input min-h-[44px]" value={modelo} onChange={(e) => setModelo(e.target.value)}>
               {modelosActivos.map((m) => (
                 <option key={m.id} value={String(m.id)}>
-                  {m.nombre} · {m.medida}
+                  {nombreYMedida(m.nombre, m.medida)}
                 </option>
               ))}
             </select>

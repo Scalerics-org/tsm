@@ -6,6 +6,8 @@ import { posiciones } from "../shared/taller/disposicion";
 import type { CubiertaBaja } from "../shared/taller/movimientos";
 import type { Cubierta, CubiertaEnStock, Vehiculo } from "../shared/taller/tipos";
 import { VEHICULOS } from "../src/features/taller/datos";
+import { MODELOS } from "../src/features/taller/base";
+import { nombreYMedida } from "../src/features/taller/datos-extra";
 import { contarGomeria, filasDeGomeria, listaDeGomeria } from "../src/features/taller/gomeria";
 import { ListaDeRecorrido, recorridoEnVehiculo } from "../src/features/taller/RecorridoDeCubierta";
 
@@ -188,6 +190,25 @@ describe("lo que se ve", () => {
   it("no hay ningún botón de mover, editar ni dar de baja", () => {
     const html = pagina();
     for (const texto of ["Editar", "Eliminar", "Sacar", "Mover", "Dar de baja", "+ Agregar"]) expect(html).not.toContain(texto);
+  });
+});
+
+describe("modelo sin medida cargada", () => {
+  it("nombreYMedida pone « · medida» sólo si la medida existe", () => {
+    expect(nombreYMedida("Onix HO788", "295/80 R22.5")).toBe("Onix HO788 · 295/80 R22.5");
+    expect(nombreYMedida("Onix HO788", "")).toBe("Onix HO788");
+    expect(nombreYMedida("Onix HO788", undefined)).toBe("Onix HO788");
+  });
+
+  it("la tarjeta de Gomería no deja un «·» suelto", () => {
+    MODELOS["sm"] = { id: "sm", nombre: "Onix HO788", medida: "" };
+    estado.flota = [];
+    estado.bajas = [];
+    estado.stock = [{ ...enStock("s9", "TSM 99", "nueva"), modeloId: "sm" }];
+    const html = pagina();
+    delete MODELOS["sm"];
+    expect(html).toContain("Onix HO788");
+    expect(html).not.toMatch(/Onix HO788\s*(<[^>]*>\s*)*·/);
   });
 });
 

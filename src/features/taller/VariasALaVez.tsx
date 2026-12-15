@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { nombreYMedida } from "./datos-extra";
 import { usePuedeEditarPrecios } from "../../lib/auth";
 import { mensajeDe } from "../../lib/api";
 import { hoyEnUruguay } from "@shared/vencimientos";
@@ -262,7 +263,7 @@ export function VariasALaVez({ vehiculo, modo, onCerrar }: { vehiculo: Vehiculo;
                     >
                       {modelos.map((m) => (
                         <option key={m.id} value={String(m.id)}>
-                          {m.nombre} · {m.medida}
+                          {nombreYMedida(m.nombre, m.medida)}
                         </option>
                       ))}
                     </select>

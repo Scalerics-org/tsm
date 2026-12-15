@@ -1,4 +1,5 @@
 import { usePuedeVerPrecios } from "../../lib/auth";
+import { nombreYMedida } from "./datos-extra";
 import { fmtDate } from "../../lib/format";
 import { MODELOS } from "./base";
 import { Dialogo } from "./Dialogo";
@@ -103,7 +104,7 @@ export function DialogoDeRecorrido({
       <div className="mb-4">
         <div className="font-cond text-2xl font-semibold">{codigo || <span className="text-ink/45">Sin código</span>}</div>
         <div className="text-sm text-ink/60">
-          {MODELOS[modeloId]?.nombre} · {MODELOS[modeloId]?.medida}
+          {nombreYMedida(MODELOS[modeloId]?.nombre ?? "", MODELOS[modeloId]?.medida)}
         </div>
       </div>
       <ListaDeRecorrido recorrido={recorrido} precioUsd={precioUsd} terminada={terminada} />

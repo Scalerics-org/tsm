@@ -1,4 +1,5 @@
 import { usePuedeEditarPrecios } from "../../lib/auth";
+import { nombreYMedida } from "./datos-extra";
 import { useState } from "react";
 import { Corners } from "../../components/ui";
 import { MODELOS } from "./base";
@@ -389,7 +390,7 @@ function PanelDePosicion({
               >
                 {modelos.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.nombre} · {m.medida}
+                    {nombreYMedida(m.nombre, m.medida)}
                   </option>
                 ))}
               </select>
