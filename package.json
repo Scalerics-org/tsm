@@ -20,7 +20,7 @@
     "verify": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
-    "hono": "^4.13.13",
+    "hono": "^4.13.27",
     "jose": "^5.9.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
