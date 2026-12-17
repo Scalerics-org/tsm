@@ -1,30 +1,43 @@
 /*
- * Red de seguridad del arranque (SCAL-291). Va en un archivo aparte, y no en línea en el index.html, porque la política de contenido
- * (public/_headers) sólo deja correr scripts de 'self'.
+ * Red de seguridad del arranque (SCAL-291, SCAL-298). Va en un archivo aparte, y no en línea en el index.html, porque la política de
+ * contenido (public/_headers) sólo deja correr scripts de 'self'.
  *
  * Justo después de un deploy el HTML nuevo ya apunta a /assets/index-HASH.js, pero por un momento ese archivo no está y el hosting
  * devuelve el index.html con 200: el navegador lo rechaza (MIME text/html) y React nunca arranca, así que ni src/lib/recarga-por-version.ts
- * llega a correr. Este script va ANTES que la app y escucha los errores de carga de /assets/: recarga UNA vez (con la misma marca que
- * SCAL-286, así las dos protecciones comparten el "una vez") y, si vuelve a fallar, deja un aviso con un botón para recargar.
- * No toca nada si el error es de otra cosa. Sin sessionStorage no recarga: no se podría garantizar que sea una sola vez.
+ * llega a correr. Este script va ANTES que la app y escucha los errores de carga de /assets/: recarga UNA vez por archivo y, si ese
+ * mismo archivo vuelve a fallar, deja un aviso con un botón para recargar.
+ *
+ * El "una vez" NO vence por tiempo: la marca guarda el nombre del archivo que falló (misma clave que SCAL-286, que guarda la versión
+ * que corría; para el archivo de entrada es el mismo nombre). Con poca señal una ventana de segundos vencía antes del fallo siguiente y
+ * la recarga no terminaba nunca. Un deploy nuevo trae otro archivo, y ahí sí se vuelve a poder recargar.
+ *
+ * Sólo actúa mientras la app NO pintó nada (#root vacío): con la app abierta, un recurso que falla (se cortó la red mientras bajaba
+ * una pantalla) no la recarga —se perdería lo que no se guardó—; de las pantallas diferidas se ocupa SCAL-286 con su aviso.
+ * Sin sessionStorage no recarga: no se podría garantizar que sea una sola vez.
  */
 (function (ventana) {
   var CLAVE = "tsm_recarga_por_version";
-  var VENTANA_MS = 10000;
   var ESPERA_MS = 1500;
 
-  /** ¿El recurso que falló es un script o un modulepreload de /assets/? */
-  function esDeAssets(el) {
-    if (!el || !el.tagName) return false;
+  /** El nombre del archivo de /assets/ de un script o modulepreload que falló, o null si no es de /assets/. */
+  function archivoDeAssets(el) {
+    if (!el || !el.tagName) return null;
     var tag = el.tagName.toUpperCase();
     var url = tag === "SCRIPT" ? el.src : tag === "LINK" && el.rel === "modulepreload" ? el.href : "";
-    return typeof url === "string" && url.indexOf("/assets/") !== -1;
+    if (typeof url !== "string" || url.indexOf("/assets/") === -1) return null;
+    return url.split("?")[0].split("#")[0].split("/").pop() || null;
+  }
+
+  /** La app ya pintó algo: ya no es un arranque que falló. */
+  function appPintada() {
+    var raiz = ventana.document.getElementById("root");
+    return !!raiz && raiz.childNodes.length > 0;
   }
 
   /** El aviso mínimo, sin React. Sólo si la app no pintó nada: nunca tapa una pantalla viva. */
   function avisar() {
     var raiz = ventana.document.getElementById("root");
-    if (!raiz || raiz.childNodes.length > 0) return;
+    if (!raiz || appPintada()) return;
     raiz.innerHTML =
       '<div role="alert" style="padding:32px 20px;text-align:center;font:16px/1.4 system-ui,sans-serif;color:#1d1f20">' +
       '<p style="margin:0 0 16px">No se pudo abrir la app.</p>' +
@@ -36,20 +49,19 @@
   }
 
   function alFallar(evento) {
-    if (!esDeAssets(evento && evento.target)) return;
-    var almacen;
-    var reciente;
+    var archivo = archivoDeAssets(evento && evento.target);
+    if (!archivo || appPintada()) return;
+    var yaRecargo;
     try {
-      almacen = ventana.sessionStorage;
-      var marca = Number(almacen.getItem(CLAVE));
-      reciente = marca > 0 && Date.now() - marca < VENTANA_MS;
-      if (!reciente) almacen.setItem(CLAVE, String(Date.now()));
+      yaRecargo = ventana.sessionStorage.getItem(CLAVE) === archivo;
+      if (!yaRecargo) ventana.sessionStorage.setItem(CLAVE, archivo);
     } catch (e) {
       return; // sin sessionStorage no se puede garantizar "una sola vez": no se recarga
     }
-    if (reciente) return avisar();
+    if (yaRecargo) return avisar();
     ventana.setTimeout(function () {
-      ventana.location.reload();
+      // Si en la espera la app llegó a pintar, ya no hay nada que arreglar.
+      if (!appPintada()) ventana.location.reload();
     }, ESPERA_MS);
   }
 

@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * public/arranque.js (SCAL-291): la red de seguridad del arranque. Se ejecuta el archivo de verdad contra una ventana de mentira:
- * primer fallo de /assets/ recarga (después de la espera), el segundo dentro de la ventana deja el aviso, y lo que no es de /assets/
- * no hace nada.
+ * public/arranque.js (SCAL-291, SCAL-298): la red de seguridad del arranque. Se ejecuta el archivo de verdad contra una ventana de
+ * mentira: el primer fallo de un archivo de /assets/ recarga (después de la espera), el segundo del MISMO archivo —pase el tiempo
+ * que pase— deja el aviso, un archivo nuevo (otro deploy) vuelve a recargar una vez, y con la app ya pintada no hace nada.
  */
 
 const CODIGO = readFileSync(new URL("../public/arranque.js", import.meta.url), "utf8");
@@ -40,11 +40,13 @@ function ventanaFalsa(opciones: { almacenRoto?: boolean; marca?: string; raizOcu
   };
   new Function("window", CODIGO)(ventana);
   const fallo = (target: unknown) => oyentes.filter((o) => o.tipo === "error").forEach((o) => o.f({ target }));
-  return { ventana, oyentes, raiz, boton, reload, datos, fallo };
+  const pintar = () => raiz.childNodes.push({});
+  return { ventana, oyentes, raiz, boton, reload, datos, fallo, pintar };
 }
 
 const script = (src: string) => ({ tagName: "SCRIPT", src });
 const modulepreload = (href: string) => ({ tagName: "LINK", rel: "modulepreload", href });
+const ENTRADA = "https://tsm.test/assets/index-abc123.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -57,10 +59,10 @@ describe("arranque.js", () => {
     expect(oyentes[0]).toMatchObject({ tipo: "error", captura: true });
   });
 
-  it("el primer fallo del script de entrada deja la marca y recarga recién pasada la espera", () => {
+  it("el primer fallo del script de entrada deja el archivo en la marca y recarga recién pasada la espera", () => {
     const w = ventanaFalsa();
-    w.fallo(script("https://tsm.test/assets/index-abc123.js"));
-    expect(w.datos.has(CLAVE)).toBe(true);
+    w.fallo(script(ENTRADA));
+    expect(w.datos.get(CLAVE)).toBe("index-abc123.js");
     expect(w.reload).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1499);
     expect(w.reload).not.toHaveBeenCalled();
@@ -69,16 +71,17 @@ describe("arranque.js", () => {
     expect(w.raiz.innerHTML).toBe("");
   });
 
-  it("un modulepreload de /assets/ que falla también cuenta", () => {
+  it("un modulepreload de /assets/ que falla antes de que la app pinte también cuenta", () => {
     const w = ventanaFalsa();
     w.fallo(modulepreload("https://tsm.test/assets/TallerMaqueta-xyz.js"));
     vi.advanceTimersByTime(2000);
     expect(w.reload).toHaveBeenCalledTimes(1);
   });
 
-  it("el segundo fallo dentro de la ventana no recarga y deja el aviso con su botón", () => {
-    const w = ventanaFalsa({ marca: String(Date.now() - 3000) });
-    w.fallo(script("/assets/index-abc123.js"));
+  it("el segundo fallo del MISMO archivo no recarga y deja el aviso con su botón, pase el tiempo que pase", () => {
+    const w = ventanaFalsa({ marca: "index-abc123.js" });
+    vi.advanceTimersByTime(3_600_000);
+    w.fallo(script(`${ENTRADA}?v=2`));
     vi.advanceTimersByTime(5000);
     expect(w.reload).not.toHaveBeenCalled();
     expect(w.raiz.innerHTML).toContain("No se pudo abrir la app.");
@@ -87,17 +90,45 @@ describe("arranque.js", () => {
     expect(w.reload).toHaveBeenCalledTimes(1);
   });
 
-  it("pasada la ventana de 10 s vuelve a poder recargar", () => {
-    const w = ventanaFalsa({ marca: String(Date.now() - 10_000) });
-    w.fallo(script("/assets/index-abc123.js"));
+  it("más de 10 s entre dos fallos del mismo archivo no entra en bucle (antes la ventana vencía y recargaba otra vez)", () => {
+    const w = ventanaFalsa();
+    w.fallo(script(ENTRADA));
+    vi.advanceTimersByTime(1500);
+    expect(w.reload).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    w.fallo(script(ENTRADA));
+    vi.advanceTimersByTime(60_000);
+    expect(w.reload).toHaveBeenCalledTimes(1);
+    expect(w.raiz.innerHTML).toContain("No se pudo abrir la app.");
+  });
+
+  it("un archivo nuevo, de otro deploy, sí recarga una vez", () => {
+    const w = ventanaFalsa({ marca: "index-abc123.js" });
+    w.fallo(script("https://tsm.test/assets/index-zzz999.js"));
+    vi.advanceTimersByTime(2000);
+    expect(w.reload).toHaveBeenCalledTimes(1);
+    expect(w.datos.get(CLAVE)).toBe("index-zzz999.js");
+    w.fallo(script("https://tsm.test/assets/index-zzz999.js"));
     vi.advanceTimersByTime(2000);
     expect(w.reload).toHaveBeenCalledTimes(1);
   });
 
-  it("no pisa una pantalla que ya está pintada", () => {
-    const w = ventanaFalsa({ marca: String(Date.now() - 1000), raizOcupada: true });
-    w.fallo(script("/assets/index-abc123.js"));
+  it("con la app ya pintada (#root con contenido) un recurso que falla no recarga ni tapa nada", () => {
+    const w = ventanaFalsa({ raizOcupada: true });
+    w.fallo(modulepreload("https://tsm.test/assets/TallerMaqueta-xyz.js"));
+    w.fallo(script(ENTRADA));
+    vi.advanceTimersByTime(5000);
+    expect(w.reload).not.toHaveBeenCalled();
+    expect(w.datos.size).toBe(0);
     expect(w.raiz.innerHTML).toBe("");
+  });
+
+  it("si la app pinta durante la espera, cancela la recarga", () => {
+    const w = ventanaFalsa();
+    w.fallo(modulepreload("https://tsm.test/assets/TallerMaqueta-xyz.js"));
+    w.pintar();
+    vi.advanceTimersByTime(5000);
+    expect(w.reload).not.toHaveBeenCalled();
   });
 
   it("un error de algo que no es de /assets/ no hace nada", () => {
@@ -115,14 +146,14 @@ describe("arranque.js", () => {
 
   it("sin sessionStorage no recarga (no se podría garantizar una sola vez)", () => {
     const w = ventanaFalsa({ almacenRoto: true });
-    w.fallo(script("/assets/index-abc123.js"));
+    w.fallo(script(ENTRADA));
     vi.advanceTimersByTime(5000);
     expect(w.reload).not.toHaveBeenCalled();
   });
 
-  it("comparte la marca con SCAL-286: la misma clave y el mismo formato (milisegundos)", () => {
+  it("comparte la clave con SCAL-286 (misma marca, y para el archivo de entrada el mismo valor que su versión)", () => {
     const w = ventanaFalsa();
-    w.fallo(script("/assets/index-abc123.js"));
-    expect(Number(w.datos.get(CLAVE))).toBeGreaterThan(0);
+    w.fallo(script(ENTRADA));
+    expect(w.datos.get(CLAVE)).toBe("index-abc123.js");
   });
 });
