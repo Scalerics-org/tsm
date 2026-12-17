@@ -224,3 +224,48 @@ describe("repuestos que salen del stock en la MISMA reparación (atómico)", () 
     expect(await existencia(rep)).toBe(3);
   });
 });
+
+describe("editar un service: sus salidas de repuestos siguen al service (SCAL-299)", () => {
+  const repuestoConStock = async (nombre: string, entra: number) => {
+    const id = (await base.db.prepare("INSERT INTO repuestos (nombre, nombre_clave, condicion) VALUES (?, ?, 'nueva')").bind(nombre, nombre.toLowerCase()).run()).meta.last_row_id as number;
+    await base.db.prepare("INSERT INTO repuesto_movimientos (repuesto_id, fecha, cantidad, truck_id) VALUES (?, '2026-12-01', ?, NULL)").bind(id, entra).run();
+    return id;
+  };
+  const movimientosDe = async (serviceId: number) =>
+    (await base.db.prepare("SELECT truck_id, fecha, cantidad FROM repuesto_movimientos WHERE service_id = ?").bind(serviceId).all<any>()).results ?? [];
+
+  it("cambiar el camión y la fecha del service cambia también los de su salida; el stock no se toca", async () => {
+    const original = await camion("GTP 6001");
+    const corregido = await camion("GTP 6002");
+    const rep = await repuestoConStock("Rótula", 5);
+    const creado = await api("POST", "/taller/services", "mecanico", {
+      truck_id: original, fecha: "2026-12-10", km: 95_000, tipos: [],
+      items: [{ seccion: "Dirección", pieza: "Rótula", accion: "nuevo", repuesto_id: rep, repuesto_cantidad: 2 }],
+    });
+    expect(creado.status).toBe(201);
+    const serviceId = creado.body.data.id as number;
+    expect(await movimientosDe(serviceId)).toEqual([{ truck_id: original, fecha: "2026-12-10", cantidad: -2 }]);
+
+    const version = ((await api("GET", `/taller/services?truck_id=${original}`, "mecanico")).body.data as any[]).find((s) => s.id === serviceId).version;
+    const editado = await api("PATCH", `/taller/services/${serviceId}`, "mecanico", {
+      version, truck_id: corregido, fecha: "2026-12-12", km: 96_000, tipos: [],
+      items: [{ seccion: "Dirección", pieza: "Rótula", accion: "reparado" }],
+    });
+    expect(editado.status).toBe(200);
+
+    expect(await movimientosDe(serviceId)).toEqual([{ truck_id: corregido, fecha: "2026-12-12", cantidad: -2 }]);
+    const existencia = (await base.db.prepare("SELECT COALESCE(SUM(cantidad), 0) AS n FROM repuesto_movimientos WHERE repuesto_id = ?").bind(rep).first<{ n: number }>())!.n;
+    expect(existencia).toBe(3);
+  });
+
+  it("no toca los movimientos de repuestos que no son de ese service", async () => {
+    const truck = await camion("GTP 6003");
+    const rep = await repuestoConStock("Brazo", 4);
+    const suelto = (await base.db.prepare("SELECT id FROM repuesto_movimientos WHERE repuesto_id = ?").bind(rep).first<{ id: number }>())!.id;
+    const creado = await api("POST", "/taller/services", "mecanico", { truck_id: truck, fecha: "2026-12-10", km: 95_000, tipos: ["A"], items: [] });
+    const version = ((await api("GET", `/taller/services?truck_id=${truck}`, "mecanico")).body.data as any[]).find((s) => s.id === creado.body.data.id).version;
+    await api("PATCH", `/taller/services/${creado.body.data.id}`, "mecanico", { version, truck_id: truck, fecha: "2026-12-15", km: 95_500, tipos: ["A"], items: [] });
+    const fila = await base.db.prepare("SELECT fecha, truck_id FROM repuesto_movimientos WHERE id = ?").bind(suelto).first<any>();
+    expect(fila).toEqual({ fecha: "2026-12-01", truck_id: null });
+  });
+});

@@ -488,6 +488,8 @@ export async function editarService(db: D1Database, id: number, version: number,
                 obs = ?, es_carga_inicial = ?, version = version + 1, updated_at = datetime('now') WHERE id = ?`,
       )
       .bind(f.truck_id, f.fecha, f.km, f.tipos, f.mecanico_id, f.mecanico_texto, f.driver_id, f.chofer_texto, f.obs, f.es_carga_inicial, id),
+    // Las salidas de repuestos de este service siguen al service: si se corrigió el camión o la fecha, la historia de Repuestos no puede quedar con los viejos.
+    db.prepare("UPDATE repuesto_movimientos SET truck_id = ?, fecha = ? WHERE service_id = ?").bind(f.truck_id, f.fecha, id),
     // Si el service movió cubiertas, sus ítems de cubiertas son el registro de lo que pasó: no se tocan.
     db.prepare(conservarCubiertas ? "DELETE FROM taller_service_items WHERE service_id = ? AND seccion <> 'Cubiertas'" : "DELETE FROM taller_service_items WHERE service_id = ?").bind(id),
     db.prepare("DELETE FROM insumo_movimientos WHERE service_id = ?").bind(id),
