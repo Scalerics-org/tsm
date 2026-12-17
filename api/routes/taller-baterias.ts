@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
 import { requireRole } from "../middleware/auth";
+import { esId } from "../lib/entrada";
 import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { puedeEditarPrecios, segunQuienMira } from "../../shared/taller/precios";
 import { ErrorDePlan } from "../../shared/taller/cubiertas-plan";
@@ -60,6 +61,9 @@ baterias.post("/baterias", requireRole(...ESCRIBEN_EN_EL_TALLER), async (c) => {
 baterias.post("/baterias/poner", requireRole(...ESCRIBEN_EN_EL_TALLER), async (c) => {
   const b = await cuerpo(c);
   if (!b) return fail(c, "El pedido vino mal armado.", 400);
+  // El vehículo y la batería llegan a un bind: tienen que ser ids de verdad (entero positivo), no cualquier cosa que mande el cliente.
+  if (!esId(b.truck_id)) return fail(c, "Elegí el vehículo.", 400);
+  if (!esId(b.bateria_id)) return fail(c, "Elegí la batería.", 400);
   try {
     await ponerBateria(
       c.env.DB,

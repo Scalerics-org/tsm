@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
 import { requireRole } from "../middleware/auth";
+import { esId } from "../lib/entrada";
 import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { hoyEnUruguay } from "../../shared/vencimientos";
 import * as repo from "../repos/taller-services";
@@ -236,6 +237,19 @@ taller.put("/camiones/:id/insumos", requireRole(...PUEDEN), async (c) => {
   return ok(c, await repo.listAsignaciones(c.env.DB, id));
 });
 
+/** Cuántas de esas matrículas existen. D1 acepta hasta 100 parámetros por consulta, así que se cuenta de a tandas. */
+const TANDA_DE_MATRICULAS = 50;
+const MAX_MATRICULAS_POR_MODELO = 500;
+async function cuantosCamionesExisten(db: D1Database, ids: number[]): Promise<number> {
+  let existen = 0;
+  for (let i = 0; i < ids.length; i += TANDA_DE_MATRICULAS) {
+    const tanda = ids.slice(i, i + TANDA_DE_MATRICULAS);
+    const { results } = await db.prepare(`SELECT id FROM trucks WHERE id IN (${tanda.map(() => "?").join(",")})`).bind(...tanda).all<{ id: number }>();
+    existen += (results ?? []).length;
+  }
+  return existen;
+}
+
 // PUT /insumos/:id/camiones { truck_ids: [...] }: las matrículas que usan este modelo, la lista COMPLETA. Las que se agregan se asignan
 // (reemplazando el modelo que tuvieran de ese tipo), las que faltan quedan sin asignar. Contesta cuáles cambiaron de modelo.
 taller.put("/insumos/:id/camiones", requireRole(...PUEDEN), async (c) => {
@@ -244,13 +258,14 @@ taller.put("/insumos/:id/camiones", requireRole(...PUEDEN), async (c) => {
   if (!insumo || id == null) return fail(c, "El modelo no existe.", 404);
   const b = await cuerpo(c);
   if (!Array.isArray(b?.truck_ids)) return fail(c, "Falta la lista de matrículas.", 400);
+  // Un tope razonable (la flota entera cabe de sobra): sin él, una lista enorme arma un IN gigante.
+  if (b.truck_ids.length > MAX_MATRICULAS_POR_MODELO) return fail(c, "Son demasiadas matrículas en un solo pedido.", 400);
   const ids: number[] = [];
   for (const t of b.truck_ids) {
-    if (!Number.isInteger(t) || t <= 0) return fail(c, "Hay una matrícula que no es válida.", 400);
+    if (!esId(t)) return fail(c, "Hay una matrícula que no es válida.", 400);
     if (!ids.includes(t)) ids.push(t);
   }
-  const { results } = await c.env.DB.prepare(`SELECT id FROM trucks WHERE id IN (${ids.map(() => "?").join(",") || "NULL"})`).bind(...ids).all<{ id: number }>();
-  if ((results ?? []).length !== ids.length) return fail(c, "Hay una matrícula que no existe.", 400);
+  if ((await cuantosCamionesExisten(c.env.DB, ids)) !== ids.length) return fail(c, "Hay una matrícula que no existe.", 400);
   if (!insumo.activo && ids.length > 0) return fail(c, "El modelo está de baja: no se le pueden asignar matrículas.", 400);
   const cambiaron = await repo.asignarCamionesAlInsumo(c.env.DB, id, insumo.tipo, ids);
   return ok(c, { asignaciones: await repo.listAsignaciones(c.env.DB), cambiaron });

@@ -167,6 +167,7 @@ export async function listAsignaciones(db: D1Database, truckId?: number): Promis
 
 /** Cambia lo que usa un camión: `insumo_id` null deja ese tipo sin asignar. Todo o nada. */
 export async function guardarAsignaciones(db: D1Database, truckId: number, cambios: { tipo: string; insumo_id: number | null }[]): Promise<void> {
+  if (cambios.length === 0) return; // db.batch([]) no es un batch válido: sin cambios no hay nada que guardar
   await correr(
     db,
     cambios.map((c) =>
