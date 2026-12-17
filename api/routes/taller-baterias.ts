@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
-import { requireAuth, requireRole } from "../middleware/auth";
+import { requireRole } from "../middleware/auth";
 import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { puedeEditarPrecios, segunQuienMira } from "../../shared/taller/precios";
 import { ErrorDePlan } from "../../shared/taller/cubiertas-plan";
@@ -13,7 +13,6 @@ import { cambiarCantidad, cargarYaPuesta, crearModelo, darDeAlta, listarBaterias
  * encargado y el mecánico; el lector mira. El precio de compra lo ven admin, mecánico y lector; el encargado ni lo recibe ni lo carga.
  */
 const baterias = new Hono<{ Bindings: Env; Variables: Vars }>();
-baterias.use("*", requireAuth);
 
 type Ctx = Context<{ Bindings: Env; Variables: Vars }>;
 

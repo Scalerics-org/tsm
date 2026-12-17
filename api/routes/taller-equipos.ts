@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
-import { requireAuth, requireRole } from "../middleware/auth";
+import { requireRole } from "../middleware/auth";
 import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { esFechaDeDia } from "../../shared/taller/cubiertas-db";
 import { ErrorDePlan } from "../../shared/taller/cubiertas-plan";
@@ -14,7 +14,6 @@ import { aplicarEquipo, odometroConocido } from "../repos/taller-equipos";
  * de su tractor para los km de sus cubiertas. Escriben el administrador, el encargado y el mecánico; el lector mira. No hay precios.
  */
 const equipos = new Hono<{ Bindings: Env; Variables: Vars }>();
-equipos.use("*", requireAuth);
 
 type Ctx = Context<{ Bindings: Env; Variables: Vars }>;
 

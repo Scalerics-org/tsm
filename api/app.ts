@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import type { Env, Vars } from "./env";
 import { fail } from "./lib/response";
+import { requireAuth } from "./middleware/auth";
 import auth from "./routes/auth";
 import trips from "./routes/trips";
 import photos from "./routes/photos";
@@ -60,6 +61,9 @@ app.route("/reports", reports);
 app.route("/lecturas", lecturas);
 app.route("/facturacion", facturacion);
 app.route("/frio", camaraFrio);
+// UN solo requireAuth para todo el Taller. Antes cada una de las 5 sub-apps tenía el suyo y hono los copia todos a /taller/*: cinco verificaciones
+// de JWT y cinco SELECT de users por pedido (SCAL-299). Los permisos por ruta (requireRole) siguen en cada sub-app.
+app.use("/taller/*", requireAuth);
 app.route("/taller", tallerCubiertas);
 app.route("/taller", tallerEquipos);
 app.route("/taller", tallerBaterias);

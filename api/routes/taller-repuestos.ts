@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
-import { requireAuth, requireRole } from "../middleware/auth";
+import { requireRole } from "../middleware/auth";
 import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { ErrorDePlan } from "../../shared/taller/cubiertas-plan";
 import { hoyEnUruguay } from "../../shared/vencimientos";
@@ -12,7 +12,6 @@ import { darDeAltaRepuesto, editarRepuesto, listarRepuestos, moverRepuesto } fro
  * el mecánico; el lector mira. No llevan precio.
  */
 const repuestos = new Hono<{ Bindings: Env; Variables: Vars }>();
-repuestos.use("*", requireAuth);
 
 type Ctx = Context<{ Bindings: Env; Variables: Vars }>;
 

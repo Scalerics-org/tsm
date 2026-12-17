@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
-import { requireAuth, requireRole } from "../middleware/auth";
+import { requireRole } from "../middleware/auth";
 import { ESCRIBEN_EN_EL_TALLER, VEN_EL_TALLER } from "../../shared/taller/permisos";
 import { hoyEnUruguay } from "../../shared/vencimientos";
 import * as repo from "../repos/taller-services";
@@ -27,7 +27,6 @@ import { planearService, tiposValidos } from "../../shared/taller/services-plan"
  * (`shared/taller/services-plan.ts`): el service, sus ítems y lo que sale del stock, en UN solo batch.
  */
 const taller = new Hono<{ Bindings: Env; Variables: Vars }>();
-taller.use("*", requireAuth);
 
 /** Las ESCRITURAS (POST, PUT, PATCH, DELETE): sólo los que escriben en el Taller. Los GET usan `VER`. */
 const PUEDEN = ESCRIBEN_EN_EL_TALLER;
