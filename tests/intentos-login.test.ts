@@ -11,6 +11,7 @@ import {
   clavePatente,
   conFallo,
   minutosDeBloqueo,
+  type RegistroIntentos,
 } from "../api/lib/intentos-login";
 
 /**
@@ -87,8 +88,12 @@ function fakeDB(hash: string, opts: { sinTabla?: boolean } = {}) {
         run: async () => {
           if (s.includes("intentos_login")) {
             if (opts.sinTabla) rompe();
-            if (s.startsWith("insert"))
-              intentos.set(binds[0] as string, { clave: binds[0], fallos: binds[1], bloqueado_hasta: binds[2], actualizado: binds[3] });
+            // El UPSERT atómico (binds: clave, máximo, ahora, desde, bloqueo): acá se emula con la regla pura, que es la referencia.
+            // El SQL de verdad se prueba contra una D1 real en `intentos-login-atomico.test.ts`.
+            if (s.startsWith("insert")) {
+              const [clave, maximo, ahoraTexto] = binds as [string, number, string];
+              intentos.set(clave, { clave, ...conFallo(intentos.get(clave) as RegistroIntentos | undefined, new Date(ahoraTexto.replace(" ", "T") + "Z"), maximo) });
+            }
             if (s.startsWith("delete")) intentos.delete(binds[0] as string);
           }
           return { meta: {} };
