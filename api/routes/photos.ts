@@ -7,6 +7,7 @@ import { requireAuth } from "../middleware/auth";
 import { ROLES, PHOTO_KIND, TRIP_STATUS, type PhotoKind } from "../../shared/domain";
 import * as tripsRepo from "../repos/trips";
 import * as photosRepo from "../repos/photos";
+import { borrarObjeto, guardarOLimpiar } from "../lib/objetos-r2";
 
 const photos = new Hono<{ Bindings: Env; Variables: Vars }>();
 photos.use("*", requireAuth);
@@ -57,13 +58,16 @@ photos.post("/", async (c) => {
   const key = `trips/${tripId}/${kind}-${Date.now()}.${foto.ext}`;
   await c.env.FOTOS.put(key, foto.bytes, { httpMetadata: { contentType: foto.tipo } });
 
-  const id = await photosRepo.insertPhoto(c.env.DB, {
-    trip_id: tripId,
-    r2_key: key,
-    kind,
-    taken_at: new Date().toISOString().replace("T", " ").slice(0, 19),
-    segment_sid: segmentSid,
-  });
+  // Si el INSERT falla, el objeto recién subido se borra: sin fila no lo ve nadie.
+  const id = await guardarOLimpiar(c.env.FOTOS, [key], "foto de viaje", () =>
+    photosRepo.insertPhoto(c.env.DB, {
+      trip_id: tripId,
+      r2_key: key,
+      kind,
+      taken_at: new Date().toISOString().replace("T", " ").slice(0, 19),
+      segment_sid: segmentSid,
+    }),
+  );
   return ok(c, { id, r2_key: key }, 201);
 });
 
@@ -104,7 +108,8 @@ photos.delete("/:id", async (c) => {
   }
 
   await photosRepo.deletePhoto(c.env.DB, foto.id);
-  if (c.env.FOTOS) await c.env.FOTOS.delete(foto.r2_key).catch(() => {});
+  // Ya no hay fila: si R2 falla, el objeto queda huérfano y la clave tiene que quedar en el log (no se traga).
+  await borrarObjeto(c.env.FOTOS, foto.r2_key, "borrar foto de viaje");
   return ok(c, { deleted: true });
 });
 

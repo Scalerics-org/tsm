@@ -8,6 +8,7 @@ import { notificarOficina } from "../lib/avisos";
 import { LITROS_MAX_POR_CARGA } from "../../shared/litros";
 import * as repo from "../repos/fuel";
 import { camionDelChofer } from "../lib/camion-del-chofer";
+import { guardarOLimpiar } from "../lib/objetos-r2";
 
 const fuel = new Hono<{ Bindings: Env; Variables: Vars }>();
 fuel.use("*", requireAuth);
@@ -87,6 +88,15 @@ fuel.post("/", async (c) => {
         : null;
   if (!truckId) return fail(c, "Falta el camión", 400);
 
+  // Antes de subir nada: un 400 por la fecha después de subir las fotos las dejaba huérfanas en el bucket.
+  // La fecha sólo la puede poner la oficina, y sólo cuando está cargando una surtida
+  // atrasada. El chofer surte y registra en el momento: si pudiera elegir el día, el
+  // consumo del mes pasaría a depender de lo que tipeó parado en el surtidor.
+  const fechaPedida = String(form.get("fecha") ?? "");
+  const esOficina = user.role === ROLES.ENCARGADO || user.role === ROLES.ADMIN;
+  if (fechaPedida && (!esOficina || !esFechaValida(fechaPedida))) {
+    return fail(c, esOficina ? "La fecha va como 2026-08-21" : "No podés elegir la fecha de la surtida", 400);
+  }
   // Dos fotos: el tacógrafo (de donde salen los km) y la boleta de gasoil (de donde
   // salen los litros). Cada una respalda un número distinto del consumo.
   //
@@ -101,38 +111,37 @@ fuel.post("/", async (c) => {
   const boleta = await leer("boleta");
   for (const f of [tacografo, boleta]) if (f && !f.ok) return fail(c, f.motivo, 400);
 
+  // Lo que ya se subió, para borrarlo si algo falla después (la segunda foto o el INSERT): sin fila, nadie lo ve.
+  const subidas: string[] = [];
   const subir = async (foto: FotoLeida | null, sufijo: string): Promise<string | null> => {
     if (!foto || !foto.ok || !c.env.FOTOS) return null;
     const key = `fuel/${truckId}/${sufijo}-${Date.now()}.${foto.ext}`;
     await c.env.FOTOS.put(key, foto.bytes, { httpMetadata: { contentType: foto.tipo } });
+    subidas.push(key);
     return key;
   };
-  const r2Key = await subir(tacografo, "tacografo");
-  const r2KeyBoleta = await subir(boleta, "boleta");
+  let r2Key: string | null = null;
+  let r2KeyBoleta: string | null = null;
 
   const isFull = form.get("is_full") !== "false";
 
-  // La fecha sólo la puede poner la oficina, y sólo cuando está cargando una surtida
-  // atrasada. El chofer surte y registra en el momento: si pudiera elegir el día, el
-  // consumo del mes pasaría a depender de lo que tipeó parado en el surtidor.
-  const fechaPedida = String(form.get("fecha") ?? "");
-  const esOficina = user.role === ROLES.ENCARGADO || user.role === ROLES.ADMIN;
-  if (fechaPedida && (!esOficina || !esFechaValida(fechaPedida))) {
-    return fail(c, esOficina ? "La fecha va como 2026-08-21" : "No podés elegir la fecha de la surtida", 400);
-  }
 
-  const id = await repo.createFuelLog(c.env.DB, {
-    truck_id: truckId,
-    driver_id: user.driver_id,
-    trip_id: form.get("trip_id") ? Number(form.get("trip_id")) : null,
-    odometer_km: odometer,
-    liters,
-    liters_tanque1: t1,
-    liters_tanque2: t2,
-    is_full: isFull,
-    r2_key: r2Key,
-    r2_key_boleta: r2KeyBoleta,
-    fecha: fechaPedida || null,
+  const id = await guardarOLimpiar(c.env.FOTOS, subidas, "surtida", async () => {
+    r2Key = await subir(tacografo, "tacografo");
+    r2KeyBoleta = await subir(boleta, "boleta");
+    return repo.createFuelLog(c.env.DB, {
+      truck_id: truckId,
+      driver_id: user.driver_id,
+      trip_id: form.get("trip_id") ? Number(form.get("trip_id")) : null,
+      odometer_km: odometer,
+      liters,
+      liters_tanque1: t1,
+      liters_tanque2: t2,
+      is_full: isFull,
+      r2_key: r2Key,
+      r2_key_boleta: r2KeyBoleta,
+      fecha: fechaPedida || null,
+    });
   });
 
   // Feedback de consumo (tramo cerrado al llenar + acumulado mensual).

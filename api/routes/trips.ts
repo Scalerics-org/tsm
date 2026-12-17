@@ -50,6 +50,7 @@ import {
 import * as tripsRepo from "../repos/trips";
 import * as templatesRepo from "../repos/templates";
 import * as photosRepo from "../repos/photos";
+import { borrarObjeto } from "../lib/objetos-r2";
 import * as libretaRepo from "../repos/libreta";
 import * as lecturasRepo from "../repos/lecturas";
 import * as driversRepo from "../repos/drivers";
@@ -1127,7 +1128,7 @@ trips.delete("/:id", requireRole(ROLES.ENCARGADO, ROLES.ADMIN), async (c) => {
     // El viaje ya se borró: que la limpieza del bucket tarde o falle no puede hacer fallar
     // la respuesta ni dejar a la oficina sin saber si borró o no.
     c.executionCtx.waitUntil(
-      Promise.all(claves.map((k) => bucket.delete(k).catch(() => {}))).then(() => {}),
+      Promise.all(claves.map((k) => borrarObjeto(bucket, k, "borrar viaje"))).then(() => {}),
     );
   }
   return ok(c, { deleted: true, fotos: fotos.length });

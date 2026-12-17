@@ -3,6 +3,7 @@ import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { leerFoto } from "../lib/archivo-foto";
+import { guardarOLimpiar } from "../lib/objetos-r2";
 import { camionDelChofer } from "../lib/camion-del-chofer";
 import { ROLES, esFechaValida } from "../../shared/domain";
 import { consumoFrioPorMes, validarHorasFrio } from "../../shared/camara-frio";
@@ -87,12 +88,14 @@ frio.post("/", async (c) => {
     await c.env.FOTOS.put(r2KeyBoleta, foto.bytes, { httpMetadata: { contentType: foto.tipo } });
   }
 
-  const id = await repo.createSurtidaFrio(c.env.DB, {
-    truck_id: truckId,
-    driver_id: user.driver_id,
-    liters,
-    r2_key_boleta: r2KeyBoleta,
-  });
+  const id = await guardarOLimpiar(c.env.FOTOS, [r2KeyBoleta], "boleta de la cámara de frío", () =>
+    repo.createSurtidaFrio(c.env.DB, {
+      truck_id: truckId,
+      driver_id: user.driver_id,
+      liters,
+      r2_key_boleta: r2KeyBoleta,
+    }),
+  );
   return ok(c, { id, r2_key_boleta: r2KeyBoleta }, 201);
 });
 

@@ -1,4 +1,5 @@
 import { leerFoto } from "../lib/archivo-foto";
+import { borrarObjeto } from "../lib/objetos-r2";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, fail } from "../lib/response";
@@ -155,13 +156,23 @@ lecturas.post("/", async (c) => {
     await c.env.FOTOS.put(r2Key, leida.bytes, { httpMetadata: { contentType: leida.tipo } });
   }
 
-  const id = await repo.createLectura(c.env.DB, {
-    truck_id: truckId,
-    periodo,
-    kilometraje,
-    r2_key: r2Key,
-    driver_id: user.driver_id,
-  });
+  let id: number;
+  try {
+    id = await repo.createLectura(c.env.DB, {
+      truck_id: truckId,
+      periodo,
+      kilometraje,
+      r2_key: r2Key,
+      driver_id: user.driver_id,
+    });
+  } catch (e) {
+    // La clave es una por camión y mes: si otra lectura de ese mes ganó la carrera, la foto es la SUYA y no se toca. Sólo se borra
+    // cuando de verdad no quedó ninguna fila que la use.
+    if (r2Key && !(await repo.getLectura(c.env.DB, truckId, periodo).catch(() => null))) {
+      await borrarObjeto(c.env.FOTOS, r2Key, "foto del tacógrafo: falló el guardado");
+    }
+    throw e;
+  }
   return ok(c, { id, periodo, r2_key: r2Key }, 201);
 });
 
@@ -359,8 +370,9 @@ lecturas.put("/:id", requireRole(ROLES.ENCARGADO, ROLES.ADMIN), async (c) => {
           await c.env.FOTOS.delete(actual.r2_key as string);
           r2_key = nueva;
         }
-      } catch {
-        // Se sigue sin tocar la clave: mover el mes vale más que la mudanza de la foto.
+      } catch (e) {
+        // Se sigue sin tocar la clave: mover el mes vale más que la mudanza de la foto. Pero queda en el log con las claves: si la copia salió y el borrado no, hay una foto de más.
+        console.error(`R2: no se pudo mudar la foto de «${actual.r2_key}» a «${nueva}»`, e);
       }
     }
   }
