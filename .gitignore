@@ -4,6 +4,9 @@ dist/
 .dev.vars
 .env
 .env.local
+# Claves privadas y certificados: nunca al repo
+*.pem
+*.key
 *.log
 .DS_Store
 coverage/
