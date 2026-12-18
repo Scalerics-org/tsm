@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { mensajeDe } from "../../lib/api";
 import { CorregirCantidad } from "./CorregirCantidad";
+import { EditarNombreDeInsumo } from "./EditarNombreDeInsumo";
 import { useFlota } from "./FlotaReal";
 import { comparable } from "./patentes";
 import { camionBuscado, loQueLleva, modeloCoincide, modelosVisibles, type AsignacionBuscable } from "./buscar-insumos";
@@ -208,7 +209,7 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
   );
 }
 
-type Accion = "compra" | "corregir" | "historial" | "matriculas" | "precio" | null;
+type Accion = "compra" | "corregir" | "historial" | "matriculas" | "precio" | "nombre" | null;
 
 const ROTULO_DE_ACCION: Record<"compra" | "corregir" | "historial", string> = { compra: "compra", corregir: "Corregir cantidad", historial: "historial" };
 
@@ -262,6 +263,11 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
             </button>
           )}
           {puede && (
+            <button type="button" data-accion="nombre" onClick={() => setAccion(accion === "nombre" ? null : "nombre")} className="btn btn-secondary min-h-[44px]">
+              Editar nombre
+            </button>
+          )}
+          {puede && (
             <button type="button" onClick={() => void editarInsumo(insumo.id, { activo: !insumo.activo })} className="btn btn-secondary min-h-[44px]">
               {insumo.activo ? "Dar de baja" : "Reactivar"}
             </button>
@@ -270,6 +276,7 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
       </div>
       {accion === "compra" && <FormularioDeCompra insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "corregir" && <CorregirCantidad insumo={insumo} onListo={() => setAccion(null)} />}
+      {accion === "nombre" && <EditarNombreDeInsumo insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "precio" && <FormularioDePrecio insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "historial" && <Historial insumo={insumo} />}
       {accion === "matriculas" && <MatriculasDelModelo insumo={insumo} onListo={() => setAccion(null)} />}

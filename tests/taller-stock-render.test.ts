@@ -87,6 +87,7 @@ describe("Stock: el lector sólo mira", () => {
       expect(html).not.toContain("+ Agregar");
       expect(html).not.toContain(">compra<");
       expect(html).not.toContain("Corregir cantidad");
+      expect(html).not.toContain("Editar nombre");
       expect(html).not.toContain("Dar de baja");
     }
   });
@@ -96,6 +97,7 @@ describe("Stock: el lector sólo mira", () => {
     expect(html).toContain("+ Agregar");
     expect(html).toContain(">compra<");
     expect(html).toContain("Corregir cantidad");
+    expect(html).toContain("Editar nombre");
     expect(html).toContain("Dar de baja");
   });
 });
