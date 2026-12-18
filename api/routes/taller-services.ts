@@ -138,6 +138,7 @@ taller.post("/insumos", requireRole(...PUEDEN), async (c) => {
   const b = await cuerpo(c);
   const tipo = typeof b?.tipo === "string" ? tipoDeInsumo(b.tipo) : undefined;
   if (!tipo) return fail(c, "Elegí qué filtro o qué aceite es.", 400);
+  if (tipo.legado) return fail(c, "Ese tipo ya no se usa para modelos nuevos: elegí el filtro de aire exterior o interior.", 400);
   const modelo = texto(b?.modelo);
   if (!modelo) return fail(c, "Falta el modelo.", 400);
   const marca = texto(b?.marca);

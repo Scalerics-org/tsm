@@ -38,7 +38,7 @@ const comprar = (id: number, cantidad: number, precio?: unknown, rol: Rol = "mec
 
 const service = (items: unknown[], fecha = "2026-12-10", extra: Record<string, unknown> = {}) => ({ truck_id: ids.camion, fecha, km: 150_000, tipos: ["A"], items, ...extra });
 const filtroAceite = (insumo_id: number, cantidad = 1) => ({ seccion: "Motor", pieza: PIEZA.filtroAceite, accion: "nuevo", insumo_id, cantidad });
-const filtroAire = (insumo_id: number, cantidad = 1) => ({ seccion: "Motor", pieza: PIEZA.filtroAire, accion: "nuevo", insumo_id, cantidad });
+const filtroAire = (insumo_id: number, cantidad = 1) => ({ seccion: "Motor", pieza: PIEZA.filtroAireExterior, accion: "nuevo", insumo_id, cantidad });
 const aceiteMotor = (insumo_id: number, cantidad: number) => ({ seccion: "Motor", pieza: PIEZA.aceiteMotor, accion: "nuevo", insumo_id, cantidad });
 
 const costoDe = async (idService: number, rol: Rol = "mecanico") => (await api("GET", `/taller/services/${idService}`, rol)).body.data?.costo;
@@ -145,15 +145,15 @@ describe("el costo de un service", () => {
 
   it("si a un insumo le falta el precio: suma lo que tiene y dice cuál falta", async () => {
     const filtro = await insumo("aceite_motor", 20);
-    const aire = await insumo("aire_motor");
+    const aire = await insumo("aire_exterior");
     const s = await api("POST", "/taller/services", "mecanico", service([filtroAceite(filtro.id), filtroAire(aire.id)]));
-    expect(await costoDe(s.body.data.id)).toEqual({ usd: 20, faltan: [PIEZA.filtroAire], usos: 2 });
+    expect(await costoDe(s.body.data.id)).toEqual({ usd: 20, faltan: [PIEZA.filtroAireExterior], usos: 2 });
   });
 
   it("si ninguno tiene precio: sin costo (null), nunca cero", async () => {
-    const aire = await insumo("aire_motor");
+    const aire = await insumo("aire_exterior");
     const s = await api("POST", "/taller/services", "mecanico", service([filtroAire(aire.id)]));
-    expect(await costoDe(s.body.data.id)).toEqual({ usd: null, faltan: [PIEZA.filtroAire], usos: 1 });
+    expect(await costoDe(s.body.data.id)).toEqual({ usd: null, faltan: [PIEZA.filtroAireExterior], usos: 1 });
   });
 
   it("una carga inicial no descuenta stock ni tiene costo; un service sin insumos tampoco", async () => {

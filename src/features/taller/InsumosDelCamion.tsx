@@ -27,7 +27,9 @@ export function InsumosDelCamion({ vehiculo }: { vehiculo: Vehiculo }) {
 
   if (vehiculo.id == null) return null;
 
-  const cambios = TIPOS_DE_INSUMO.filter((t) => (elegidos[t.id] ?? "") !== (actual[t.id] != null ? String(actual[t.id]) : "")).map((t) => ({
+  // El tipo viejo (un solo filtro de aire) sólo se muestra si este camión todavía lo tiene asignado.
+  const tipos = TIPOS_DE_INSUMO.filter((t) => !t.legado || actual[t.id] != null);
+  const cambios = tipos.filter((t) => (elegidos[t.id] ?? "") !== (actual[t.id] != null ? String(actual[t.id]) : "")).map((t) => ({
     tipo: t.id,
     insumo_id: elegidos[t.id] ? Number(elegidos[t.id]) : null,
   }));
@@ -54,7 +56,7 @@ export function InsumosDelCamion({ vehiculo }: { vehiculo: Vehiculo }) {
         Qué filtro y qué aceite usa. Al cargar un service viene elegido este modelo y es el que se descuenta del stock.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {TIPOS_DE_INSUMO.map((t) => {
+        {tipos.map((t) => {
           const opciones = estado.insumos.filter((i) => i.clase === t.clase && i.tipo === t.id && (i.activo || String(i.id) === elegidos[t.id]));
           return (
             <label key={t.id} className="block">

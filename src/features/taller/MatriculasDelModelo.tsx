@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { mensajeDe } from "../../lib/api";
 import { useFlota } from "./FlotaReal";
+import { modeloQueUsaDelMismoTipo } from "./asignar-modelo";
 import { comparable } from "./patentes";
 import { asignarCamionesAlModelo, useServices } from "./services-api";
 import { nombreDeInsumo, type Insumo } from "@shared/taller/insumos";
@@ -34,10 +35,7 @@ export function MatriculasDelModelo({ insumo, onListo }: { insumo: Insumo; onLis
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
 
-  const usaOtro = (truckId: number) => {
-    const a = asignaciones.find((x) => x.truck_id === truckId && x.insumo_id !== insumo.id && insumos.find((i) => i.id === x.insumo_id)?.tipo === insumo.tipo);
-    return a ? insumos.find((i) => i.id === a.insumo_id) : undefined;
-  };
+  const usaOtro = (truckId: number) => modeloQueUsaDelMismoTipo(truckId, insumo, asignaciones, insumos);
   const pasan = vehiculos.filter((v) => elegidas.has(v.id) && usaOtro(v.id));
   const buscado = comparable(busqueda);
   const filas = buscado ? vehiculos.filter((v) => comparable(v.patente).includes(buscado)) : vehiculos;

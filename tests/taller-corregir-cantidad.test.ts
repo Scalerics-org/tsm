@@ -54,8 +54,8 @@ describe("restar con un ajuste (lo que hace el botón Restar)", () => {
 
 describe("pasar a otro modelo", () => {
   it("deja los dos movimientos (resta y suma) con su motivo, sin precio y sin service", async () => {
-    const mal = await crear({ tipo: "aire_motor", marca: "Mann", modelo: "P-MAL" });
-    const bien = await crear({ tipo: "aire_motor", marca: "Mann", modelo: "P-BIEN" });
+    const mal = await crear({ tipo: "aire_exterior", marca: "Mann", modelo: "P-MAL" });
+    const bien = await crear({ tipo: "aire_exterior", marca: "Mann", modelo: "P-BIEN" });
     await cargar(mal.id, 5);
     const r = await api("POST", `/taller/insumos/${mal.id}/pasar`, "mecanico", { hacia: bien.id, cantidad: 1, obs: "Cargué en el modelo equivocado" });
     expect(r.status).toBe(201);

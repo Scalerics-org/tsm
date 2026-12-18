@@ -76,7 +76,10 @@ export const COMPONENTES_DE_LA_PIEZA: Readonly<Record<string, readonly IdDeCompo
   [PIEZA.centrifugo]: ["motor"],
   [PIEZA.trampaGasoil]: ["motor"],
   [PIEZA.cartuchoGasoil]: ["motor"],
-  [PIEZA.filtroAire]: ["motor"],
+  [PIEZA.filtroAire]: ["motor"], // lo viejo: un solo filtro de aire
+  [PIEZA.filtroAireExterior]: ["motor"],
+  [PIEZA.filtroAireInterior]: ["motor"],
+  [PIEZA.filtroAgua]: ["motor"],
   [PIEZA.aceiteMotor]: ["motor"],
   [PIEZA.aguaMotor]: ["motor"],
   [PIEZA.filtroCaja]: ["caja"],

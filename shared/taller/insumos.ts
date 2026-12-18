@@ -20,6 +20,10 @@ export interface TipoDeInsumo {
   /** La pieza del service que lo gasta (ver `PIEZA`). */
   pieza: string;
   unidad: UnidadDeInsumo;
+  /** Un tipo viejo: sus modelos se siguen viendo y editando, pero ya no se elige para un modelo nuevo (ver `tiposParaElegir`). */
+  legado?: boolean;
+  /** Cómo se titula el grupo en Stock si no es el nombre (el tipo viejo avisa que falta clasificar). */
+  tituloEnStock?: string;
 }
 
 const filtro = (id: string, pieza: string): TipoDeInsumo => ({ id, clase: "filtro", nombre: pieza, pieza, unidad: "u" });
@@ -29,12 +33,16 @@ export const TIPOS_DE_INSUMO: TipoDeInsumo[] = [
   filtro("centrifugo", PIEZA.centrifugo),
   filtro("trampa_gasoil", PIEZA.trampaGasoil),
   filtro("cartucho_gasoil", PIEZA.cartuchoGasoil),
-  filtro("aire_motor", PIEZA.filtroAire),
+  filtro("aire_exterior", PIEZA.filtroAireExterior),
+  filtro("aire_interior", PIEZA.filtroAireInterior),
+  filtro("filtro_agua", PIEZA.filtroAgua),
   filtro("cabina", PIEZA.filtroCabina),
   filtro("caja", PIEZA.filtroCaja),
   filtro("diferencial", PIEZA.filtroDiferencial),
   filtro("aps", PIEZA.filtroAps),
   filtro("hidraulico", PIEZA.filtroHidraulico),
+  // LEGADO: antes había un solo filtro de aire. Los modelos que quedaron acá se ven en Stock (para clasificarlos como exterior o interior).
+  { ...filtro("aire_motor", PIEZA.filtroAire), legado: true, tituloEnStock: "Filtro de aire (falta decir si es exterior o interior)" },
   { id: "motor", clase: "aceite", nombre: "Aceite de motor", pieza: PIEZA.aceiteMotor, unidad: "L" },
   // Cada uno con su tipo, y con un id que no choca con el del filtro de caja / diferencial (`camion_insumos` es único por camión y tipo).
   { id: "aceite_caja", clase: "aceite", nombre: "Aceite de caja", pieza: PIEZA.liquidoCaja, unidad: "L" },
@@ -44,6 +52,8 @@ export const TIPOS_DE_INSUMO: TipoDeInsumo[] = [
 
 export const tipoDeInsumo = (id: string): TipoDeInsumo | undefined => TIPOS_DE_INSUMO.find((t) => t.id === id);
 export const tiposDeLaClase = (clase: ClaseDeInsumo): TipoDeInsumo[] => TIPOS_DE_INSUMO.filter((t) => t.clase === clase);
+/** Los tipos que se pueden elegir para un modelo nuevo: sin los legados. */
+export const tiposParaElegir = (clase: ClaseDeInsumo): TipoDeInsumo[] => tiposDeLaClase(clase).filter((t) => !t.legado);
 
 /** El tipo de insumo que gasta una pieza de un service; `undefined` si esa pieza no gasta insumo (una cubierta, una zapata). */
 export const tipoDeLaPieza = (pieza: string): TipoDeInsumo | undefined => TIPOS_DE_INSUMO.find((t) => t.pieza === pieza);

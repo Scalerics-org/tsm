@@ -74,13 +74,13 @@ describe("las matrículas que usan un modelo", () => {
   });
 
   it("destildar una matrícula la deja sin asignar para ese tipo, y no toca las de otro modelo", async () => {
-    const a = await nuevoModelo("aire_motor", "A-1");
-    const b = await nuevoModelo("aire_motor", "A-2");
+    const a = await nuevoModelo("aire_exterior", "A-1");
+    const b = await nuevoModelo("aire_exterior", "A-2");
     await api("PUT", `/taller/insumos/${a}/camiones`, "mecanico", { truck_ids: [ids.t1] });
     await api("PUT", `/taller/insumos/${b}/camiones`, "mecanico", { truck_ids: [ids.t2] });
     const r = await api("PUT", `/taller/insumos/${a}/camiones`, "mecanico", { truck_ids: [] });
     expect(r.status).toBe(200);
-    expect(await de("aire_motor")).toEqual([[ids.t2, b]]);
+    expect(await de("aire_exterior")).toEqual([[ids.t2, b]]);
   });
 
   it("la misma asignación se ve igual desde el camión", async () => {

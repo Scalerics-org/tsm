@@ -52,7 +52,7 @@ describe("PATCH /taller/insumos/:id con el nombre", () => {
   });
 
   it("cambiar el nombre no toca el stock, el precio ni el estado", async () => {
-    const f = (await api("POST", "/taller/insumos", "admin", { tipo: "aire_motor", marca: "", modelo: "N-1", precio_usd: 12.5 })).body.data;
+    const f = (await api("POST", "/taller/insumos", "admin", { tipo: "aire_exterior", marca: "", modelo: "N-1", precio_usd: 12.5 })).body.data;
     await api("PATCH", `/taller/insumos/${f.id}`, "mecanico", { modelo: "N-1 / N-2" });
     const despues = (await lista()).find((i) => i.id === f.id);
     expect(despues).toMatchObject({ modelo: "N-1 / N-2", activo: true, precio_usd: 12.5 });

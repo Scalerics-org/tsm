@@ -12,7 +12,7 @@ import { fmtDate } from "../../lib/format";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { MatriculasDelModelo, resumenDeMatriculas, usePatentesDelModelo } from "./MatriculasDelModelo";
 import { crearInsumo, editarInsumo, moverStockDeInsumo, movimientosDelInsumo, useServices } from "./services-api";
-import { fmtCantidad, nombreDeInsumo, tiposDeLaClase, type ClaseDeInsumo, type Insumo } from "@shared/taller/insumos";
+import { fmtCantidad, nombreDeInsumo, tiposDeLaClase, tiposParaElegir, type ClaseDeInsumo, type Insumo } from "@shared/taller/insumos";
 
 const MENSAJE_PRECIO = "El precio tiene que ser un número de dólares (por ejemplo 18,40).";
 
@@ -94,9 +94,11 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
           camion != null,
         );
         if (buscando && camion == null && lista.length === 0) return null;
+        // El tipo viejo (un solo filtro de aire) sólo aparece mientras queden modelos sin clasificar.
+        if (t.legado && insumos.every((i) => !(i.clase === clase && i.tipo === t.id))) return null;
         return (
           <section key={t.id} className="panel">
-            <h3 className="border-b border-ink/10 px-4 py-2.5 font-cond text-lg">{t.nombre}</h3>
+            <h3 className="border-b border-ink/10 px-4 py-2.5 font-cond text-lg">{t.tituloEnStock ?? t.nombre}</h3>
             {lista.length === 0 ? (
               <p className="px-4 py-3 text-sm text-ink/50">Todavía no hay modelos cargados.</p>
             ) : (
@@ -149,7 +151,7 @@ function LoQueLleva({ camion, clase, insumos, asignaciones }: { camion: { id?: n
 }
 
 function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo: (nuevo?: Insumo) => void }) {
-  const tipos = tiposDeLaClase(clase);
+  const tipos = tiposParaElegir(clase);
   const [tipo, setTipo] = useState(tipos[0]?.id ?? "");
   const [marca, setMarca] = useState("");
   const [modelo, setModelo] = useState("");

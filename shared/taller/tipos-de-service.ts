@@ -37,7 +37,11 @@ export const PIEZA = {
   centrifugo: "Centrífugo de aceite",
   trampaGasoil: "Trampa de gasoil",
   cartuchoGasoil: "Cartucho de gasoil",
+  /** SÓLO LO VIEJO: antes había un solo filtro de aire. Los services ya guardados la siguen teniendo; ya no se ofrece en ninguno nuevo (ahora son dos: exterior e interior). */
   filtroAire: "Filtro de aire del motor",
+  filtroAireExterior: "Filtro de aire exterior",
+  filtroAireInterior: "Filtro de aire interior",
+  filtroAgua: "Filtro de agua",
   filtroCabina: "Filtro de cabina",
   filtroCaja: "Filtro de caja",
   filtroDiferencial: "Filtro de diferencial",
@@ -61,7 +65,8 @@ export const FILTRO_DEL_STOCK: Record<string, string> = {
   [PIEZA.filtroAceite]: "LF3000", // aceite de motor
   [PIEZA.trampaGasoil]: "FF5052", // combustible
   [PIEZA.cartuchoGasoil]: "FF5052", // combustible
-  [PIEZA.filtroAire]: "AF25550", // aire
+  [PIEZA.filtroAire]: "AF25550", // aire (lo viejo)
+  [PIEZA.filtroAireExterior]: "AF25550", // aire
   [PIEZA.filtroHidraulico]: "HF607", // hidráulico
 };
 
@@ -73,7 +78,7 @@ export const TIPOS_DE_SERVICE: TipoDeService[] = [
     codigo: "A",
     nombre: "Service A",
     grupo: "motor",
-    items: [filtro(PIEZA.filtroAceite), filtro(PIEZA.trampaGasoil), filtro(PIEZA.cartuchoGasoil), filtro(PIEZA.filtroAire), liquido(PIEZA.aceiteMotor)],
+    items: [filtro(PIEZA.filtroAceite), filtro(PIEZA.trampaGasoil), filtro(PIEZA.cartuchoGasoil), filtro(PIEZA.filtroAireExterior), filtro(PIEZA.filtroAireInterior), liquido(PIEZA.aceiteMotor)],
   },
   {
     codigo: "B",
@@ -90,7 +95,8 @@ export const TIPOS_DE_SERVICE: TipoDeService[] = [
       filtro(PIEZA.centrifugo),
       filtro(PIEZA.trampaGasoil),
       filtro(PIEZA.cartuchoGasoil),
-      filtro(PIEZA.filtroAire),
+      filtro(PIEZA.filtroAireExterior),
+      filtro(PIEZA.filtroAireInterior),
       filtro(PIEZA.filtroCabina),
       filtro(PIEZA.filtroCaja),
       filtro(PIEZA.filtroDiferencial),
