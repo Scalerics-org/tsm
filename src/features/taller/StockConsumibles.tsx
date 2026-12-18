@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { mensajeDe } from "../../lib/api";
+import { useFlota } from "./FlotaReal";
+import { comparable } from "./patentes";
+import { camionBuscado, loQueLleva, modeloCoincide, modelosVisibles, type AsignacionBuscable } from "./buscar-insumos";
 import { usePuedeCargarTaller, usePuedeEditarPrecios, usePuedeVerPrecios } from "../../lib/auth";
 import { fmtPrecioUsd, precioEscrito } from "@shared/taller/costo-por-km";
 import { fmtDate } from "../../lib/format";
@@ -20,7 +24,24 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
   const puede = usePuedeCargarTaller();
   const [agregando, setAgregando] = useState(false);
   const [recienCreado, setRecienCreado] = useState<Insumo | null>(null);
+  const [params, setParams] = useSearchParams();
+  const { flota } = useFlota();
+  const { asignaciones } = useServices();
+  const busqueda = params.get("q") ?? "";
+  const camion = camionBuscado(busqueda, flota);
+  const buscando = comparable(busqueda) !== "";
+  const buscar = (texto: string) =>
+    setParams(
+      (antes) => {
+        const sig = new URLSearchParams(antes);
+        if (texto) sig.set("q", texto);
+        else sig.delete("q");
+        return sig;
+      },
+      { replace: true },
+    );
   if (!listo) return <p className="text-sm text-ink/60">Cargando el stock…</p>;
+  const sinCoincidencias = buscando && camion == null && !insumos.some((i) => i.clase === clase && modeloCoincide(i, busqueda));
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -50,8 +71,27 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
           <MatriculasDelModelo insumo={recienCreado} onListo={() => setRecienCreado(null)} />
         </div>
       )}
+      <label className="block max-w-sm">
+        <span className="label">Buscar por código o por matrícula</span>
+        <input
+          type="search"
+          data-buscador-de-insumos
+          value={busqueda}
+          onChange={(e) => buscar(e.target.value)}
+          placeholder={clase === "filtro" ? "B9532, w 962, 4413, GTP 4413…" : "15W40, 4413, GTP 4413…"}
+          className="input min-h-[44px] text-base"
+          autoComplete="off"
+        />
+      </label>
+      {camion && <LoQueLleva camion={camion} clase={clase} insumos={insumos} asignaciones={asignaciones} />}
+      {sinCoincidencias && <p data-sin-coincidencias className="text-sm text-ink/60">No hay ningún {clase === "filtro" ? "filtro" : "aceite"} que coincida con «{busqueda.trim()}», ni una matrícula de la flota.</p>}
       {tipos.map((t) => {
-        const lista = insumos.filter((i) => i.clase === clase && i.tipo === t.id);
+        const lista = modelosVisibles(
+          insumos.filter((i) => i.clase === clase && i.tipo === t.id),
+          busqueda,
+          camion != null,
+        );
+        if (buscando && camion == null && lista.length === 0) return null;
         return (
           <section key={t.id} className="panel">
             <h3 className="border-b border-ink/10 px-4 py-2.5 font-cond text-lg">{t.nombre}</h3>
@@ -68,6 +108,41 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
         );
       })}
     </div>
+  );
+}
+
+/** «Lo que lleva el GTP 4413»: los filtros o aceites asignados a ese camión, por tipo, con su existencia (sin precios). */
+function LoQueLleva({ camion, clase, insumos, asignaciones }: { camion: { id?: number; patente: string }; clase: ClaseDeInsumo; insumos: Insumo[]; asignaciones: AsignacionBuscable[] }) {
+  const lineas = camion.id == null ? [] : loQueLleva(camion.id, clase, insumos, asignaciones);
+  const plural = clase === "filtro" ? "filtros" : "aceites";
+  return (
+    <section data-lo-que-lleva={camion.patente} className="panel border-2 border-navy/30">
+      <h3 className="border-b border-ink/10 px-4 py-2.5 font-cond text-lg">Lo que lleva el {camion.patente}</h3>
+      {lineas.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-ink/70">
+          Este camión todavía no tiene {plural} asignados. Se asignan desde su ficha en Flota, o con el botón «Matrículas» de cada modelo de abajo.
+        </p>
+      ) : (
+        <ul className="divide-y divide-ink/10">
+          {lineas.map((l) => (
+            <li key={l.tipo} data-linea-de-tipo={l.tipo} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2.5">
+              <div className="min-w-0">
+                <div className="text-xs text-ink/60">{l.nombreDelTipo}</div>
+                <div className="text-[15px] font-semibold text-ink">
+                  {nombreDeInsumo(l.insumo)}
+                  {!l.insumo.activo && <span className="ml-2 text-xs font-normal text-ink/50">(de baja)</span>}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className={`font-cond text-xl font-semibold tabular-nums ${l.aviso === "negativo" ? "text-st-redTx" : ""}`}>{fmtCantidad(l.insumo.existencia, l.insumo.unidad)}</div>
+                {l.aviso === "sin_stock" && <div data-aviso="sin_stock" className="text-xs font-semibold text-st-redTx">No hay en stock</div>}
+                {l.aviso === "negativo" && <div data-aviso="negativo" className="text-xs font-semibold text-st-redTx">En negativo: se usó más de lo cargado</div>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
