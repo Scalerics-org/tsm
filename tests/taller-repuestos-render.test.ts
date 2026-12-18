@@ -8,6 +8,9 @@ import { StockPage } from "../src/features/taller/StockPage";
 const rol = vi.hoisted(() => ({ soloMirar: false }));
 vi.mock("../src/lib/auth", () => ({ usePuedeCargarTaller: () => !rol.soloMirar, usePuedeVerPrecios: () => true, usePuedeEditarPrecios: () => true }));
 
+// Aceites y Filtros leen la flota (el buscador por matrícula): acá no hace falta el proveedor.
+vi.mock("../src/features/taller/FlotaReal", () => ({ useFlota: () => ({ choferes: [], choferesConId: [], flota: [] }) }));
+
 // Los repuestos de ejemplo: uno con stock, uno agotado y uno de otra condición.
 vi.mock("../src/features/taller/repuestos-api", async (importarOriginal) => {
   const original = await importarOriginal<typeof import("../src/features/taller/repuestos-api")>();
