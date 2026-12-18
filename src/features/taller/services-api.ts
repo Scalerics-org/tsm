@@ -184,8 +184,8 @@ export const movimientosDelInsumo = (id: number) =>
   api.get<{ id: number; fecha: string; cantidad: number; obs: string; service_id: number | null; truck_id: number | null; precio_usd?: number | null }[]>(`/taller/insumos/${id}/movimientos`);
 
 /** Deja las matrículas que usan este modelo igual a la lista (las que ya tenían otro modelo de ese tipo pasan a este). */
-export const asignarCamionesAlModelo = (insumoId: number, truckIds: number[]) =>
-  escribir(() => api.put<{ cambiaron: { truck_id: number; antes: number }[] }>(`/taller/insumos/${insumoId}/camiones`, { truck_ids: truckIds }));
+export const asignarCamionesAlModelo = (insumoId: number, truckIds: number[], tipo?: string) =>
+  escribir(() => api.put<{ cambiaron: { truck_id: number; antes: number }[] }>(`/taller/insumos/${insumoId}/camiones`, { truck_ids: truckIds, ...(tipo ? { tipo } : {}) }));
 
 export const guardarInsumosDelCamion = (truckId: number, asignaciones: { tipo: string; insumo_id: number | null }[]) =>
   escribir(() => api.put<unknown>(`/taller/camiones/${truckId}/insumos`, { asignaciones }));

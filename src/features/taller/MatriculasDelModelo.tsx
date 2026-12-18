@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { mensajeDe } from "../../lib/api";
 import { useFlota } from "./FlotaReal";
-import { modeloQueUsaDelMismoTipo } from "./asignar-modelo";
+import { camionesDelModelo, modeloQueUsaDelMismoTipo, nombreCortoDelTipo, patenteConUso } from "./asignar-modelo";
 import { comparable } from "./patentes";
 import { asignarCamionesAlModelo, useServices } from "./services-api";
-import { nombreDeInsumo, type Insumo } from "@shared/taller/insumos";
+import { nombreDeInsumo, tipoDeInsumo, type Insumo } from "@shared/taller/insumos";
 
 /** Las matrículas que usan un modelo, en una línea: «GTP 4325, GTP 4326 y 3 más». */
 export function resumenDeMatriculas(patentes: readonly string[], tope = 6): string {
@@ -14,10 +14,11 @@ export function resumenDeMatriculas(patentes: readonly string[], tope = 6): stri
 
 /** Las patentes de los camiones que usan este modelo, según lo que dice la base (la misma tabla que la ficha de cada camión). */
 export function usePatentesDelModelo(insumoId: number): string[] {
-  const { asignaciones } = useServices();
+  const { asignaciones, insumos } = useServices();
   const { flota } = useFlota();
-  const ids = new Set(asignaciones.filter((a) => a.insumo_id === insumoId).map((a) => a.truck_id));
-  return flota.filter((v) => v.id != null && ids.has(v.id)).map((v) => v.patente);
+  const insumo = insumos.find((i) => i.id === insumoId);
+  const usos = new Map(camionesDelModelo(insumoId, asignaciones).map((c) => [c.truck_id, c.tipos]));
+  return flota.filter((v) => v.id != null && usos.has(v.id)).map((v) => (insumo ? patenteConUso(v.patente, usos.get(v.id as number) ?? [], insumo) : v.patente));
 }
 
 /**
@@ -26,16 +27,38 @@ export function usePatentesDelModelo(insumoId: number): string[] {
  * Destildar deja la matrícula sin asignar para ese tipo.
  */
 export function MatriculasDelModelo({ insumo, onListo }: { insumo: Insumo; onListo: () => void }) {
+  const tipos = [insumo.tipo, ...(insumo.tipos_extra ?? [])];
+  const [tipo, setTipo] = useState(insumo.tipo);
+  return (
+    <>
+      {tipos.length > 1 && (
+        <div data-tipos-de-las-matriculas className="space-y-2 border-t border-ink/10 bg-surface/40 px-4 pt-3">
+          <div className="text-sm text-ink/70">Este modelo sirve para más de un tipo. ¿Para cuál asignás matrículas?</div>
+          <div className="flex flex-wrap gap-2">
+            {tipos.map((t) => (
+              <button key={t} type="button" data-tipo-de-matriculas={t} aria-pressed={t === tipo} onClick={() => setTipo(t)} className={`btn min-h-[44px] ${t === tipo ? "btn-primary" : "btn-secondary"}`}>
+                Como {tipoDeInsumo(t)?.nombre ?? t}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <MatriculasPorTipo key={tipo} insumo={insumo} tipo={tipo} onListo={onListo} />
+    </>
+  );
+}
+
+function MatriculasPorTipo({ insumo, tipo, onListo }: { insumo: Insumo; tipo: string; onListo: () => void }) {
   const { flota } = useFlota();
   const { asignaciones, insumos } = useServices();
   const vehiculos = useMemo(() => flota.filter((v) => v.id != null) as (typeof flota[number] & { id: number })[], [flota]);
-  const inicial = useMemo(() => new Set(asignaciones.filter((a) => a.insumo_id === insumo.id).map((a) => a.truck_id)), [asignaciones, insumo.id]);
+  const inicial = useMemo(() => new Set(asignaciones.filter((a) => a.insumo_id === insumo.id && a.tipo === tipo).map((a) => a.truck_id)), [asignaciones, insumo.id, tipo]);
   const [elegidas, setElegidas] = useState<Set<number>>(() => new Set(inicial));
   const [busqueda, setBusqueda] = useState("");
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
 
-  const usaOtro = (truckId: number) => modeloQueUsaDelMismoTipo(truckId, insumo, asignaciones, insumos);
+  const usaOtro = (truckId: number) => modeloQueUsaDelMismoTipo(truckId, { id: insumo.id, tipo }, asignaciones, insumos);
   const pasan = vehiculos.filter((v) => elegidas.has(v.id) && usaOtro(v.id));
   const buscado = comparable(busqueda);
   const filas = buscado ? vehiculos.filter((v) => comparable(v.patente).includes(buscado)) : vehiculos;
@@ -52,7 +75,7 @@ export function MatriculasDelModelo({ insumo, onListo }: { insumo: Insumo; onLis
     setGuardando(true);
     setError("");
     try {
-      await asignarCamionesAlModelo(insumo.id, [...elegidas]);
+      await asignarCamionesAlModelo(insumo.id, [...elegidas], tipo);
       onListo();
     } catch (e) {
       setError(mensajeDe(e, "No se pudo guardar."));
@@ -62,7 +85,10 @@ export function MatriculasDelModelo({ insumo, onListo }: { insumo: Insumo; onLis
 
   return (
     <div data-matriculas-del-modelo={insumo.id} className="space-y-3 border-t border-ink/10 bg-surface/40 px-4 py-3">
-      <div className="font-cond text-lg font-semibold">Matrículas que usan {nombreDeInsumo(insumo)}</div>
+      <div className="font-cond text-lg font-semibold">
+        Matrículas que usan {nombreDeInsumo(insumo)}
+        {insumo.tipo !== tipo && <span className="block text-sm font-normal text-ink/60">como {nombreCortoDelTipo(tipo)}</span>}
+      </div>
       <label className="block">
         <span className="label">Buscar matrícula</span>
         <input type="search" data-buscar-matricula className="input min-h-[48px]" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="4325, GTP 4325, gtp-4325…" />

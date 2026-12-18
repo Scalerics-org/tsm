@@ -145,4 +145,28 @@ describe("API: un modelo para caja y diferencial", () => {
     );
     expect(e.usd).toBe(60);
   });
+
+  it("«Matrículas» por tipo: guardar las de caja no borra las de diferencial, y al revés", async () => {
+    const w = await crear("caja", "W-MATR");
+    await api("PATCH", `/taller/insumos/${w.id}`, { tipos_extra: ["diferencial"] });
+    const asign = async () => ((await api("GET", "/taller/asignaciones")).body.data as any[]).filter((a) => a.insumo_id === w.id).map((a) => `${a.truck_id}:${a.tipo}`).sort();
+    // t1 y t2 lo usan como diferencial; t3 como caja.
+    expect((await api("PUT", `/taller/insumos/${w.id}/camiones`, { truck_ids: [ids.t1, ids.t2], tipo: "diferencial" })).status).toBe(200);
+    expect((await api("PUT", `/taller/insumos/${w.id}/camiones`, { truck_ids: [ids.t3] })).status).toBe(200);
+    expect(await asign()).toEqual([`${ids.t1}:diferencial`, `${ids.t2}:diferencial`, `${ids.t3}:caja`].sort());
+    // Guardar la lista de caja vacía (sin tipo = el principal) NO toca las de diferencial.
+    await api("PUT", `/taller/insumos/${w.id}/camiones`, { truck_ids: [] });
+    expect(await asign()).toEqual([`${ids.t1}:diferencial`, `${ids.t2}:diferencial`].sort());
+    // Y guardar las de diferencial con otra lista no toca las de caja.
+    await api("PUT", `/taller/insumos/${w.id}/camiones`, { truck_ids: [ids.t3] });
+    await api("PUT", `/taller/insumos/${w.id}/camiones`, { truck_ids: [ids.t1], tipo: "diferencial" });
+    expect(await asign()).toEqual([`${ids.t1}:diferencial`, `${ids.t3}:caja`].sort());
+  });
+
+  it("«Matrículas» rechaza un tipo para el que el modelo no sirve", async () => {
+    const w = await crear("caja", "W-NOSIRVE");
+    expect((await api("PUT", `/taller/insumos/${w.id}/camiones`, { truck_ids: [ids.t1], tipo: "diferencial" })).status).toBe(400);
+    expect((await api("PUT", `/taller/insumos/${w.id}/camiones`, { truck_ids: [ids.t1], tipo: "cabina" })).status).toBe(400);
+    expect((await api("PUT", `/taller/insumos/${w.id}/camiones`, { truck_ids: [ids.t1], tipo: 7 })).status).toBe(400);
+  });
 });

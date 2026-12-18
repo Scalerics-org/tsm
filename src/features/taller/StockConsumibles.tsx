@@ -13,7 +13,7 @@ import { fmtDate } from "../../lib/format";
 import { hoyEnUruguay } from "@shared/vencimientos";
 import { MatriculasDelModelo, resumenDeMatriculas, usePatentesDelModelo } from "./MatriculasDelModelo";
 import { crearInsumo, editarInsumo, moverStockDeInsumo, movimientosDelInsumo, useServices } from "./services-api";
-import { fmtCantidad, nombreDeInsumo, tiposDeLaClase, tiposParaElegir, type ClaseDeInsumo, type Insumo } from "@shared/taller/insumos";
+import { fmtCantidad, nombreDeInsumo, tipoDeInsumo, tiposDeLaClase, tiposParaElegir, type ClaseDeInsumo, type Insumo } from "@shared/taller/insumos";
 
 const MENSAJE_PRECIO = "El precio tiene que ser un número de dólares (por ejemplo 18,40).";
 
@@ -94,18 +94,27 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
           busqueda,
           camion != null,
         );
-        if (buscando && camion == null && lista.length === 0) return null;
+        // Los modelos de OTRO tipo que también sirven para éste (el W9023/1 de caja, en Diferencial): se ven acá con un enlace al original.
+        const compartidos = modelosVisibles(
+          insumos.filter((i) => i.clase === clase && i.tipo !== t.id && (i.tipos_extra ?? []).includes(t.id)),
+          busqueda,
+          camion != null,
+        );
+        if (buscando && camion == null && lista.length === 0 && compartidos.length === 0) return null;
         // El tipo viejo (un solo filtro de aire) sólo aparece mientras queden modelos sin clasificar.
         if (t.legado && insumos.every((i) => !(i.clase === clase && i.tipo === t.id))) return null;
         return (
           <section key={t.id} className="panel">
             <h3 className="border-b border-ink/10 px-4 py-2.5 font-cond text-lg">{t.tituloEnStock ?? t.nombre}</h3>
-            {lista.length === 0 ? (
+            {lista.length === 0 && compartidos.length === 0 ? (
               <p className="px-4 py-3 text-sm text-ink/50">Todavía no hay modelos cargados.</p>
             ) : (
               <ul className="divide-y divide-ink/10">
                 {lista.map((i) => (
                   <FilaDeInsumo key={i.id} insumo={i} puede={puede} />
+                ))}
+                {compartidos.map((i) => (
+                  <FilaCompartida key={`c${i.id}`} insumo={i} />
                 ))}
               </ul>
             )}
@@ -294,6 +303,36 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
       {accion === "precio" && <FormularioDePrecio insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "historial" && <Historial insumo={insumo} />}
       {accion === "matriculas" && <MatriculasDelModelo insumo={insumo} onListo={() => setAccion(null)} />}
+    </li>
+  );
+}
+
+/**
+ * Un modelo que es de OTRO tipo y también sirve para éste (el W9023/1 de caja, visto en Diferencial). Es el MISMO insumo, con un solo
+ * stock: acá se ve lo que hay y quién lo usa, y un botón lleva a la tarjeta original, donde están las acciones (así no hay dos
+ * lugares para corregir la misma cantidad).
+ */
+function FilaCompartida({ insumo }: { insumo: Insumo }) {
+  const patentes = usePatentesDelModelo(insumo.id);
+  const principal = tipoDeInsumo(insumo.tipo)?.nombre ?? insumo.tipo;
+  const irAlOriginal = () => {
+    const el = document.querySelector(`[data-insumo="${insumo.id}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  return (
+    <li data-insumo-compartido={insumo.id} className={`px-4 py-2.5 ${insumo.activo ? "" : "opacity-60"}`}>
+      <div className="text-[15px] font-semibold text-ink">
+        {nombreDeInsumo(insumo)}
+        {!insumo.activo && <span className="ml-2 text-xs font-normal text-ink/50">(de baja)</span>}
+      </div>
+      <div className={`font-cond text-xl font-semibold tabular-nums ${insumo.existencia < 0 ? "text-st-redTx" : ""}`}>{fmtCantidad(insumo.existencia, insumo.unidad)}</div>
+      <div data-es-el-mismo className="text-xs font-semibold text-navy">
+        Es el mismo de {principal}: mismo stock
+      </div>
+      <div className="text-xs text-ink/60">{patentes.length === 0 ? "Ninguna matrícula lo usa todavía." : `Lo ${patentes.length === 1 ? "usa" : "usan"} ${patentes.length}: ${resumenDeMatriculas(patentes)}`}</div>
+      <button type="button" data-ir-al-original onClick={irAlOriginal} className="btn btn-secondary mt-2 min-h-[44px]">
+        Ver en {principal}
+      </button>
     </li>
   );
 }

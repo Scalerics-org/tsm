@@ -325,7 +325,11 @@ taller.put("/insumos/:id/camiones", requireRole(...PUEDEN), async (c) => {
   }
   if ((await cuantosCamionesExisten(c.env.DB, ids)) !== ids.length) return fail(c, "Hay una matrícula que no existe.", 400);
   if (!insumo.activo && ids.length > 0) return fail(c, "El modelo está de baja: no se le pueden asignar matrículas.", 400);
-  const cambiaron = await repo.asignarCamionesAlInsumo(c.env.DB, id, insumo.tipo, ids);
+  // `tipo` (opcional): para qué tipo se asignan. Por defecto el principal del modelo; un modelo compartido (caja y diferencial) también se
+  // puede asignar por su tipo extra. Sólo se tocan las asignaciones de ESE tipo: guardar las de caja no borra las de diferencial.
+  const tipoDeLaAsignacion = b.tipo == null ? insumo.tipo : b.tipo;
+  if (typeof tipoDeLaAsignacion !== "string" || !sirvePara(insumo, tipoDeLaAsignacion)) return fail(c, "Ese modelo no sirve para ese tipo.", 400);
+  const cambiaron = await repo.asignarCamionesAlInsumo(c.env.DB, id, tipoDeLaAsignacion, ids);
   return ok(c, { asignaciones: await repo.listAsignaciones(c.env.DB), cambiaron });
 });
 
