@@ -17,7 +17,7 @@ import { precioEscrito } from "../../shared/taller/costo-por-km";
 import { SECCION_CUBIERTAS, etiquetaDeService, planearCubiertasDelService, posicionesDelanteras, type AccionDePosicion, type CubiertasDelServicePlaneadas } from "../../shared/taller/service-cubiertas";
 import { esFechaDeDia } from "../../shared/taller/cubiertas-db";
 import { kmDeCargaEnRemolque } from "../../shared/taller/equipos";
-import { cantidadEscrita, tipoDeInsumo } from "../../shared/taller/insumos";
+import { cantidadEscrita, nombreDeInsumo, tipoDeInsumo } from "../../shared/taller/insumos";
 import { planearService, tiposValidos } from "../../shared/taller/services-plan";
 
 /**
@@ -201,6 +201,41 @@ taller.post("/insumos/:id/movimientos", requireRole(...PUEDEN), async (c) => {
   } catch (e) {
     return respuestaDeError(c, e);
   }
+});
+
+// «Pasar a otro modelo» (SCAL-313): una carga que quedó en el modelo equivocado. Resta en este y suma en el de destino (activo, de la
+// misma clase y tipo), los dos como ajuste y en un solo batch.
+taller.post("/insumos/:id/pasar", requireRole(...PUEDEN), async (c) => {
+  const id = idDeLaRuta(c);
+  const desde = id != null ? await repo.getInsumo(c.env.DB, id) : null;
+  if (!desde || id == null) return fail(c, "El insumo no existe.", 404);
+  const b = await cuerpo(c);
+  if (!esId(b?.hacia)) return fail(c, "Elegí a qué modelo se pasa.", 400);
+  const hacia = await repo.getInsumo(c.env.DB, b.hacia);
+  if (!hacia) return fail(c, "El modelo de destino no existe.", 404);
+  if (hacia.id === desde.id) return fail(c, "El modelo de destino tiene que ser otro.", 400);
+  if (!hacia.activo) return fail(c, "El modelo de destino está dado de baja.", 400);
+  if (hacia.clase !== desde.clase || hacia.tipo !== desde.tipo) return fail(c, "Sólo se puede pasar a otro modelo del mismo tipo.", 400);
+  const cantidad = cantidadEscrita(b?.cantidad);
+  if (cantidad === undefined) return fail(c, "La cantidad tiene que ser un número mayor que cero.", 400);
+  const fecha = b?.fecha == null || b.fecha === "" ? hoyEnUruguay() : b.fecha;
+  if (!esFechaDeDia(fecha)) return fail(c, "La fecha tiene que ser un día (AAAA-MM-DD).", 400);
+  const obs = texto(b?.obs).slice(0, 400);
+  if (!obs) return fail(c, "Contá por qué se pasa (por ejemplo «Cargué en el modelo equivocado»).", 400);
+  const redondeada = Math.round(cantidad * 100) / 100;
+  await repo.pasarStock(
+    c.env.DB,
+    {
+      desde: desde.id,
+      hacia: hacia.id,
+      fecha,
+      cantidad: redondeada,
+      obsSale: `Pasó a ${nombreDeInsumo(hacia)}: ${obs}`.slice(0, 500),
+      obsEntra: `Vino de ${nombreDeInsumo(desde)}: ${obs}`.slice(0, 500),
+    },
+    c.get("user").id,
+  );
+  return ok(c, { desde: insumoParaMirar(c, await repo.getInsumo(c.env.DB, desde.id)), hacia: insumoParaMirar(c, await repo.getInsumo(c.env.DB, hacia.id)) }, 201);
 });
 
 // ── Qué insumo usa cada camión ──

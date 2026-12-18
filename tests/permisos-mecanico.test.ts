@@ -290,6 +290,7 @@ describe("la lista blanca del mecánico", () => {
       "POST ^\\/api\\/taller\\/insumos$",
       "PATCH ^\\/api\\/taller\\/insumos\\/\\d+$",
       "POST ^\\/api\\/taller\\/insumos\\/\\d+\\/movimientos$",
+      "POST ^\\/api\\/taller\\/insumos\\/\\d+\\/pasar$",
       "PUT ^\\/api\\/taller\\/camiones\\/\\d+\\/insumos$",
       "PUT ^\\/api\\/taller\\/insumos\\/\\d+\\/camiones$",
       "POST ^\\/api\\/taller\\/services$",

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { mensajeDe } from "../../lib/api";
+import { CorregirCantidad } from "./CorregirCantidad";
 import { useFlota } from "./FlotaReal";
 import { comparable } from "./patentes";
 import { camionBuscado, loQueLleva, modeloCoincide, modelosVisibles, type AsignacionBuscable } from "./buscar-insumos";
@@ -207,7 +208,9 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
   );
 }
 
-type Accion = "compra" | "ajuste" | "historial" | "matriculas" | "precio" | null;
+type Accion = "compra" | "corregir" | "historial" | "matriculas" | "precio" | null;
+
+const ROTULO_DE_ACCION: Record<"compra" | "corregir" | "historial", string> = { compra: "compra", corregir: "Corregir cantidad", historial: "historial" };
 
 function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
   const [accion, setAccion] = useState<Accion>(null);
@@ -240,12 +243,12 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
               )}
             </div>
           )}
-          {negativo && <div className="text-xs text-st-redTx">En negativo: se usó más de lo cargado. Se corrige con una compra o un ajuste.</div>}
+          {negativo && <div className="text-xs text-st-redTx">En negativo: se usó más de lo cargado.{puede ? " Se corrige con una compra o con «Corregir cantidad»." : ""}</div>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {(puede ? (["compra", "ajuste", "historial"] as const) : (["historial"] as const)).map((a) => (
+          {(puede ? (["compra", "corregir", "historial"] as const) : (["historial"] as const)).map((a) => (
             <button key={a} type="button" data-accion={a} onClick={() => setAccion(accion === a ? null : a)} className="btn btn-secondary min-h-[44px] capitalize">
-              {a}
+              {ROTULO_DE_ACCION[a]}
             </button>
           ))}
           {editaPrecios && (
@@ -265,7 +268,8 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
           )}
         </div>
       </div>
-      {(accion === "compra" || accion === "ajuste") && <FormularioDeMovimiento insumo={insumo} tipo={accion} onListo={() => setAccion(null)} />}
+      {accion === "compra" && <FormularioDeCompra insumo={insumo} onListo={() => setAccion(null)} />}
+      {accion === "corregir" && <CorregirCantidad insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "precio" && <FormularioDePrecio insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "historial" && <Historial insumo={insumo} />}
       {accion === "matriculas" && <MatriculasDelModelo insumo={insumo} onListo={() => setAccion(null)} />}
@@ -273,7 +277,7 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
   );
 }
 
-function FormularioDeMovimiento({ insumo, tipo, onListo }: { insumo: Insumo; tipo: "compra" | "ajuste"; onListo: () => void }) {
+function FormularioDeCompra({ insumo, onListo }: { insumo: Insumo; onListo: () => void }) {
   const [cantidad, setCantidad] = useState("");
   const [fecha, setFecha] = useState(hoyEnUruguay());
   const [obs, setObs] = useState("");
@@ -282,12 +286,12 @@ function FormularioDeMovimiento({ insumo, tipo, onListo }: { insumo: Insumo; tip
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   async function guardar() {
-    const p = editaPrecios && tipo === "compra" ? precioEscrito(precio) : null;
+    const p = editaPrecios ? precioEscrito(precio) : null;
     if (p === undefined) return setError(MENSAJE_PRECIO);
     setGuardando(true);
     setError("");
     try {
-      await moverStockDeInsumo(insumo.id, { tipo, cantidad: Number(cantidad.replace(",", ".")), fecha, obs: obs.trim(), ...(p != null ? { precio_usd: p } : {}) });
+      await moverStockDeInsumo(insumo.id, { tipo: "compra", cantidad: Number(cantidad.replace(",", ".")), fecha, obs: obs.trim(), ...(p != null ? { precio_usd: p } : {}) });
       onListo();
     } catch (e) {
       setError(mensajeDe(e, "No se pudo guardar."));
@@ -297,18 +301,18 @@ function FormularioDeMovimiento({ insumo, tipo, onListo }: { insumo: Insumo; tip
   return (
     <div className="grid gap-3 border-t border-ink/10 bg-surface/40 px-4 py-3 sm:grid-cols-3">
       <label className="block">
-        <span className="label">{tipo === "compra" ? `Cuántos ${insumo.unidad === "L" ? "litros" : ""} se compraron` : "Ajuste (negativo si falta)"}</span>
-        <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={cantidad} onChange={(e) => setCantidad(e.target.value.replace(/[^\d.,-]/g, ""))} />
+        <span className="label">Cuántos {insumo.unidad === "L" ? "litros" : ""} se compraron</span>
+        <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={cantidad} onChange={(e) => setCantidad(e.target.value.replace(/[^\d.,]/g, ""))} />
       </label>
       <label className="block">
         <span className="label">Fecha</span>
         <input type="date" className="input min-h-[44px]" value={fecha} onChange={(e) => setFecha(e.target.value)} />
       </label>
       <label className="block">
-        <span className="label">{tipo === "compra" ? "Proveedor o nota (opcional)" : "Por qué se ajusta"}</span>
+        <span className="label">Proveedor o nota (opcional)</span>
         <input className="input min-h-[44px]" value={obs} onChange={(e) => setObs(e.target.value)} />
       </label>
-      {editaPrecios && tipo === "compra" && (
+      {editaPrecios && (
         <label className="block">
           <span className="label">Precio US$ {insumo.unidad === "L" ? "por litro" : "por unidad"} (opcional)</span>
           <input data-precio-de-la-compra inputMode="decimal" className="input min-h-[44px] tabular-nums" value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d.,]/g, ""))} />
@@ -317,7 +321,7 @@ function FormularioDeMovimiento({ insumo, tipo, onListo }: { insumo: Insumo; tip
       )}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
         <button type="button" data-guardar-movimiento disabled={!cantidad.trim() || guardando} onClick={() => void guardar()} className="btn btn-primary min-h-[44px]">
-          Guardar {tipo}
+          Guardar compra
         </button>
         {error && <span role="alert" className="text-sm text-st-redTx">{error}</span>}
       </div>

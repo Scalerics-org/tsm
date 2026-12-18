@@ -177,6 +177,9 @@ export const crearInsumo = (d: { tipo: string; marca: string; modelo: string; pr
 export const editarInsumo = (id: number, cambios: { marca?: string; modelo?: string; activo?: boolean; precio_usd?: number | null }) => escribir(() => api.patch<Insumo>(`/taller/insumos/${id}`, cambios));
 export const moverStockDeInsumo = (id: number, m: { tipo: "compra" | "ajuste"; cantidad: number; fecha?: string; obs?: string; precio_usd?: number | null }) =>
   escribir(() => api.post<Insumo>(`/taller/insumos/${id}/movimientos`, m));
+/** «Pasar a otro modelo»: resta en `id` y suma en `hacia` (dos ajustes en un solo paso, en el servidor). */
+export const pasarStockDeInsumo = (id: number, p: { hacia: number; cantidad: number; obs: string }) =>
+  escribir(() => api.post<{ desde: Insumo; hacia: Insumo }>(`/taller/insumos/${id}/pasar`, p));
 export const movimientosDelInsumo = (id: number) =>
   api.get<{ id: number; fecha: string; cantidad: number; obs: string; service_id: number | null; truck_id: number | null; precio_usd?: number | null }[]>(`/taller/insumos/${id}/movimientos`);
 

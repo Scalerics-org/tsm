@@ -72,6 +72,7 @@ const ESCRITURAS: [string, string][] = [
   ["POST", "/taller/insumos"],
   ["PATCH", "/taller/insumos/:id"],
   ["POST", "/taller/insumos/:id/movimientos"],
+  ["POST", "/taller/insumos/:id/pasar"],
   ["PUT", "/taller/camiones/:id/insumos"],
   ["PUT", "/taller/insumos/:id/camiones"],
   ["POST", "/taller/services"],

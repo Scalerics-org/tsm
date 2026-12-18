@@ -86,7 +86,7 @@ describe("Stock: el lector sólo mira", () => {
       const html = renderizar(query);
       expect(html).not.toContain("+ Agregar");
       expect(html).not.toContain(">compra<");
-      expect(html).not.toContain(">ajuste<");
+      expect(html).not.toContain("Corregir cantidad");
       expect(html).not.toContain("Dar de baja");
     }
   });
@@ -95,6 +95,7 @@ describe("Stock: el lector sólo mira", () => {
     const html = renderizar("?tab=filtros");
     expect(html).toContain("+ Agregar");
     expect(html).toContain(">compra<");
+    expect(html).toContain("Corregir cantidad");
     expect(html).toContain("Dar de baja");
   });
 });

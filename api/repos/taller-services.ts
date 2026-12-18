@@ -151,6 +151,22 @@ export async function moverStock(
   await db.batch(sentencias);
 }
 
+/**
+ * «Pasar a otro modelo»: resta en el modelo equivocado y suma en el correcto, en UN solo batch (o pasan los dos movimientos o
+ * ninguno). Son dos ajustes, sin precio: el costo del stock no se toca (el costo de un service sale sólo de sus salidas).
+ */
+export async function pasarStock(
+  db: D1Database,
+  p: { desde: number; hacia: number; fecha: string; cantidad: number; obsSale: string; obsEntra: string },
+  usuarioId: number | null,
+): Promise<void> {
+  const sql = "INSERT INTO insumo_movimientos (insumo_id, fecha, cantidad, obs, precio_usd, created_by) VALUES (?, ?, ?, ?, NULL, ?)";
+  await db.batch([
+    db.prepare(sql).bind(p.desde, p.fecha, -p.cantidad, p.obsSale, usuarioId),
+    db.prepare(sql).bind(p.hacia, p.fecha, p.cantidad, p.obsEntra, usuarioId),
+  ]);
+}
+
 // ── Qué insumo usa cada camión ──
 
 export interface AsignacionDeCamion {

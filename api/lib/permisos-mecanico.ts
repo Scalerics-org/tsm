@@ -75,6 +75,7 @@ export const LO_PROPIO_DEL_MECANICO: PedidoPermitido[] = [
   { metodo: "POST", ruta: /^\/api\/taller\/insumos$/, porque: "agregar un modelo de filtro o un aceite" },
   { metodo: "PATCH", ruta: /^\/api\/taller\/insumos\/\d+$/, porque: "editar o dar de baja un modelo de filtro o un aceite" },
   { metodo: "POST", ruta: /^\/api\/taller\/insumos\/\d+\/movimientos$/, porque: "cargar una compra o un ajuste de stock" },
+  { metodo: "POST", ruta: /^\/api\/taller\/insumos\/\d+\/pasar$/, porque: "pasar una carga al modelo correcto (dos ajustes en un paso)" },
   { metodo: "PUT", ruta: /^\/api\/taller\/camiones\/\d+\/insumos$/, porque: "cambiar qué insumo usa un camión" },
   { metodo: "PUT", ruta: /^\/api\/taller\/insumos\/\d+\/camiones$/, porque: "elegir qué matrículas usan un modelo de filtro o aceite" },
   { metodo: "POST", ruta: /^\/api\/taller\/services$/, porque: "cargar un service (descuenta los insumos del stock)" },
