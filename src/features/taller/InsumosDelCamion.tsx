@@ -3,7 +3,7 @@ import { Corners } from "../../components/ui";
 import { mensajeDe } from "../../lib/api";
 import { usePuedeCargarTaller } from "../../lib/auth";
 import { asignacionDe, guardarInsumosDelCamion, useServices } from "./services-api";
-import { TIPOS_DE_INSUMO, fmtCantidad, nombreDeInsumo } from "@shared/taller/insumos";
+import { TIPOS_DE_INSUMO, fmtCantidad, nombreDeInsumo, sirvePara } from "@shared/taller/insumos";
 import type { Vehiculo } from "@shared/taller/tipos";
 
 /**
@@ -57,7 +57,7 @@ export function InsumosDelCamion({ vehiculo }: { vehiculo: Vehiculo }) {
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         {tipos.map((t) => {
-          const opciones = estado.insumos.filter((i) => i.clase === t.clase && i.tipo === t.id && (i.activo || String(i.id) === elegidos[t.id]));
+          const opciones = estado.insumos.filter((i) => i.clase === t.clase && sirvePara(i, t.id) && (i.activo || String(i.id) === elegidos[t.id]));
           return (
             <label key={t.id} className="block">
               <span className="label">{t.nombre}</span>

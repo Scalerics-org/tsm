@@ -4,6 +4,7 @@ import { mensajeDe } from "../../lib/api";
 import { CorregirCantidad } from "./CorregirCantidad";
 import { EditarNombreDeInsumo } from "./EditarNombreDeInsumo";
 import { useFlota } from "./FlotaReal";
+import { TambienSirvePara, otrosTiposPosibles, textoDeTiposExtra } from "./TambienSirvePara";
 import { comparable } from "./patentes";
 import { camionBuscado, loQueLleva, modeloCoincide, modelosVisibles, type AsignacionBuscable } from "./buscar-insumos";
 import { usePuedeCargarTaller, usePuedeEditarPrecios, usePuedeVerPrecios } from "../../lib/auth";
@@ -211,7 +212,7 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
   );
 }
 
-type Accion = "compra" | "corregir" | "historial" | "matriculas" | "precio" | "nombre" | null;
+type Accion = "compra" | "corregir" | "historial" | "matriculas" | "precio" | "nombre" | "tipos" | null;
 
 const ROTULO_DE_ACCION: Record<"compra" | "corregir" | "historial", string> = { compra: "compra", corregir: "Corregir cantidad", historial: "historial" };
 
@@ -232,6 +233,11 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
           <div data-existencia className={`font-cond text-xl font-semibold tabular-nums ${negativo ? "text-st-redTx" : ""}`}>
             {fmtCantidad(insumo.existencia, insumo.unidad)}
           </div>
+          {textoDeTiposExtra(insumo) && (
+            <div data-tipos-extra className="text-xs font-semibold text-navy">
+              {textoDeTiposExtra(insumo)}
+            </div>
+          )}
           <div data-matriculas-que-lo-usan className="text-xs text-ink/60">
             {patentes.length === 0 ? "Ninguna matrícula lo usa todavía." : `Lo ${patentes.length === 1 ? "usa" : "usan"} ${patentes.length}: ${resumenDeMatriculas(patentes)}`}
           </div>
@@ -264,6 +270,11 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
               Matrículas
             </button>
           )}
+          {puede && otrosTiposPosibles(insumo).length > 0 && (
+            <button type="button" data-accion="tipos" onClick={() => setAccion(accion === "tipos" ? null : "tipos")} className="btn btn-secondary min-h-[44px]">
+              También sirve para…
+            </button>
+          )}
           {puede && (
             <button type="button" data-accion="nombre" onClick={() => setAccion(accion === "nombre" ? null : "nombre")} className="btn btn-secondary min-h-[44px]">
               Editar nombre
@@ -279,6 +290,7 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
       {accion === "compra" && <FormularioDeCompra insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "corregir" && <CorregirCantidad insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "nombre" && <EditarNombreDeInsumo insumo={insumo} onListo={() => setAccion(null)} />}
+      {accion === "tipos" && <TambienSirvePara insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "precio" && <FormularioDePrecio insumo={insumo} onListo={() => setAccion(null)} />}
       {accion === "historial" && <Historial insumo={insumo} />}
       {accion === "matriculas" && <MatriculasDelModelo insumo={insumo} onListo={() => setAccion(null)} />}

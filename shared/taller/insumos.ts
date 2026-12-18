@@ -69,9 +69,17 @@ export interface Insumo {
   activo: boolean;
   /** Lo que hay: la suma de sus movimientos. Puede ser negativa. */
   existencia: number;
+  /** Los OTROS tipos para los que también sirve este modelo (migración 0074): el W9023/1 es de caja y sirve también para diferencial. */
+  tipos_extra?: string[];
   /** El último precio en US$ por unidad (filtros) o por litro (aceites); `null` = sin precio. No lo ve el encargado (`precios.ts`). */
   precio_usd?: number | null;
 }
+
+/** Qué otros tipos puede servir un modelo de cada tipo. Raúl: sólo la caja y el diferencial se mezclan. */
+export const TIPOS_QUE_SE_COMPARTEN: Readonly<Record<string, readonly string[]>> = { caja: ["diferencial"], diferencial: ["caja"] };
+
+/** ¿Este modelo se puede elegir para ese tipo? Sí si es su tipo principal o uno de los que también sirve. */
+export const sirvePara = (i: Pick<Insumo, "tipo" | "tipos_extra">, tipoId: string): boolean => i.tipo === tipoId || (i.tipos_extra ?? []).includes(tipoId);
 
 /** "Mann W 962" / "LF3000": la marca (si hay) y el modelo. */
 export const nombreDeInsumo = (i: Pick<Insumo, "marca" | "modelo">) => [i.marca.trim(), i.modelo.trim()].filter(Boolean).join(" ");
@@ -101,7 +109,7 @@ export type AsignacionDelCamion = Readonly<Record<string, number>>;
 export function insumoQueCorresponde(pieza: string, asignacion: AsignacionDelCamion, insumos: readonly Insumo[]): Insumo | undefined {
   const tipo = tipoDeLaPieza(pieza);
   if (!tipo) return undefined;
-  const activos = insumos.filter((i) => i.clase === tipo.clase && i.tipo === tipo.id && i.activo);
+  const activos = insumos.filter((i) => i.clase === tipo.clase && sirvePara(i, tipo.id) && i.activo);
   const asignado = activos.find((i) => i.id === asignacion[tipo.id]);
   if (asignado) return asignado;
   return activos.length === 1 ? activos[0] : undefined;

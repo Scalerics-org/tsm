@@ -17,7 +17,7 @@ import { precioEscrito } from "../../shared/taller/costo-por-km";
 import { SECCION_CUBIERTAS, etiquetaDeService, planearCubiertasDelService, posicionesDelanteras, type AccionDePosicion, type CubiertasDelServicePlaneadas } from "../../shared/taller/service-cubiertas";
 import { esFechaDeDia } from "../../shared/taller/cubiertas-db";
 import { kmDeCargaEnRemolque } from "../../shared/taller/equipos";
-import { cantidadEscrita, nombreDeInsumo, tipoDeInsumo } from "../../shared/taller/insumos";
+import { TIPOS_QUE_SE_COMPARTEN, cantidadEscrita, nombreDeInsumo, sirvePara, tipoDeInsumo, type Insumo } from "../../shared/taller/insumos";
 import { planearService, tiposValidos } from "../../shared/taller/services-plan";
 
 /**
@@ -151,6 +151,21 @@ taller.post("/insumos", requireRole(...PUEDEN), async (c) => {
   }
 });
 
+/**
+ * Los otros tipos para los que sirve un modelo: sólo los que su tipo puede compartir (caja <-> diferencial), sin repetir, y no se
+ * puede sacar uno que algún camión todavía usa con este modelo. Devuelve la lista limpia o el mensaje de error.
+ */
+async function validarTiposExtra(db: D1Database, actual: Insumo, x: unknown): Promise<string[] | string> {
+  if (!Array.isArray(x) || x.some((t) => typeof t !== "string")) return "Los otros tipos tienen que ser una lista.";
+  const posibles = TIPOS_QUE_SE_COMPARTEN[actual.tipo] ?? [];
+  const lista = [...new Set(x as string[])];
+  if (lista.some((t) => !posibles.includes(t))) return "Ese modelo no puede servir para ese otro tipo.";
+  const asignados = (await repo.listAsignaciones(db)).filter((a) => a.insumo_id === actual.id && a.tipo !== actual.tipo).map((a) => a.tipo);
+  const enUso = asignados.find((t) => !lista.includes(t));
+  if (enUso) return `Hay camiones que lo usan como «${tipoDeInsumo(enUso)?.nombre ?? enUso}»: sacalos de ahí antes de quitar ese tipo.`;
+  return lista;
+}
+
 taller.patch("/insumos/:id", requireRole(...PUEDEN), async (c) => {
   const id = idDeLaRuta(c);
   const actual = id != null ? await repo.getInsumo(c.env.DB, id) : null;
@@ -159,7 +174,14 @@ taller.patch("/insumos/:id", requireRole(...PUEDEN), async (c) => {
   const modelo = b && "modelo" in b ? texto(b.modelo) : actual.modelo;
   const marca = b && "marca" in b ? texto(b.marca) : actual.marca;
   if (!modelo || modelo.length > 80 || marca.length > 80) return fail(c, "La marca o el modelo no son válidos.", 400);
+  let extras: string[] | undefined;
+  if (b && "tipos_extra" in b) {
+    const error = await validarTiposExtra(c.env.DB, actual, b.tipos_extra);
+    if (typeof error === "string") return fail(c, error, 400);
+    extras = error;
+  }
   try {
+    if (extras) await repo.guardarTiposExtra(c.env.DB, id, extras);
     await repo.editarInsumo(c.env.DB, id, { marca, modelo, activo: b?.activo == null ? actual.activo : !!b.activo, precio_usd: precioDelCuerpo(c, b) });
     return ok(c, insumoParaMirar(c, await repo.getInsumo(c.env.DB, id)));
   } catch (e) {
@@ -266,7 +288,7 @@ taller.put("/camiones/:id/insumos", requireRole(...PUEDEN), async (c) => {
     }
     const insumo = typeof a.insumo_id === "number" ? insumos.get(a.insumo_id) : undefined;
     if (!insumo) return fail(c, "Hay una asignación con un insumo que no existe.", 400);
-    if (insumo.tipo !== a.tipo) return fail(c, `«${insumo.modelo}» no es de ese tipo.`, 400);
+    if (!sirvePara(insumo, a.tipo)) return fail(c, `«${insumo.modelo}» no es de ese tipo.`, 400);
     cambios.push({ tipo: a.tipo, insumo_id: insumo.id });
   }
   await repo.guardarAsignaciones(c.env.DB, id, cambios);

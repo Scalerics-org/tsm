@@ -174,7 +174,7 @@ export const editarMecanico = (id: number, cambios: { nombre?: string; activo?: 
 
 /** `precio_usd`: sólo lo manda quien edita precios; `null` borra el precio, sin la clave no se toca. */
 export const crearInsumo = (d: { tipo: string; marca: string; modelo: string; precio_usd?: number | null }) => escribir(() => api.post<Insumo>("/taller/insumos", d));
-export const editarInsumo = (id: number, cambios: { marca?: string; modelo?: string; activo?: boolean; precio_usd?: number | null }) => escribir(() => api.patch<Insumo>(`/taller/insumos/${id}`, cambios));
+export const editarInsumo = (id: number, cambios: { marca?: string; modelo?: string; activo?: boolean; precio_usd?: number | null; tipos_extra?: string[] }) => escribir(() => api.patch<Insumo>(`/taller/insumos/${id}`, cambios));
 export const moverStockDeInsumo = (id: number, m: { tipo: "compra" | "ajuste"; cantidad: number; fecha?: string; obs?: string; precio_usd?: number | null }) =>
   escribir(() => api.post<Insumo>(`/taller/insumos/${id}/movimientos`, m));
 /** «Pasar a otro modelo»: resta en `id` y suma en `hacia` (dos ajustes en un solo paso, en el servidor). */

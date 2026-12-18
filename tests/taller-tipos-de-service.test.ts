@@ -12,11 +12,11 @@ describe("los tipos de service reales", () => {
     expect(TIPOS_DE_SERVICE.map((t) => t.codigo)).toEqual(["A", "B", "C", "D", "V", "BC", "R", "N", "RB", "NB", "CT"]);
   });
 
-  it("A: filtro de aceite, trampa, cartucho y filtro de aire, más el aceite de motor", () => {
+  it("A: filtro de aceite, trampa, cartucho y filtros de aire exterior e interior, más el aceite de motor", () => {
     expect(piezas(["A"])).toEqual(
-      expect.arrayContaining(["Filtro de aceite de motor", "Trampa de gasoil", "Cartucho de gasoil", "Filtro de aire del motor", "Aceite de motor"]),
+      expect.arrayContaining(["Filtro de aceite de motor", "Trampa de gasoil", "Cartucho de gasoil", "Filtro de aire exterior", "Filtro de aire interior", "Aceite de motor"]),
     );
-    expect(piezas(["A"])).toHaveLength(5);
+    expect(piezas(["A"])).toHaveLength(6);
   });
 
   it("C trae el centrífugo, los filtros de cabina, caja, diferencial y APS, y el líquido de caja y el de diferencial, cada uno aparte", () => {

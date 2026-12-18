@@ -1,5 +1,5 @@
 import { useServices } from "./services-api";
-import { nombreDeInsumo, tipoDeLaPieza, fmtCantidad } from "@shared/taller/insumos";
+import { nombreDeInsumo, sirvePara, tipoDeLaPieza, fmtCantidad } from "@shared/taller/insumos";
 import type { Marcas } from "@shared/taller/servicio";
 import { numeroDeCantidad } from "@shared/taller/stock-consumibles";
 
@@ -12,7 +12,7 @@ export function DescuentoDeInsumo({ pieza, marca, onCambio }: { pieza: string; m
   const { insumos } = useServices();
   const tipo = tipoDeLaPieza(pieza);
   if (!tipo) return null;
-  const opciones = insumos.filter((i) => i.clase === tipo.clase && i.tipo === tipo.id && (i.activo || String(i.id) === marca.desdeStock));
+  const opciones = insumos.filter((i) => i.clase === tipo.clase && sirvePara(i, tipo.id) && (i.activo || String(i.id) === marca.desdeStock));
   const elegido = opciones.find((i) => String(i.id) === marca.desdeStock);
   const porDefecto = tipo.unidad === "u" ? 1 : 0;
   const cantidad = numeroDeCantidad(marca.cantidadStock) || porDefecto;

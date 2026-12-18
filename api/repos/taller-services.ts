@@ -64,16 +64,26 @@ export async function editarMecanico(db: D1Database, id: number, nombre: string,
 
 // ── Insumos ──
 
-interface FilaDeInsumo extends Omit<Insumo, "activo"> {
+interface FilaDeInsumo extends Omit<Insumo, "activo" | "tipos_extra"> {
   activo: number;
+  extras: string | null;
 }
 
 const SELECT_INSUMOS = `SELECT i.id, i.clase, i.tipo, i.marca, i.modelo, i.unidad, i.activo,
                                ROUND(COALESCE((SELECT SUM(m.cantidad) FROM insumo_movimientos m WHERE m.insumo_id = i.id), 0), 2) AS existencia,
-                               i.precio_usd
+                               i.precio_usd,
+                               (SELECT GROUP_CONCAT(e.tipo) FROM insumo_tipos_extra e WHERE e.insumo_id = i.id) AS extras
                           FROM insumos i`;
 
-const comoInsumo = (f: FilaDeInsumo): Insumo => ({ ...f, activo: f.activo === 1 });
+const comoInsumo = ({ extras, ...f }: FilaDeInsumo): Insumo => ({ ...f, activo: f.activo === 1, tipos_extra: extras ? extras.split(",").sort() : [] });
+
+/** Deja EXACTAMENTE esos otros tipos para el modelo (los que no estén se sacan). */
+export async function guardarTiposExtra(db: D1Database, insumoId: number, tipos: string[]): Promise<void> {
+  await db.batch([
+    db.prepare("DELETE FROM insumo_tipos_extra WHERE insumo_id = ?").bind(insumoId),
+    ...tipos.map((t) => db.prepare("INSERT INTO insumo_tipos_extra (insumo_id, tipo) VALUES (?, ?)").bind(insumoId, t)),
+  ]);
+}
 
 /** Los insumos con lo que hay de cada uno (la suma de sus movimientos; puede ser negativa). */
 export async function listInsumos(db: D1Database): Promise<Insumo[]> {
