@@ -100,7 +100,8 @@ export function StockConsumibles({ clase }: { clase: ClaseDeInsumo }) {
           busqueda,
           camion != null,
         );
-        if (buscando && camion == null && lista.length === 0 && compartidos.length === 0) return null;
+        // Buscando (un código o una matrícula) los grupos sin modelos no se ven: sólo estiran la pantalla.
+        if (buscando && lista.length === 0 && compartidos.length === 0) return null;
         // El tipo viejo (un solo filtro de aire) sólo aparece mientras queden modelos sin clasificar.
         if (t.legado && insumos.every((i) => !(i.clase === clase && i.tipo === t.id))) return null;
         return (
@@ -223,7 +224,7 @@ function FormularioDeInsumo({ clase, onListo }: { clase: ClaseDeInsumo; onListo:
 
 type Accion = "compra" | "corregir" | "historial" | "matriculas" | "precio" | "nombre" | "tipos" | null;
 
-const ROTULO_DE_ACCION: Record<"compra" | "corregir" | "historial", string> = { compra: "compra", corregir: "Corregir cantidad", historial: "historial" };
+const ROTULO_DE_ACCION: Record<"compra" | "corregir" | "historial", string> = { compra: "Compra", corregir: "Corregir cantidad", historial: "Historial" };
 
 function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
   const [accion, setAccion] = useState<Accion>(null);
@@ -265,7 +266,7 @@ function FilaDeInsumo({ insumo, puede }: { insumo: Insumo; puede: boolean }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {(puede ? (["compra", "corregir", "historial"] as const) : (["historial"] as const)).map((a) => (
-            <button key={a} type="button" data-accion={a} onClick={() => setAccion(accion === a ? null : a)} className="btn btn-secondary min-h-[44px] capitalize">
+            <button key={a} type="button" data-accion={a} onClick={() => setAccion(accion === a ? null : a)} className="btn btn-secondary min-h-[44px]">
               {ROTULO_DE_ACCION[a]}
             </button>
           ))}

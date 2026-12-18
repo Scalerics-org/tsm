@@ -62,7 +62,7 @@ describe("Stock: una pestaña por vez", () => {
     expect(html).toContain("80W90");
     expect(html).toContain("85W140");
     expect(html).toContain("15W40");
-    expect(html).toContain(">historial<");
+    expect(html).toContain(">Historial<");
     expect(html).not.toContain("LF3000");
   });
 
@@ -85,7 +85,7 @@ describe("Stock: el lector sólo mira", () => {
     for (const query of ["", "?tab=aceites", "?tab=filtros"]) {
       const html = renderizar(query);
       expect(html).not.toContain("+ Agregar");
-      expect(html).not.toContain(">compra<");
+      expect(html).not.toContain('data-accion="compra"');
       expect(html).not.toContain("Corregir cantidad");
       expect(html).not.toContain("Editar nombre");
       expect(html).not.toContain("Dar de baja");
@@ -95,7 +95,7 @@ describe("Stock: el lector sólo mira", () => {
   it("el que escribe sí los ve", () => {
     const html = renderizar("?tab=filtros");
     expect(html).toContain("+ Agregar");
-    expect(html).toContain(">compra<");
+    expect(html).toContain(">Compra<");
     expect(html).toContain("Corregir cantidad");
     expect(html).toContain("Editar nombre");
     expect(html).toContain("Dar de baja");

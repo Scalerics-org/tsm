@@ -90,6 +90,22 @@ describe("buscador de insumos", () => {
     expect(html).toContain("Matrículas");
   });
 
+  it("con una matrícula no se ven los grupos que no tienen ningún modelo", () => {
+    const html = pantalla("filtro", "4413");
+    expect(html).toContain('data-insumo="2"');
+    expect(html).not.toContain("Todavía no hay modelos cargados");
+  });
+
+  it("sin buscar, los grupos vacíos sí se ven", () => {
+    expect(pantalla("filtro")).toContain("Todavía no hay modelos cargados");
+  });
+
+  it("los botones de cada modelo se escriben igual: mayúscula sólo al empezar", () => {
+    const html = pantalla("filtro");
+    for (const rotulo of ["Compra", "Corregir cantidad", "Historial", "Matrículas", "Editar nombre", "Dar de baja"]) expect(html).toContain(`>${rotulo}</button>`);
+    expect(html).not.toMatch(/<button[^>]*capitalize/);
+  });
+
   it("el encargado (sin precios) no ve ninguno, ni en el bloque del camión", () => {
     rol.ve = false;
     for (const q of ["", "4413", "b9532"]) {
