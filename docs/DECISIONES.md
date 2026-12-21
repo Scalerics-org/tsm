@@ -777,3 +777,26 @@ tractor que los lleva. Un remolque cambia de tractor, y sus cubiertas tienen que
   el tramo) y salen en una lista para pasarle a Raúl.
 - *Queda afuera:* corregir enganches viejos (tarea aparte). El GBA 8469 figuraba dos veces en la lista del 5/12; el 9/12 se aclaró que el GTP 4267
   va con el GBA 6865 y el GTP 4413 con el GBA 8469, y los dos equipos se cargaron ese día con el mismo script.
+
+## Insumos con stock negativo: se permite a propósito (21/12/2026, decidido por Gonzalo)
+
+- Un service que usa un filtro o un aceite que no está cargado como compra **se guarda igual**: no se frena a Raúl en el taller por
+  una compra que no se anotó. El stock de ese insumo queda en negativo (`existencia` es la suma de sus movimientos y puede ser
+  negativa: `api/repos/taller-services.ts`, `listInsumos`; `shared/taller/insumos.ts`).
+- Queda en negativo hasta que se carga la compra o se corrige la cantidad con un ajuste. En Stock se ve en rojo
+  (`shared/taller/stock-consumibles.ts`) y el alta del service avisa «Va a quedar en negativo» antes de guardar
+  (`src/features/taller/NuevoService.tsx`), pero no lo impide.
+- Los **repuestos** no siguen esta regla: su candado exige que la existencia no baje de cero (`repos/taller-repuestos.ts`).
+- Sale de la auditoría del 16/12 (hallazgo 15), donde figuraba como «decisión tomada, a revisar» porque no estaba escrita acá.
+
+## react-router se queda en la 6.30.x por ahora (21/12/2026; se revisa en febrero de 2027, después de la zafra)
+
+- **Gravedad al 21/12/2026: ALTA.** `npm audit --omit=dev` marca react-router 6.0.0–7.18.2 con 4 advisories: open redirect por
+  backslash en `<Link>`/`useNavigate` (GHSA-wrjc-x8rr-h8h6), constructor injection en la hidratación SSR (GHSA-337j-9hxr-rhxg),
+  open redirect por tab en `redirect()` (GHSA-7m2v-44vx-v55w) y ReDoS en `matchPath`/`matchRoutes` (GHSA-x8j4-g9rr-8j87).
+  Instalada: react-router y react-router-dom 6.30.6. El arreglo solo existe en la 7, que es un cambio que rompe.
+- **Exposición baja:** es una SPA sin SSR (no hay hidratación ni `redirect()` de loaders), y ningún `navigate(` usa datos de la URL
+  ni del `state`. Antes la decisión se había tomado con 2 advisories moderados; la auditoría del 16/12 (hallazgo 2) avisó que subió a alta.
+- **Se revisa en febrero de 2027**, cuando termine la zafra: pasar a la 7 toca todas las pantallas y no conviene en plena temporada.
+- Si la gravedad anotada acá cambia (aparece una crítica, o un advisory que nos toque sin SSR), se revisa antes. El CI corre
+  `npm audit --omit=dev --audit-level=critical` para avisar si aparece algo peor que esto.
