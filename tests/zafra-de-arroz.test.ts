@@ -61,6 +61,14 @@ beforeAll(async () => {
       .prepare("INSERT INTO users (email, password_hash, name, role) VALUES ('zafra@prueba.test', 'x', 'Oficina', 'admin')")
       .run()
   ).meta.last_row_id as number;
+  // La plantilla «Carga Casarone» ya no la trae la cadena de migraciones (su seed se mudó a scripts/seed-local.sql): el test que
+  // la usa la crea acá, igual que estaba, para no depender de datos de ejemplo.
+  await base.db.prepare("INSERT INTO providers (name) VALUES ('Casarone')").run();
+  await base.db
+    .prepare(
+      "INSERT INTO trip_templates (provider_id,name,origin,remite,cargo_type,dest_options,fields,arrival_photo_label,active) VALUES ((SELECT id FROM providers WHERE name='Casarone' LIMIT 1),'Carga Casarone','Artigas','Casarone','Carga','[{\"destino\":\"Montevideo\",\"destinatario\":\"Tifecom\"}]','[{\"key\":\"remito_carga\",\"label\":\"Remito de carga\",\"type\":\"numero\",\"required\":true,\"stage\":\"carga\"},{\"key\":\"toneladas\",\"label\":\"Toneladas\",\"type\":\"numero\",\"required\":true,\"stage\":\"carga\",\"is_weight\":true}]','Remito de descarga',1)"
+    )
+    .run();
   // El script no es una migración: en la base de prueba se corre a mano. Acá lo corremos como se corre allá.
   await correrMigracion();
 }, 180_000);
