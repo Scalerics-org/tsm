@@ -16,7 +16,8 @@
 -- La oficina las ve siempre en Plantillas (con la marca "Choferes: desde 15/01/2027") y las puede revisar o editar.
 --
 -- Quedan asignadas al camión GTP 4371 (el de prueba de Rodrigo): el 15/1 las ve sólo ese camión y no toda la flota. Si el
--- camión no existe en la base, no se asigna nada (y entonces las vería toda la flota ese día: confirmar la patente).
+-- camión no existe en la base, la segunda sentencia corta antes de insertar nada: sin camión asignado, el 15/1 las vería toda
+-- la flota. Si la patente cambia, hay que cambiarla en esa sentencia y en el último INSERT.
 --
 -- PARA LA PRUEBA, que Rodrigo las vea YA: correr esto después del script (sacarle la fecha a las 7):
 --
@@ -30,6 +31,11 @@
 
 -- Primera sentencia: falla si la base no tiene la 0059 y la 0060. Así no queda el proveedor cargado sin sus plantillas.
 SELECT km_fijos, orden, visible_desde FROM trip_templates LIMIT 0;
+
+-- Segunda sentencia: falla si no está el camión GTP 4371, también antes de insertar nada. SQLite no tiene un "error si…"
+-- fuera de un trigger: `json()` de un texto que no es JSON da error («malformed JSON»), y sólo se evalúa si falta el camión.
+SELECT json('falta el camión GTP 4371: no se carga la zafra')
+ WHERE NOT EXISTS (SELECT 1 FROM trucks WHERE plate = 'GTP 4371');
 
 INSERT INTO providers (name)
 SELECT 'Zafra de arroz'

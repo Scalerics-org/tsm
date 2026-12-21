@@ -69,6 +69,8 @@ beforeAll(async () => {
       "INSERT INTO trip_templates (provider_id,name,origin,remite,cargo_type,dest_options,fields,arrival_photo_label,active) VALUES ((SELECT id FROM providers WHERE name='Casarone' LIMIT 1),'Carga Casarone','Artigas','Casarone','Carga','[{\"destino\":\"Montevideo\",\"destinatario\":\"Tifecom\"}]','[{\"key\":\"remito_carga\",\"label\":\"Remito de carga\",\"type\":\"numero\",\"required\":true,\"stage\":\"carga\"},{\"key\":\"toneladas\",\"label\":\"Toneladas\",\"type\":\"numero\",\"required\":true,\"stage\":\"carga\",\"is_weight\":true}]','Remito de descarga',1)"
     )
     .run();
+  // El camión al que se asignan: sin él, el script corta antes de insertar nada (ver «sin GTP 4371 corta…»).
+  ids.camionDeLaZafra = (await camion("GTP 4371")).meta.last_row_id as number;
   // El script no es una migración: en la base de prueba se corre a mano. Acá lo corremos como se corre allá.
   await correrMigracion();
 }, 180_000);
@@ -140,12 +142,24 @@ describe("el script de la zafra", () => {
     expect(filas.every((f) => f.active === 1 && f.visible_desde === "2027-01-15")).toBe(true);
   });
 
-  it("no asigna a ningún camión si GTP 4371 no existe en la base", async () => {
-    const n = await base.db
-      .prepare("SELECT COUNT(*) AS n FROM template_trucks WHERE template_id IN (SELECT id FROM trip_templates WHERE km_fijos IS NOT NULL)")
-      .first<{ n: number }>();
-    expect(n?.n).toBe(0);
-  });
+  it("sin GTP 4371 en la base corta antes de insertar: ni el proveedor ni ninguna plantilla", async () => {
+    const sinCamion = await baseReal();
+    try {
+      let error: unknown = null;
+      try {
+        for (const s of sentenciasDe(sqlDeLaMigracion())) await sinCamion.db.prepare(s).run();
+      } catch (e) {
+        error = e;
+      }
+      expect(error).not.toBeNull();
+      const prov = await sinCamion.db.prepare("SELECT COUNT(*) AS n FROM providers WHERE name = 'Zafra de arroz'").first<{ n: number }>();
+      expect(prov?.n).toBe(0);
+      const plantillas = await sinCamion.db.prepare("SELECT COUNT(*) AS n FROM trip_templates WHERE km_fijos IS NOT NULL").first<{ n: number }>();
+      expect(plantillas?.n).toBe(0);
+    } finally {
+      await sinCamion.cerrar();
+    }
+  }, 180_000);
 
   it("se puede correr de nuevo sin duplicar nada", async () => {
     await correrMigracion();
@@ -156,13 +170,6 @@ describe("el script de la zafra", () => {
   });
 
   it("con GTP 4371 en la base las deja asignadas sólo a ese camión, también sin duplicar", async () => {
-    ids.camionDeLaZafra = (
-      await base.db
-        .prepare(
-          "INSERT INTO trucks (plate, brand, model, year, type, capacity_kg, odometer_km, avg_km_litro, status, clase) VALUES ('GTP 4371', '', '', 0, 'Tractor', 0, 0, 0, 'disponible', 'camion')",
-        )
-        .run()
-    ).meta.last_row_id as number;
     ids.choferZafra = (
       await base.db
         .prepare(
