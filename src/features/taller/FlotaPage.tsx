@@ -138,7 +138,7 @@ export function FlotaPage() {
                   </Link>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 font-cond text-lg font-semibold tabular-nums">
-                  {v.km.toLocaleString("es-UY")} <span className="text-sm text-ink/45">{v.unidad}</span>
+                  {v.kmSinDato ? <span data-km-sin-dato className="text-ink/50">Sin dato</span> : <>{v.km.toLocaleString("es-UY")} <span className="text-sm text-ink/45">{v.unidad}</span></>}
                 </td>
                 <td className="px-4 py-3">
                   {ultimo ? (
@@ -150,7 +150,7 @@ export function FlotaPage() {
                     <span className="text-ink/40">—</span>
                   )}
                 </td>
-                <td className="px-4 py-3">{prox ? <Proximo prox={prox} unidad={v.unidad} /> : <span className="text-ink/40">—</span>}</td>
+                <td className="px-4 py-3">{prox ? <Proximo prox={prox} unidad={v.unidad} /> : v.kmSinDato && ultimo ? <span className="text-ink/50">Sin dato</span> : <span className="text-ink/40">—</span>}</td>
                 <td className="px-4 py-3">
                   {v.disposicion ? <Atencion rojas={rojas} ambar={ambar} /> : <span className="text-ink/40">—</span>}
                 </td>
@@ -176,7 +176,7 @@ export function FlotaPage() {
                   )}
                   {bateria && <MarcaDeBateria estado={bateria} />}
                 </div>
-                <div className="text-right font-cond text-xl font-semibold tabular-nums">{fmtUso(v, v.km)}</div>
+                <div className="text-right font-cond text-xl font-semibold tabular-nums">{v.kmSinDato ? <span data-km-sin-dato className="text-ink/50">Sin dato</span> : fmtUso(v, v.km)}</div>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-3 text-sm">
                 {prox && ultimo ? (
@@ -199,7 +199,7 @@ export function FlotaPage() {
       </ul>
 
       <p className="text-xs text-ink/50">
-        Los semirremolques y acoplados llevan cubiertas, frenos y componentes; el montacargas cuenta horas en vez de km. Sólo el montacargas es de ejemplo: los componentes y los frenos y rodaje de los vehículos de la base salen de sus services.
+        Los semirremolques y acoplados llevan cubiertas, frenos y componentes; el montacargas cuenta horas en vez de km. Los componentes y los frenos y rodaje de los vehículos de la base salen de sus services. «Sin dato» quiere decir que el sistema no tiene la lectura de ese vehículo: no se toma como 0 km.
       </p>
     </div>
   );

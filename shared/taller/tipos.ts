@@ -39,7 +39,8 @@ export interface PuestaAnterior {
   modeloId: string;
   desde: string;
   hasta: string;
-  kmRecorridos: number;
+  /** `null`: la base no tiene los km de ese tramo (se muestra «Sin dato», no 0). */
+  kmRecorridos: number | null;
   motivo: string;
 }
 
@@ -48,13 +49,14 @@ export interface PuestaAnterior {
  * entrar y al salir) o en el stock. El tramo de hoy no se guarda: se deduce de dónde está.
  */
 export type Tramo =
-  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; hasta: string; kmHasta: number; service?: string; colorAlSalir?: Estado }
+  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; hasta: string; kmHasta: number; service?: string; colorAlSalir?: Estado; kmSinDato?: boolean }
   | { tipo: "stock"; desde?: string; hasta: string; service?: string };
 
 /** Un balanceo de una cubierta: cuándo, y a cuántos km del vehículo. */
 export interface Balanceo {
   fecha: string;
-  km: number;
+  /** A cuántos km del vehículo; `null`: la base no lo tiene (se muestra «Sin dato», no 0). */
+  km: number | null;
   /** El service donde se hizo («A+R del 04/12»), si fue desde un service. */
   service?: string;
 }
@@ -80,6 +82,8 @@ export interface Cubierta {
   fecha: string;
   /** El odómetro del vehículo cuando se la colocó. */
   kmInicial: number;
+  /** La base no sabe a cuántos km se la colocó: los km del tramo de hoy no se pueden calcular (no se toman como 0). */
+  kmInicialSinDato?: boolean;
   /** Los km que ya traía al entrar al sistema (una usada): se suman a los del recorrido. */
   kmPrevios?: number;
   obs: string;
@@ -182,6 +186,8 @@ export interface Vehiculo {
   unidad: "km" | "h";
   /** Km del tacógrafo (o horas del horímetro): contra esto se cuentan los km de cada cubierta. */
   km: number;
+  /** El vehículo no tiene lectura (un remolque sin contador de equipo, un camión sin odómetro): `km` vale 0 pero NO es un dato. Se muestra «Sin dato» y no entra en ninguna cuenta. */
+  kmSinDato?: boolean;
   /** Cada cuánto toca un service, en esa unidad. `null`: no tiene service por km (semirremolques y acoplados). */
   cadaService: number | null;
   /** Cuánto usa por día, para estimar la fecha del próximo service. */
@@ -197,7 +203,7 @@ export type Estado = ColorDeVida;
 
 /** Los km que hizo una cubierta en los vehículos donde ya estuvo (tramos cerrados, cada uno contra su tacógrafo). */
 export const kmEnTramos = (historial?: Tramo[]) =>
-  (historial ?? []).reduce((suma, t) => (t.tipo === "vehiculo" ? suma + Math.max(0, Math.round(t.kmHasta - t.kmDesde)) : suma), 0);
+  (historial ?? []).reduce((suma, t) => (t.tipo === "vehiculo" && !t.kmSinDato ? suma + Math.max(0, Math.round(t.kmHasta - t.kmDesde)) : suma), 0);
 
 /**
  * Los km que lleva una cubierta: los de este tramo (el tacógrafo de hoy menos los km al colocarla) más los de los tramos
@@ -223,6 +229,8 @@ export interface PosicionConCubierta {
   posicion: Posicion;
   cubierta: Cubierta | undefined;
   km: number;
+  /** Los km de la cubierta de hoy no se pueden calcular (el vehículo o la colocación no tienen dato): sin color ni % inventados. */
+  kmSinDato: boolean;
   estado: Estado | null;
 }
 
@@ -231,7 +239,8 @@ export function cubiertasPorPosicion(v: Vehiculo): PosicionConCubierta[] {
   return posiciones(v.disposicion).map((posicion) => {
     const cubierta = v.cubiertas.find((c) => c.numero === posicion.numero);
     const km = cubierta ? kmRecorridos(v, cubierta) : 0;
-    return { posicion, cubierta, km, estado: cubierta ? estadoDe(km, posicion.clase) : null };
+    const kmSinDato = cubierta != null && !!(v.kmSinDato || cubierta.kmInicialSinDato);
+    return { posicion, cubierta, km, kmSinDato, estado: cubierta && !kmSinDato ? estadoDe(km, posicion.clase) : null };
   });
 }
 
@@ -296,6 +305,8 @@ export const ultimoService = (v: Vehiculo): Service | undefined => ultimoPorFech
  */
 export function proximoService(v: Vehiculo, hoy: string): ProximoService | null {
   if (v.cadaService == null) return null;
+  // Sin lectura del vehículo no se puede decir cuánto falta: no se resta contra un 0 inventado.
+  if (v.kmSinDato) return null;
   const base = ultimoService(v)?.km ?? 0;
   const km = base + v.cadaService;
   const faltan = km - v.km;
@@ -313,6 +324,8 @@ export function proximoService(v: Vehiculo, hoy: string): ProximoService | null 
   };
 }
 
+/** Lo que mide el vehículo hoy, o «Sin dato» si no hay lectura (nunca un 0 inventado). */
+export const fmtUsoDelVehiculo = (v: Pick<Vehiculo, "unidad" | "km" | "kmSinDato">) => (v.kmSinDato ? "Sin dato" : fmtUso(v, v.km));
 export const fmtKm = (km: number) => `${Math.round(km).toLocaleString("es-UY")} km`;
 /** Km u horas, según lo que mida el vehículo. */
 export const fmtUso = (v: Pick<Vehiculo, "unidad">, n: number) =>

@@ -22,14 +22,22 @@ export const esRemolque = (v: Pick<Vehiculo, "tipo">) => v.tipo === "semirremolq
  * Lo que hay que saber para cargar un km en un vehículo: en un remolque se escribe el km del tacógrafo de SU TRACTOR (la etiqueta lo
  * dice) y, sin tractor enganchado, no hay de dónde sacarlo.
  */
-export function useKmDeCarga(v: Vehiculo): { titulo: string; sugerido: number; sinTractor: boolean } {
+export function useKmDeCarga(v: Vehiculo): { titulo: string; sugerido: number; sugeridoInicial: string; sugeridoTexto: string; sinTractor: boolean } {
   const equipos = useEquipos();
   const { flota } = useFlota();
-  if (!esRemolque(v) || v.id == null) return { titulo: `Km de ${v.patente}`, sugerido: v.km, sinTractor: false };
+  // `sugeridoInicial` es lo que se pone en el campo (vacío si no hay dato) y `sugeridoTexto` lo que se lee en pantalla.
+  const de = (titulo: string, x: Vehiculo) => ({
+    titulo,
+    sugerido: x.km,
+    sugeridoInicial: x.kmSinDato ? "" : String(x.km),
+    sugeridoTexto: x.kmSinDato ? "Sin dato" : x.km.toLocaleString("es-UY"),
+    sinTractor: false,
+  });
+  if (!esRemolque(v) || v.id == null) return de(`Km de ${v.patente}`, v);
   const e = engancheDelRemolque(equipos, v.id);
   const tractor = e ? flota.find((x) => x.id === e.tractor_id) : undefined;
-  if (!e || !tractor) return { titulo: `Km del tractor de ${v.patente}`, sugerido: 0, sinTractor: true };
-  return { titulo: `Km de ${tractor.patente}`, sugerido: tractor.km, sinTractor: false };
+  if (!e || !tractor) return { titulo: `Km del tractor de ${v.patente}`, sugerido: 0, sugeridoInicial: "", sugeridoTexto: "Sin dato", sinTractor: true };
+  return de(`Km de ${tractor.patente}`, tractor);
 }
 
 /** El aviso de que el remolque no tiene tractor: sin él no se pueden cargar km. */

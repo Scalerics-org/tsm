@@ -182,8 +182,8 @@ function CubiertasDe({ vehiculo, disposicion }: { vehiculo: Vehiculo; disposicio
                       <span className="block truncate text-xs text-ink/55">{i.posicion.nombre}</span>
                     </span>
                     <span className="flex-none text-right font-cond tabular-nums">
-                      <span className="block text-base font-semibold">{i.cubierta ? fmtKm(i.km) : "—"}</span>
-                      {i.cubierta && (
+                      <span className="block text-base font-semibold">{i.cubierta ? (i.kmSinDato ? <span data-km-sin-dato>Sin dato</span> : fmtKm(i.km)) : "—"}</span>
+                      {i.cubierta && !i.kmSinDato && (
                         <span className="block text-xs text-ink/60">
                           {pctDeUso(i.km, i.posicion.clase)}% de {fmtKm(LIMITES_DE_VIDA_KM[i.posicion.clase].rojoDesde)}
                         </span>

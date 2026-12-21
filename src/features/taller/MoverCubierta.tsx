@@ -189,7 +189,7 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
 
   const [op, setOp] = useState<Op | null>(null);
   const [fecha, setFecha] = useState(hoyEnUruguay());
-  const [km, setKm] = useState(String(kmDeCarga.sugerido));
+  const [km, setKm] = useState(kmDeCarga.sugeridoInicial);
   const [obs, setObs] = useState("");
   const [busca, setBusca] = useState("");
   const [destPat, setDestPat] = useState<string | null>(null);
@@ -294,7 +294,7 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
     <Dialogo titulo={`Sacar o mover la cubierta ${numero}`} onCerrar={onCerrar}>
       <div className="space-y-5">
         <p className="text-sm text-ink/60">
-          {vehiculo.patente} · {item.posicion.nombre} · {cubierta.codigo ?? "sin código"} · {MODELOS[cubierta.modeloId]?.nombre} · {fmtKm(item.km)}
+          {vehiculo.patente} · {item.posicion.nombre} · {cubierta.codigo ?? "sin código"} · {MODELOS[cubierta.modeloId]?.nombre} · {item.kmSinDato ? "km sin dato" : fmtKm(item.km)}
         </p>
 
         <Paso n={paso++} titulo="¿Qué pasa con esta cubierta?">
@@ -317,7 +317,7 @@ export function MoverCubierta({ vehiculo, item: itemActual, onCerrar }: { vehicu
                 <span className="label">{kmDeCarga.titulo}</span>
                 <input inputMode="decimal" className="input min-h-[44px] tabular-nums" value={km} onChange={(e) => setKm(e.target.value.replace(/[^\d.,]/g, ""))} />
                 <span className="mt-1 block text-xs text-ink/55">
-                  Poné el km real del trabajo; el sugerido es el último que tiene el sistema ({kmDeCarga.sugerido.toLocaleString("es-UY")}, lectura del {fmtDate(vehiculo.lectura)}). El tacógrafo puede estar corrido hasta 1.000 km.
+                  Poné el km real del trabajo; el sugerido es el último que tiene el sistema ({kmDeCarga.sugeridoTexto}, lectura del {fmtDate(vehiculo.lectura)}). El tacógrafo puede estar corrido hasta 1.000 km.
                 </span>
               </label>
               <label className="block sm:col-span-2">
@@ -454,7 +454,7 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
   const kmDeCarga = useKmDeCarga(vehiculo);
   const stock = useStock();
   const [fecha, setFecha] = useState(hoyEnUruguay());
-  const [km, setKm] = useState(String(kmDeCarga.sugerido));
+  const [km, setKm] = useState(kmDeCarga.sugeridoInicial);
   // Con el stock vacío (la carga inicial) se arranca por la que se carga a mano.
   const [rem, setRem] = useState<"vacia" | "stock" | "manual">(stock.length > 0 ? "stock" : "manual");
   const [remUid, setRemUid] = useState<string | null>(null);
@@ -514,7 +514,7 @@ export function PonerCubierta({ vehiculo, numero, nombre, onCerrar }: { vehiculo
             {rem === "manual" && (
               <span className="mt-1 block text-xs text-ink/55">
                 Si ya estaba puesta, poné la fecha y los km aproximados de cuando se la colocó: de ahí salen los km que lleva. Tacógrafo de hoy:{" "}
-                {kmDeCarga.sugerido.toLocaleString("es-UY")}.
+                {kmDeCarga.sugeridoTexto}.
               </span>
             )}
           </label>

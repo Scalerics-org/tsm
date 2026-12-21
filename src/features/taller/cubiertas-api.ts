@@ -110,9 +110,11 @@ function tramoDePantalla(e: EstadoDeCubiertas, t: FilaDeTramo): Tramo {
     patente: patenteDe(e, t.truck_id),
     posicion: t.posicion ?? 0,
     desde: t.desde,
+    // Un km que la base no tiene NO es 0: el tramo queda marcado y no suma ni se muestra con número.
     kmDesde: t.km_desde ?? 0,
     hasta: t.hasta ?? "",
     kmHasta: t.km_hasta ?? 0,
+    ...(t.km_desde == null || t.km_hasta == null ? { kmSinDato: true } : {}),
     service,
     colorAlSalir: t.color_al_salir ?? undefined,
   };
@@ -132,7 +134,7 @@ function puestasAnteriores(e: EstadoDeCubiertas, truckId: number, posicion: numb
         modeloId: String(c.modelo_id),
         desde: t.desde,
         hasta: t.hasta as string,
-        kmRecorridos: t.km_desde != null && t.km_hasta != null ? Math.max(0, Math.round(t.km_hasta - t.km_desde)) : 0,
+        kmRecorridos: t.km_desde != null && t.km_hasta != null ? Math.max(0, Math.round(t.km_hasta - t.km_desde)) : null,
         motivo: t.motivo ?? "",
         orden: `${t.hasta}-${String(t.id).padStart(9, "0")}`,
       });
@@ -141,7 +143,7 @@ function puestasAnteriores(e: EstadoDeCubiertas, truckId: number, posicion: numb
   return lista.sort((a, b) => b.orden.localeCompare(a.orden)).map(({ orden: _o, ...resto }) => resto);
 }
 
-const balanceosDePantalla = (c: CubiertaConRecorrido) => c.balanceos.map((b) => ({ fecha: b.fecha, km: b.km ?? 0, service: nombreDelService(b.service_id, b.fecha) }));
+const balanceosDePantalla = (c: CubiertaConRecorrido) => c.balanceos.map((b) => ({ fecha: b.fecha, km: b.km ?? null, service: nombreDelService(b.service_id, b.fecha) }));
 
 /** El vehículo con las cubiertas que la base dice que tiene colocadas (y el historial de las posiciones vacías). */
 export function conLasCubiertasDeLaBase(v: Vehiculo, e: EstadoDeCubiertas = estado): Vehiculo {
@@ -160,6 +162,7 @@ export function conLasCubiertasDeLaBase(v: Vehiculo, e: EstadoDeCubiertas = esta
       modeloId: String(c.modelo_id),
       fecha: c.fecha_colocacion ?? "",
       kmInicial: c.km_inicial ?? 0,
+      ...(c.km_inicial == null ? { kmInicialSinDato: true } : {}),
       obs: c.obs,
       anteriores: puestasAnteriores(e, camionId, c.posicion as number, c.id),
       // Los tramos que ya terminaron: el de hoy se deduce de dónde está.

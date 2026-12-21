@@ -31,7 +31,7 @@ export function NuevaReparacion({ vehiculo }: { vehiculo: Vehiculo }) {
   const esHoras = vehiculo.unidad === "h";
 
   const [fecha, setFecha] = useState(hoyEnUruguay());
-  const [km, setKm] = useState(String(vehiculo.km));
+  const [km, setKm] = useState(vehiculo.kmSinDato ? "" : String(vehiculo.km));
   const [renglones, setRenglones] = useState<Renglon[]>([renglonVacio(inicial as IdDeComponente | "")]);
   const [mecanico, setMecanico] = useState("");
   const [nombres, setNombres] = useState<string[]>([]);

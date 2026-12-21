@@ -2,20 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Driver, Truck } from "@shared/domain";
 import { api, mensajeDe } from "../../lib/api";
 import { Spinner } from "../../components/ui";
-import { VEHICULOS } from "./datos";
 import { recargarCubiertas, registrarPatentes, useCubiertas } from "./cubiertas-api";
 import { recargarServices } from "./services-api";
 import { recargarEquipos, useEquipos } from "./equipos-api";
 import { recargarBaterias } from "./baterias-api";
 import { recargarRepuestos } from "./repuestos-api";
-import { vehiculoDeCamion } from "./flota-real";
+import { flotaDeLaBase } from "./flota-real";
 import type { Vehiculo } from "@shared/taller/tipos";
 
 /**
  * La flota del Taller: los camiones y acoplados que Rodrigo carga en Camiones, y los choferes de la base.
  *
  * Antes eran 13 vehículos de ejemplo escritos a mano. Lo que no está en la base (cubiertas, services) sigue
- * guardándose en este navegador, por patente. El montacargas no es un camión de la base: queda el de ejemplo.
+ * guardándose en este navegador, por patente. Sólo se muestra lo que hay en la base: el montacargas de ejemplo ya no se mezcla.
  */
 interface EstadoDeLaFlota {
   flota: Vehiculo[];
@@ -72,14 +71,9 @@ export function FlotaProvider({ children }: { children: ReactNode }) {
   const estado = useMemo<EstadoDeLaFlota | null>(() => {
     if (!camiones) return null;
     const asignado = new Map(choferes.filter((d) => d.default_truck_id != null).map((d) => [d.default_truck_id as number, d.name]));
-    // Un remolque no tiene tacógrafo: su "km" es el contador de equipo (el del tractor que lo lleva).
-    const reales = camiones.map((c) => {
-      const v = vehiculoDeCamion(c, asignado.get(c.id) ?? "");
-      return v.tipo === "semirremolque" || v.tipo === "acoplado" ? { ...v, km: equipos.km_equipo_hoy[c.id] ?? 0 } : v;
-    });
-    const montacargas = VEHICULOS.filter((v) => v.tipo === "montacargas");
+    const flota = flotaDeLaBase(camiones, asignado, equipos.km_equipo_hoy);
     return {
-      flota: [...reales, ...montacargas],
+      flota,
       choferes: choferes.filter((d) => d.status === "activo").map((d) => d.name),
       choferesConId: choferes.filter((d) => d.status === "activo").map((d) => ({ id: d.id, name: d.name })),
     };

@@ -32,7 +32,7 @@ export function PanelCubierta({
   onVista: (v: VistaDeRueda) => void;
   onCerrar: () => void;
 }) {
-  const { posicion, cubierta, km, estado } = item;
+  const { posicion, cubierta, km, estado, kmSinDato: sinDato } = item;
   const modelo = cubierta ? MODELOS[cubierta.modeloId] : undefined;
   const limites = LIMITES_DE_VIDA_KM[posicion.clase];
   const pct = km / limites.rojoDesde;
@@ -148,10 +148,10 @@ export function PanelCubierta({
                   {estado ? ESTADO_TEXTO[estado] : ""}
                 </span>
                 <span className="font-cond text-sm font-semibold tabular-nums text-ink/70">
-                  {pctDeUso(km, posicion.clase)}% de {fmtKm(limites.rojoDesde)}
+                  {sinDato ? "Sin dato" : `${pctDeUso(km, posicion.clase)}% de ${fmtKm(limites.rojoDesde)}`}
                 </span>
               </div>
-              <BarraDeVida pct={pct} color={estado ? COLOR_ESTADO[estado] : "#8d9296"} marcas={[limites.verdeHasta / limites.rojoDesde, 1]} />
+              <BarraDeVida pct={sinDato ? 0 : pct} color={estado ? COLOR_ESTADO[estado] : "#8d9296"} marcas={[limites.verdeHasta / limites.rojoDesde, 1]} />
               <p data-clase-del-eje={posicion.clase} className="mt-1 text-xs text-ink/55">
                 {NOMBRE_DE_CLASE[posicion.clase]}: verde hasta {fmtKm(limites.verdeHasta)}, rojo pasados {fmtKm(limites.rojoDesde)}.
               </p>
@@ -183,11 +183,11 @@ export function PanelCubierta({
               <Dato titulo="Código" valor={cubierta.codigo || "Sin código"} grande={!!cubierta.codigo} suave={!cubierta.codigo} sub={cubierta.codigo ? undefined : "Es opcional: se carga igual"} />
               <Dato titulo="Modelo" valor={modelo.nombre} sub={modelo.medida} />
               <Dato titulo="Colocada el" valor={fmtDate(cubierta.fecha)} />
-              <Dato titulo="Km al colocarla" valor={fmtKm(cubierta.kmInicial)} />
+              <Dato titulo="Km al colocarla" valor={cubierta.kmInicialSinDato ? "Sin dato" : fmtKm(cubierta.kmInicial)} />
               <Dato
                 titulo="Km recorridos"
-                valor={fmtKm(km)}
-                sub={`km del tacógrafo ${vehiculo.km.toLocaleString("es-UY")} − ${cubierta.kmInicial.toLocaleString("es-UY")} al colocarla${
+                valor={sinDato ? "Sin dato" : fmtKm(km)}
+                sub={sinDato ? "No se puede calcular: falta la lectura del vehículo o los km al colocarla." : `km del tacógrafo ${vehiculo.km.toLocaleString("es-UY")} − ${cubierta.kmInicial.toLocaleString("es-UY")} al colocarla${
                   kmEnTramos(cubierta.historial) > 0 ? ` + ${kmEnTramos(cubierta.historial).toLocaleString("es-UY")} km de antes, en otros lugares` : ""
                 }${(cubierta.kmPrevios ?? 0) > 0 ? ` + ${(cubierta.kmPrevios ?? 0).toLocaleString("es-UY")} km que ya traía` : ""}`}
                 grande
@@ -293,7 +293,7 @@ function Historia({
   codigo: string;
   modelo: string;
   fechas: string;
-  km: number;
+  km: number | null;
   detalle: string;
   actual?: boolean;
 }) {
@@ -305,7 +305,7 @@ function Historia({
       />
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="font-cond text-[15px] font-semibold text-ink">{codigo}</span>
-        <span className="font-cond text-sm font-semibold tabular-nums text-ink/70">{fmtKm(km)}</span>
+        <span className="font-cond text-sm font-semibold tabular-nums text-ink/70">{km == null ? "Sin dato" : fmtKm(km)}</span>
       </div>
       <div className="text-sm text-ink/70">{modelo}</div>
       <div className="text-xs text-ink/50">

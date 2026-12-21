@@ -56,7 +56,7 @@ export function VariasALaVez({ vehiculo, modo, onCerrar }: { vehiculo: Vehiculo;
   const [codigos, setCodigos] = useState<Record<number, string>>({});
   const [delStock, setDelStock] = useState<Record<number, string>>({});
   const [fecha, setFecha] = useState(hoyEnUruguay());
-  const [km, setKm] = useState(String(kmDeCarga.sugerido));
+  const [km, setKm] = useState(kmDeCarga.sugeridoInicial);
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
 

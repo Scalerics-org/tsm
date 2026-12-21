@@ -106,8 +106,8 @@ const estadoPorUso = (uso: number): Estado => (uso >= 0.9 ? "rojo" : uso >= 0.7 
  * Las piezas de una rueda. Un vehículo de la base (con `id`) las saca de sus services de verdad; sin nada cargado, una pieza queda
  * «sin registro» en vez de verde inventado. Los vehículos de ejemplo siguen con la cuenta de mentira.
  */
-export function piezasDeRueda(v: Pick<Vehiculo, "patente" | "km" | "kmPorDia"> & { id?: number; services?: readonly Service[] }, numero: number, hoy: string): PiezaDeRueda[] {
-  if (v.id != null) return piezasDeRuedaDeLaBase({ km: v.km, services: v.services ?? [] }, numero);
+export function piezasDeRueda(v: Pick<Vehiculo, "patente" | "km" | "kmSinDato" | "kmPorDia"> & { id?: number; services?: readonly Service[] }, numero: number, hoy: string): PiezaDeRueda[] {
+  if (v.id != null) return piezasDeRuedaDeLaBase({ km: v.km, kmSinDato: v.kmSinDato, services: v.services ?? [] }, numero);
   return PIEZAS_DE_RUEDA.map((p) => {
     const uso = 0.12 + 0.95 * azar(`${v.patente}-${numero}-${p.id}`);
     const kmDesde = Math.min(v.km, Math.round((p.vida * uso) / 100) * 100);

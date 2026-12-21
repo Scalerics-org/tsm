@@ -63,8 +63,9 @@ export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
   // Las reparaciones sueltas están en la solapa Mecánica: acá sólo el mantenimiento.
   const orden = serviciosDeMantenimiento(vehiculo);
   const prox = ultimo ? proximoService(vehiculo, hoyEnUruguay()) : null;
-  const desdeUltimo = ultimo ? vehiculo.km - ultimo.km : 0;
-  const avance = ultimo && vehiculo.cadaService ? Math.min(1, desdeUltimo / vehiculo.cadaService) : 0;
+  // Sin lectura del vehículo no se resta contra un 0 inventado: no se puede calcular.
+  const desdeUltimo = ultimo && !vehiculo.kmSinDato ? vehiculo.km - ultimo.km : 0;
+  const avance = ultimo && vehiculo.cadaService && !vehiculo.kmSinDato ? Math.min(1, desdeUltimo / vehiculo.cadaService) : 0;
 
   return (
     <div className="space-y-5">
@@ -80,9 +81,9 @@ export function TabServices({ vehiculo }: { vehiculo: Vehiculo }) {
           <div className="panel border-l-4 border-l-st-blueDot px-4 py-3">
             <Corners />
             <div className="kicker">{vehiculo.unidad === "h" ? "Horas actuales" : "Km del tacógrafo"}</div>
-            <div className="mt-1 font-cond text-4xl font-semibold leading-none tabular-nums">{vehiculo.km.toLocaleString("es-UY")}</div>
+            <div className="mt-1 font-cond text-4xl font-semibold leading-none tabular-nums">{vehiculo.kmSinDato ? <span data-km-sin-dato>Sin dato</span> : vehiculo.km.toLocaleString("es-UY")}</div>
             <div className="mt-1 text-xs text-ink/50">
-              {desdeUltimo.toLocaleString("es-UY")} {vehiculo.unidad} desde el último service
+              {vehiculo.kmSinDato ? "No se puede calcular lo que anduvo desde el último service" : `${desdeUltimo.toLocaleString("es-UY")} ${vehiculo.unidad} desde el último service`}
             </div>
           </div>
 

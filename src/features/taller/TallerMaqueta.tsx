@@ -23,7 +23,7 @@ import { Solapas } from "./Solapas";
 import { StockPage } from "./StockPage";
 import { GomeriaPage } from "./GomeriaPage";
 import { pestanaDeLaUrl, type Pestana } from "./ubicacion";
-import { fmtUso, type Vehiculo } from "@shared/taller/tipos";
+import { fmtUsoDelVehiculo, type Vehiculo } from "@shared/taller/tipos";
 
 /**
  * El módulo de Taller. Cubiertas, services, insumos y mecánicos son de verdad (están en la base); sólo los componentes y los frenos y rodaje
@@ -109,9 +109,9 @@ function CabeceraDelVehiculo({ vehiculo }: { vehiculo: Vehiculo }) {
       </div>
       <div className="border-l-4 border-l-st-blueDot bg-white px-4 py-2.5 sm:text-right">
         <div className="kicker">{vehiculo.unidad === "h" ? "Horas · lectura del horímetro" : "Km del tacógrafo"}</div>
-        <div className="font-cond text-4xl font-semibold leading-none tabular-nums">{fmtUso(vehiculo, vehiculo.km)}</div>
+        <div className="font-cond text-4xl font-semibold leading-none tabular-nums">{fmtUsoDelVehiculo(vehiculo)}</div>
         <div className="mt-1 text-xs text-ink/55">
-          lectura del {fmtDate(vehiculo.lectura)} · sale de las lecturas mensuales
+          {vehiculo.kmSinDato ? "sin lectura de este vehículo en el sistema" : `lectura del ${fmtDate(vehiculo.lectura)} · sale de las lecturas mensuales`}
         </div>
       </div>
     </div>

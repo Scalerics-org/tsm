@@ -12,7 +12,7 @@ import { costoPorKm, fmtCostoPorKm, fmtPrecioUsd } from "@shared/taller/costo-po
 /** El recorrido de una cubierta que está en un vehículo: sus tramos cerrados y el de hoy, contra el tacógrafo de cada uno. */
 export const recorridoEnVehiculo = (v: Vehiculo, c: Cubierta): RecorridoDeCubierta => {
   const color = cubiertasPorPosicion(v).find((i) => i.cubierta === c)?.estado ?? undefined;
-  return recorridoDeCubierta(c.historial ?? [], { tipo: "vehiculo", patente: v.patente, posicion: c.numero, desde: c.fecha, kmDesde: c.kmInicial, kmActual: v.km, color }, fmtDate, c.balanceos, c.kmPrevios);
+  return recorridoDeCubierta(c.historial ?? [], { tipo: "vehiculo", patente: v.patente, posicion: c.numero, desde: c.fecha, kmDesde: c.kmInicial, kmActual: v.km, color, kmSinDato: !!(v.kmSinDato || c.kmInicialSinDato) }, fmtDate, c.balanceos, c.kmPrevios);
 };
 
 export const recorridoEnStock = (s: CubiertaEnStock): RecorridoDeCubierta =>
@@ -53,7 +53,7 @@ export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { 
           <ul className="mt-1 space-y-0.5 text-sm">
             {recorrido.balanceos.map((b, i) => (
               <li key={i} data-balanceo>
-                Balanceada el {fmtDate(b.fecha)} <span className="text-ink/50">· a los {fmtKm(b.km)} del vehículo{b.service ? ` · en el service ${b.service}` : ""}</span>
+                Balanceada el {fmtDate(b.fecha)} <span className="text-ink/50">· {b.km == null ? "km sin dato" : `a los ${fmtKm(b.km)} del vehículo`}{b.service ? ` · en el service ${b.service}` : ""}</span>
               </li>
             ))}
           </ul>

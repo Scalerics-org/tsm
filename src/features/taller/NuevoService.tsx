@@ -77,7 +77,7 @@ export function NuevoService({ vehiculo }: { vehiculo: Vehiculo }) {
   );
   const [datos, setDatos] = useState<Datos>({
     fecha: hoyEnUruguay(),
-    km: String(vehiculo.km),
+    km: vehiculo.kmSinDato ? "" : String(vehiculo.km),
     mecanico: "",
     mecanicos: [],
     obs: "",
@@ -495,8 +495,8 @@ function PasoDatos({
             onChange={(e) => onCambio({ km: e.target.value.replace(/[^\d.,]/g, "") })}
           />
           <span className="mt-1 block text-xs text-ink/55">
-            Poné el {esHoras ? "valor" : "km"} real del trabajo; el sugerido es el último que tiene el sistema ({vehiculo.km.toLocaleString("es-UY")}, lectura del{" "}
-            {fmtDate(vehiculo.lectura)}). El tacógrafo puede estar corrido hasta 1.000 km.
+            Poné el {esHoras ? "valor" : "km"} real del trabajo; {vehiculo.kmSinDato ? "el sistema no tiene lectura de este vehículo (Sin dato)." : <>el sugerido es el último que tiene el sistema ({vehiculo.km.toLocaleString("es-UY")}, lectura del{" "}
+            {fmtDate(vehiculo.lectura)}).</>} El tacógrafo puede estar corrido hasta 1.000 km.
           </span>
         </label>
       </div>

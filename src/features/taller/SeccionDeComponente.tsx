@@ -3,7 +3,7 @@ import { Corners } from "../../components/ui";
 import { usePuedeCargarTaller } from "../../lib/auth";
 import { fmtDate } from "../../lib/format";
 import { enLaDireccion } from "./datos";
-import { fmtUso, type Componente, type EntradaDeHistoria, type PiezaDeComponente, type Vehiculo } from "@shared/taller/tipos";
+import { fmtUso, fmtUsoDelVehiculo, type Componente, type EntradaDeHistoria, type PiezaDeComponente, type Vehiculo } from "@shared/taller/tipos";
 
 /** «05/12» de «2026-12-05»: lo corto que va al lado de «Control ✓». */
 const diaYMes = (fecha: string) => fmtDate(fecha).slice(0, 5);
@@ -33,7 +33,7 @@ export function SeccionDeComponente({ vehiculo, componente }: { vehiculo: Vehicu
   return (
     <div className="space-y-4">
       <p className="max-w-prose text-xs leading-relaxed text-ink/55">
-        Lo que se le fue cambiando o reparando, con el {unidad} del momento ({fmtUso(vehiculo, vehiculo.km)} hoy). Una pieza «original» es la de fábrica,
+        Lo que se le fue cambiando o reparando, con el {unidad} del momento ({fmtUsoDelVehiculo(vehiculo)} hoy). Una pieza «original» es la de fábrica,
         que nunca se tocó. Un control («revisado, todo bien») no cambia el estado de la pieza: sólo deja constancia.
       </p>
       <section className="panel" data-componente={componente.id}>

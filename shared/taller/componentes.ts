@@ -207,7 +207,7 @@ export const estadoPorUsoDeLaPieza = (uso: number): ColorDeVida => (uso >= 0.9 ?
  * Las piezas de una rueda (frenos y rodaje) según los services de VERDAD: el último cambio o arreglo de cada pieza (con su km y su
  * fecha), la última medida cargada y qué tan gastada está. Una pieza que nunca se tocó queda «sin registro», no verde inventado.
  */
-export function piezasDeRuedaDeLaBase(v: { km: number; services: readonly Service[] }, numero: number): PiezaDeRuedaDeLaBase[] {
+export function piezasDeRuedaDeLaBase(v: { km: number; kmSinDato?: boolean; services: readonly Service[] }, numero: number): PiezaDeRuedaDeLaBase[] {
   const sujeto = `Rueda ${numero}`;
   const ordenados = [...v.services].sort(masReciente);
   return PIEZAS_DE_RUEDA.map((p) => {
@@ -220,6 +220,8 @@ export function piezasDeRuedaDeLaBase(v: { km: number; services: readonly Servic
     const kmDesde = Math.max(0, Math.round(v.km - ultimo.s.km));
     const conMedida = p.medida ? propios.find(({ it }) => numeroDeMedida(it.medida) != null) : undefined;
     const valor = conMedida ? numeroDeMedida(conMedida.it.medida) : null;
+    // Sin lectura del vehículo no se sabe cuánto anduvo la pieza: si tampoco hay medida, queda «sin registro» (no un verde inventado).
+    if (v.kmSinDato && !(p.medida && valor != null)) return { id: p.id, grupo: p.grupo, nombre: p.nombre, estado: "verde", medida: undefined, kmDesde: 0, fecha: ultimo.s.fecha, obs: ultimo.it.obs, sinRegistro: true };
     const medida = p.medida && valor != null ? { ...p.medida, valor } : undefined;
     const estado: ColorDeVida =
       p.medida && valor != null ? estadoDeMedida(valor, p.medida.limite, p.medida.sentido) : cambio ? estadoPorUsoDeLaPieza(kmDesde / p.vida) : "verde";

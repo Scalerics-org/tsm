@@ -303,7 +303,7 @@ export interface LineaDeRecorrido {
 
 /** Dónde está hoy una cubierta (el tramo abierto): en un vehículo, en el stock o de baja. */
 export type UbicacionActual =
-  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; kmActual: number; color?: Estado }
+  | { tipo: "vehiculo"; patente: string; posicion: number; desde: string; kmDesde: number; kmActual: number; color?: Estado; kmSinDato?: boolean }
   | { tipo: "stock"; desde?: string; nueva: boolean; color?: Estado }
   | { tipo: "baja"; fecha: string; motivo: string };
 
@@ -327,14 +327,23 @@ export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual,
   }
   for (const t of historial) {
     if (t.tipo === "vehiculo") {
+      const donde = `${t.patente} pos. ${t.posicion}`;
+      const cuando = `del ${fmt(t.desde)} al ${fmt(t.hasta)}${enService(t.service)}`;
+      if (t.kmSinDato) {
+        // La base no tiene los km de este tramo: la línea sale sin número (no 0) y no suma al total.
+        lineas.push({ donde, cuando, color: t.colorAlSalir });
+        continue;
+      }
       const km = Math.max(0, Math.round(t.kmHasta - t.kmDesde));
       totalKm += km;
-      lineas.push({ donde: `${t.patente} pos. ${t.posicion}`, cuando: `del ${fmt(t.desde)} al ${fmt(t.hasta)}${enService(t.service)}`, km, color: t.colorAlSalir });
+      lineas.push({ donde, cuando, km, color: t.colorAlSalir });
     } else {
       lineas.push({ donde: "Stock de usadas", cuando: `${t.desde ? `del ${fmt(t.desde)} al ${fmt(t.hasta)}` : `hasta el ${fmt(t.hasta)}`}${enService(t.service)}` });
     }
   }
-  if (actual.tipo === "vehiculo") {
+  if (actual.tipo === "vehiculo" && actual.kmSinDato) {
+    lineas.push({ donde: `${actual.patente} pos. ${actual.posicion}`, cuando: `desde el ${fmt(actual.desde)}`, actual: true, color: actual.color });
+  } else if (actual.tipo === "vehiculo") {
     const km = Math.max(0, Math.round(actual.kmActual - actual.kmDesde));
     totalKm += km;
     lineas.push({ donde: `${actual.patente} pos. ${actual.posicion}`, cuando: `desde el ${fmt(actual.desde)}`, km, actual: true, color: actual.color });
