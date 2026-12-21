@@ -21,6 +21,10 @@ export const recorridoEnStock = (s: CubiertaEnStock): RecorridoDeCubierta =>
 export const recorridoDeBaja = (b: CubiertaBaja): RecorridoDeCubierta =>
   recorridoDeCubierta(b.historial, { tipo: "baja", fecha: b.fecha, motivo: b.motivo }, fmtDate, b.balanceos, b.kmPrevios);
 
+/** El total de km de un recorrido: «Sin dato» si no se sabe nada, o lo que se sabe marcado como incompleto (nunca un 0 ni un total falso). */
+export const fmtTotalDelRecorrido = (r: Pick<RecorridoDeCubierta, "totalKm" | "kmSinDato">): string =>
+  !r.kmSinDato ? fmtKm(r.totalKm) : r.totalKm > 0 ? `${fmtKm(r.totalKm)} + sin dato` : "Sin dato";
+
 const TEXTO_DEL_COLOR = { verde: "Verde", ambar: "Amarillo", rojo: "Rojo" } as const;
 
 /**
@@ -29,7 +33,8 @@ const TEXTO_DEL_COLOR = { verde: "Verde", ambar: "Amarillo", rojo: "Rojo" } as c
  */
 export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { recorrido: RecorridoDeCubierta; precioUsd?: number | null; terminada?: boolean }) {
   const veLosPrecios = usePuedeVerPrecios();
-  const costo = costoPorKm(precioUsd, recorrido.totalKm);
+  // Con algún tramo sin km, el total no es el real: el costo por km no se puede calcular (no se divide por un total parcial).
+  const costo = recorrido.kmSinDato ? null : costoPorKm(precioUsd, recorrido.totalKm);
   return (
     <div>
       <ol className="relative border-l-2 border-ink/15 pl-4">
@@ -61,7 +66,7 @@ export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { 
       )}
       <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-ink/10 pt-2">
         <span className="font-cond text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50">Total · suma de los tramos</span>
-        <span className="whitespace-nowrap font-cond text-xl font-semibold tabular-nums">{fmtKm(recorrido.totalKm)}</span>
+        <span className="whitespace-nowrap font-cond text-xl font-semibold tabular-nums">{fmtTotalDelRecorrido(recorrido)}</span>
       </div>
       {veLosPrecios && precioUsd != null && (
         <div data-costo-por-km className="mt-2 space-y-1 border-t border-ink/10 pt-2">
@@ -73,7 +78,7 @@ export function ListaDeRecorrido({ recorrido, precioUsd, terminada = false }: { 
             <span className="font-cond text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50">
               Costo por km {terminada ? "al darse de baja" : "hasta ahora"}
             </span>
-            <span className="whitespace-nowrap font-cond text-xl font-semibold tabular-nums">{costo == null ? "Sin km todavía" : fmtCostoPorKm(costo)}</span>
+            <span className="whitespace-nowrap font-cond text-xl font-semibold tabular-nums">{costo != null ? fmtCostoPorKm(costo) : recorrido.kmSinDato ? "Sin dato: faltan km" : "Sin km todavía"}</span>
           </div>
         </div>
       )}

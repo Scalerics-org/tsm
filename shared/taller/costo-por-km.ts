@@ -39,6 +39,8 @@ export interface CubiertaParaElCosto {
   estado: string;
   precio_usd?: number | null;
   km_recorridos: number;
+  /** Sus km están incompletos (algún tramo sin dato): no entra en el promedio, para no dividir por un total parcial. */
+  km_sin_dato?: boolean;
 }
 
 export interface CostoDelModelo {
@@ -55,7 +57,7 @@ export interface CostoDelModelo {
 export function costoPorModelo(cubiertas: readonly CubiertaParaElCosto[]): Map<number, CostoDelModelo> {
   const sumas = new Map<number, { suma: number; n: number }>();
   for (const c of cubiertas) {
-    if (c.estado !== "baja") continue;
+    if (c.estado !== "baja" || c.km_sin_dato) continue;
     const costo = costoPorKm(c.precio_usd, c.km_recorridos);
     if (costo == null) continue;
     const previa = sumas.get(c.modelo_id) ?? { suma: 0, n: 0 };

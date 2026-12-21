@@ -2,14 +2,13 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Corners } from "../../components/ui";
 import { fmtDate } from "../../lib/format";
-import { fmtKm } from "@shared/taller/tipos";
 import { MODELOS } from "./base";
 import { enLaDireccion } from "./datos";
 import { nombreDelModelo } from "./datos-extra";
 import { useBajas, useCubiertas, useStock } from "./cubiertas-api";
 import { useFlota } from "./FlotaReal";
 import { useFlotaConLoCargado } from "./servicio";
-import { DialogoDeRecorrido } from "./RecorridoDeCubierta";
+import { DialogoDeRecorrido, fmtTotalDelRecorrido } from "./RecorridoDeCubierta";
 import { COLOR_ESTADO } from "./VistaSuperior";
 import { contarGomeria, filasDeGomeria, listaDeGomeria, type FilaDeGomeria, type FiltroDeGomeria } from "./gomeria";
 
@@ -116,7 +115,7 @@ export function GomeriaPage() {
                 <td className="px-4 py-2.5">
                   <DondeEsta f={f} />
                 </td>
-                <td className="whitespace-nowrap px-4 py-2.5 font-cond text-base font-semibold tabular-nums">{fmtKm(f.totalKm)}</td>
+                <td className="whitespace-nowrap px-4 py-2.5 font-cond text-base font-semibold tabular-nums">{fmtTotalDelRecorrido(f.recorrido)}</td>
                 <td className="px-4 py-2.5">
                   <Color color={f.color} />
                 </td>
@@ -145,7 +144,7 @@ export function GomeriaPage() {
                 </span>
               </span>
               <span className="flex flex-none items-center gap-2">
-                <span className="font-cond text-base font-semibold tabular-nums text-ink/70">{fmtKm(f.totalKm)}</span>
+                <span className="font-cond text-base font-semibold tabular-nums text-ink/70">{fmtTotalDelRecorrido(f.recorrido)}</span>
                 <Color color={f.color} />
               </span>
             </button>

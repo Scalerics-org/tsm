@@ -313,6 +313,8 @@ export interface RecorridoDeCubierta {
   balanceos: Balanceo[];
   /** La suma de los km de todos los tramos en vehículos (cada uno contra el tacógrafo de ese vehículo). */
   totalKm: number;
+  /** Algún tramo en un vehículo no tiene km en la base: `totalKm` es sólo lo que se sabe (no un total) y no sirve para el costo por km. */
+  kmSinDato: boolean;
 }
 
 const enService = (service?: string) => (service ? ` · en el service ${service}` : "");
@@ -321,6 +323,7 @@ const enService = (service?: string) => (service ? ` · en el service ${service}
 export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual, fmt: (dia: string) => string, balanceos: Balanceo[] = [], kmPrevios = 0): RecorridoDeCubierta {
   const lineas: LineaDeRecorrido[] = [];
   let totalKm = 0;
+  let kmSinDato = false;
   if (kmPrevios > 0) {
     totalKm += kmPrevios;
     lineas.push({ donde: "Km que ya traía", cuando: "antes de entrar al sistema", km: kmPrevios });
@@ -331,6 +334,7 @@ export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual,
       const cuando = `del ${fmt(t.desde)} al ${fmt(t.hasta)}${enService(t.service)}`;
       if (t.kmSinDato) {
         // La base no tiene los km de este tramo: la línea sale sin número (no 0) y no suma al total.
+        kmSinDato = true;
         lineas.push({ donde, cuando, color: t.colorAlSalir });
         continue;
       }
@@ -342,6 +346,7 @@ export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual,
     }
   }
   if (actual.tipo === "vehiculo" && actual.kmSinDato) {
+    kmSinDato = true;
     lineas.push({ donde: `${actual.patente} pos. ${actual.posicion}`, cuando: `desde el ${fmt(actual.desde)}`, actual: true, color: actual.color });
   } else if (actual.tipo === "vehiculo") {
     const km = Math.max(0, Math.round(actual.kmActual - actual.kmDesde));
@@ -357,5 +362,5 @@ export function recorridoDeCubierta(historial: Tramo[], actual: UbicacionActual,
   } else {
     lineas.push({ donde: "De baja", cuando: `el ${fmt(actual.fecha)}: ${actual.motivo}`, actual: true });
   }
-  return { lineas, totalKm, balanceos };
+  return { lineas, totalKm, balanceos, kmSinDato };
 }

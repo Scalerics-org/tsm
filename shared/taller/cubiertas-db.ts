@@ -83,6 +83,8 @@ export interface CubiertaConRecorrido extends FilaDeCubierta {
   balanceos: FilaDeBalanceo[];
   /** Los km que lleva en total (todos los tramos en camiones). */
   km_recorridos: number;
+  /** Algún tramo en un camión no tiene km (o el camión no tiene odómetro hoy): `km_recorridos` es parcial, no sirve para el costo por km. */
+  km_sin_dato?: boolean;
   /**
    * El color de su vida útil: colocada, el de sus km totales con los límites de su posición de hoy; en el stock o de baja, el que
    * tenía al salir de su último tramo.
@@ -96,6 +98,11 @@ export interface CubiertaConRecorrido extends FilaDeCubierta {
 
 const kmDeTramo = (t: Pick<FilaDeTramo, "km_desde" | "km_hasta">) =>
   t.km_desde == null || t.km_hasta == null ? 0 : Math.max(0, Math.round(t.km_hasta - t.km_desde));
+
+/** Si a alguno de los tramos en camiones le faltan los km (cerrado sin km, o abierto sin km al colocarla o sin odómetro de hoy). */
+export function tramosSinKm(tramos: readonly FilaDeTramo[], odometro: (truckId: number) => number | undefined): boolean {
+  return tramos.some((t) => t.truck_id != null && (t.km_desde == null || (t.hasta != null ? t.km_hasta == null : odometro(t.truck_id) == null)));
+}
 
 /**
  * Los km que lleva una cubierta: los de los tramos cerrados en camiones (cada uno contra el tacógrafo de ese camión) más el
@@ -143,6 +150,7 @@ export function conRecorrido(
     tramos: conClases,
     balanceos: balanceos.filter((b) => b.cubierta_id === fila.id).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id),
     km_recorridos: km,
+    km_sin_dato: tramosSinKm(propios, odometro),
     color: colocada
       ? estadoPorKm(km, claseDelTramo(abierto))
       : colorAlSalirDelUltimo(cerradosEnVehiculo.map((t) => ({ km: kmDeTramo(t), clase: claseDelTramo(t) })), fila.km_previos ?? 0),
