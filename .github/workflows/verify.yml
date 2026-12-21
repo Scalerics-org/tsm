@@ -1,0 +1,43 @@
+# Verificación en cada push y en cada PR a main: los mismos pasos que `npm run verify`, más un aviso de dependencias.
+# Sin secretos y sin deploy: el deploy lo hace Gonzalo a mano (ver CLAUDE.md).
+name: verify
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # Los mismos flags que se usan en local: con más procesos en paralelo, Miniflare se queda sin puertos (EADDRINUSE).
+      - name: Tests
+        run: npx vitest run --poolOptions.forks.maxForks=2 --poolOptions.forks.minForks=1
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      # Avisa si aparece algo peor que lo anotado en docs/DECISIONES.md (react-router 6.30.x: gravedad alta al 21/12/2026).
+      - name: npm audit (sólo crítico)
+        run: npm audit --omit=dev --audit-level=critical
